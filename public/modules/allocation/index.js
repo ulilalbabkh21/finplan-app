@@ -1,1 +1,2 @@
-export default function render(){return '<section class="panel"><h1>Alokasi Otomatis</h1><p>Rencanakan pembagian dana.</p><p class="notice">Modul dalam tahap development. Belum terhubung ke database.</p></section>'}
+import {rp,money,page,panel,metrics,line,progress,hero,action,link} from '/assets/js/components.js';
+export default function render(){return page('Alokasi otomatis','Atur uangmu, wujudkan rencanamu.',hero('Dana tersedia',rp(4000000),'Sisa Rp300.000 • 92,5% sudah dialokasikan')+panel('Mau pakai uangmu untuk apa?',line('Emas','Nominal tetap',rp(1000000))+line('Pendidikan','10%',rp(300000))+line('Pensiun','30%',rp(900000))+line('Tabungan','50%',rp(1500000))+'<small>Dasar persentase Rp3.000.000</small>'+action('Terapkan alokasi')));}
