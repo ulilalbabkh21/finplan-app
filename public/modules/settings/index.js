@@ -1,1 +1,2 @@
-export default function render(){return '<section class="panel"><h1>Pengaturan</h1><p>Kelola preferensi.</p><p class="notice">Modul dalam tahap development. Belum terhubung ke database.</p></section>'}
+import {rp,money,page,panel,metrics,line,progress,hero,action,link} from '/assets/js/components.js';
+export default function render(){return page('Pengaturan','Desember 2026',hero('Akun pribadi','Finplan','Preferensi aplikasi')+panel('Preferensi',line('Profil','Nama dan email',action('Edit'))+line('Keamanan','Ganti password',action('Atur'))+line('Preferensi','Rupiah • Indonesia',action('Atur'))+line('Data','',action('Buka')))+action('Simpan pengaturan'));}
