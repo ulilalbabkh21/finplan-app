@@ -1,0 +1,1 @@
+export default function render(){return '<main class="maintenance"><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div><section><h1>Kami segera kembali!</h1><p>Kami sedang meningkatkan layanan finplan.</p><button id="retry">Coba lagi</button></section><footer>ALBAB APPS</footer></main>'}

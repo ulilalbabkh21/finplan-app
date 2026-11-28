@@ -1,0 +1,1 @@
+export default function render(){return '<section class="panel"><h1>Pengaturan</h1><p>Kelola preferensi.</p><p class="notice">Modul dalam tahap development. Belum terhubung ke database.</p></section>'}

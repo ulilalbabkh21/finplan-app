@@ -1,0 +1,1 @@
+export default function render(){return '<section class="panel"><h1>Tabungan &amp; Investasi</h1><p>Pantau aset kamu.</p><p class="notice">Modul dalam tahap development. Belum terhubung ke database.</p></section>'}

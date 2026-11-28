@@ -1,0 +1,1 @@
+export default function render(){return '<section class="panel"><h1>Master Data</h1><p>Kelola referensi.</p><p class="notice">Modul dalam tahap development. Belum terhubung ke database.</p></section>'}

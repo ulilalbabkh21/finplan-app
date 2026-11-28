@@ -1,0 +1,1 @@
+export default function render(){return '<section class="panel"><h1>Rencana Bulanan</h1><p>Atur anggaran bulanan.</p><p class="notice">Modul dalam tahap development. Belum terhubung ke database.</p></section>'}

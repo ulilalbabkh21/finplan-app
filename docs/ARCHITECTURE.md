@@ -1,0 +1,2 @@
+# Finplan V6 — foundation
+Static HTML/CSS/ES modules. Each module owns its view and future service/validation files. Shared styling in assets/css. No real authentication or financial data in this demo. Business rules BR01–BR26 remain unchanged; implementation pending. Deploy public/ only.
