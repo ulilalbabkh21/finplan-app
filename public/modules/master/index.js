@@ -1,1 +1,2 @@
-export default function render(){return '<section class="panel"><h1>Master Data</h1><p>Kelola referensi.</p><p class="notice">Modul dalam tahap development. Belum terhubung ke database.</p></section>'}
+import {rp,money,page,panel,metrics,line,progress,hero,action,link} from '/assets/js/components.js';
+export default function render(){return page('Master data','Desember 2026',hero('Pos anggaran','6 kategori','Kelola pos dan subpos dinamis')+action('Tambah pos')+panel('Daftar kategori',line('Pendapatan','Gaji • THR • tambahan','3 subpos')+line('Kebutuhan bulanan','Makan • jajan • transportasi','3 subpos')+line('Anak','SPP • pakaian • uang saku','3 subpos')+line('Tabungan','Pendidikan • pensiun • emas','4 subpos')));}
