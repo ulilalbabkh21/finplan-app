@@ -1,0 +1,10 @@
+export const rp=n=>'Rp'+n.toLocaleString('id-ID');
+export const money=n=>'<span data-money="'+rp(n)+'">'+rp(n)+'</span>';
+export const page=(title,subtitle,body)=>'<section class="module"><header><h1>'+title+'</h1><p class="muted">'+subtitle+'</p></header><p class="demo-note">Pratinjau desain · data simulasi · transaksi belum tersimpan</p>'+body+'</section>';
+export const panel=(title,body,cls='')=>'<section class="panel '+cls+'"><h2>'+title+'</h2>'+body+'</section>';
+export const metrics=items=>'<div class="metrics">'+items.map(([t,v,d,c])=>'<div class="metric '+c+'"><span>'+t+'</span><strong>'+v+'</strong><small>'+d+'</small></div>').join('')+'</div>';
+export const line=(t,d,v)=>'<div class="line"><div><strong>'+t+'</strong><small>'+d+'</small></div><strong>'+v+'</strong></div>';
+export const progress=p=>'<div class="progress" role="progressbar" aria-valuenow="'+p+'" aria-valuemin="0" aria-valuemax="100" style="--pct:'+p+'%"><i></i></div>';
+export const hero=(t,v,d)=>'<section class="balance"><small>'+t+'</small><strong class="amount">'+v+'</strong><small>'+d+'</small></section>';
+export const action=t=>'<button type="button" disabled title="Tersedia setelah integrasi backend">'+t+'</button>';
+export const link=(t,id)=>'<a class="link" href="#'+id+'">'+t+' →</a>';
