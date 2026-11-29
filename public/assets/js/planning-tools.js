@@ -24,7 +24,8 @@ export async function allocationPanel({
         field("value", "Nominal atau persentase", "number"),
       (v) => api("allocation-rules", "POST", { ...v, value: Number(v.value) }),
     );
-  const summary = "<p>Dana belum dialokasikan " + rp(available) + "</p>";
+  const total = rules.reduce((n,r)=>n+Number(r.amount||0),0);
+  const summary = '<div class="allocation-results"><small>Hasil alokasi otomatis</small><strong class="amount">'+rp(total)+'</strong><div class="split"><span>Dana belum dialokasikan</span><strong>'+rp(available)+'</strong></div><div class="split"><span>Sisa setelah alokasi</span><strong>'+rp(available-total)+'</strong></div></div>';
   const list = rows(
     rules,
     (r) =>
