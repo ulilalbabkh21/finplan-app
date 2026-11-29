@@ -14,6 +14,24 @@ export async function onRequest({request,env,params}){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
  }
+
+ if(route==='distributions'||route.startsWith('distributions/')){
+ const db=env.DB,period=url.searchParams.get('period'),id=route.split('/')[1];
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
+ const scope="SELECT d.id,d.planned_amount,c.id AS category_id,c.parent_id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id JOIN m_category c ON c.id=d.category_id AND c.user_id=d.user_id WHERE d.user_id=? AND printf('%04d-%02d',p.year,p.month)=? AND c.kind!='INCOME'";
+ if(request.method==='GET'){const result=await db.prepare("SELECT f.*,a.name AS account_name FROM t_fund_distribution f JOIN m_account a ON a.id=f.account_id AND a.user_id=f.user_id WHERE f.user_id=? AND f.plan_detail_id IN (SELECT id FROM ("+scope+")) ORDER BY f.created_on,f.id").bind(uid,uid,period).all();return json({data:result.results});}
+ const open=" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.id=t_fund_distribution.plan_detail_id AND d.user_id=t_fund_distribution.user_id AND p.status!='CLOSED')";
+ if(request.method==='DELETE'&&id){const x=await db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,id,uid,period).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
+ const b=await request.json().catch(()=>null);
+ if(request.method==='PATCH'&&id&&b?.confirm===true){const x=await db.prepare("UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,uid,id,uid,period).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
+ if(request.method!=='POST'||id||typeof b?.account_id!=='string'||(b.amount!=null&&(!Number.isSafeInteger(b.amount)||b.amount<=0))||(!b.detail_id&&!b.category_id))return json({error:'Distribusi tidak valid'},400);
+ const filter=b.detail_id?'s.id=?':'(s.category_id=? OR s.parent_id=?)',args=b.detail_id?[b.detail_id]:[b.category_id,b.category_id];
+ if(!b.detail_id&&b.amount!=null)return json({error:'Distribusi kategori menggunakan seluruh sisa'},400);
+ const remaining="s.planned_amount-COALESCE((SELECT SUM(f.amount) FROM t_fund_distribution f WHERE f.user_id=? AND f.plan_detail_id=s.id),0)";
+ const sql="INSERT INTO t_fund_distribution(id,user_id,plan_detail_id,account_id,amount,created_by,changed_by) SELECT lower(hex(randomblob(16))),?,s.id,?,COALESCE(?,("+remaining+")),?,? FROM ("+scope+") s WHERE "+filter+" AND ("+remaining+")>=COALESCE(?,1) AND EXISTS(SELECT 1 FROM m_account WHERE user_id=? AND id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')) AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.id=s.id AND d.user_id=? AND p.status!='CLOSED')";
+ const x=await db.prepare(sql).bind(uid,b.account_id,b.amount??null,uid,uid,uid,uid,period,...args,uid,b.amount??null,uid,b.account_id,uid).run();
+ return x.meta.changes?json({ok:true}):json({error:'Sisa anggaran tidak cukup, rekening tidak aktif, atau periode terkunci'},409);
+ }
  if(['allocation-rules','allocation-preview'].includes(route.split('/')[0]))return await allocation(request,env.DB,uid,route);
  if(route==='carry'){
    const period=url.searchParams.get('period');
