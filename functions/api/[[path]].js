@@ -79,7 +79,7 @@ export async function onRequest({request,env,params}){
  const db=env.DB,method=request.method;
  if(method==='DELETE'){
  if(!id)return json({error:'ID required'},400);
- const r=await db.prepare("DELETE FROM t_transaction WHERE user_id=? AND id=? AND kind IN ('INCOME','EXPENSE') AND obligation_id IS NULL AND from_account_id IS NULL AND to_account_id IS NULL AND related_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM t_transaction x WHERE x.user_id=? AND x.related_transaction_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=t_transaction.user_id AND d.id=t_transaction.plan_detail_id AND p.status='CLOSED')").bind(uid,id,uid,id).run();
+ const r=await db.prepare("DELETE FROM t_transaction WHERE user_id=? AND id=? AND kind IN ('INCOME','EXPENSE') AND obligation_id IS NULL AND from_account_id IS NULL AND to_account_id IS NULL AND related_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM t_transaction x WHERE x.user_id=? AND x.related_transaction_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_transaction.user_id AND printf('%04d-%02d',p.year,p.month)=substr(t_transaction.transaction_date,1,7) AND p.status='CLOSED') AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=t_transaction.user_id AND d.id=t_transaction.plan_detail_id AND p.status='CLOSED')").bind(uid,id,uid,id).run();
  return r.meta.changes?json({ok:true}):json({error:'Not found or protected transaction'},409);
  }
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
