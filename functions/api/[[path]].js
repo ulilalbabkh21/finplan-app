@@ -13,6 +13,22 @@ export async function onRequest({request,env,params}){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
  const [resource,id,...rest]=route.split('/');
+ if(!rest.length&&resource==='obligation-payments'){
+ if(request.method!=='POST'||id)return json({error:'Method not allowed'},405);
+ if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
+ let b;try{b=await request.json()}catch{return json({error:'Invalid JSON'},400)}
+ if(!b||typeof b.obligation_id!=='string'||!Number.isSafeInteger(b.amount)||b.amount<=0||typeof b.idempotency_key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(b.idempotency_key)||typeof b.transaction_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.transaction_date)||!Number.isFinite(Date.parse(b.transaction_date))||new Date(b.transaction_date).toISOString().slice(0,10)!==b.transaction_date)return json({error:'Invalid payment'},400);
+ const db=env.DB,o=await db.prepare('SELECT * FROM t_obligation WHERE user_id=? AND id=?').bind(uid,b.obligation_id).first();
+ if(!o)return json({error:'Not found'},404);
+ const kind={KPR:'KPR_PAYMENT',DEBT:'DEBT_PAYMENT',RECEIVABLE:'RECEIVABLE_PAYMENT',CREDIT_CARD:'CREDIT_CARD_PAYMENT'}[o.kind],detail=b.plan_detail_id??null,date=b.transaction_date,amount=b.amount,inst=b.installment_no??null;
+ if(o.kind==='CREDIT_CARD')return json({error:'Credit card split payment not enabled'},409);
+ if(o.kind==='RECEIVABLE'&&detail!==null||o.kind==='KPR'&&(!Number.isSafeInteger(inst)||inst<=o.opening_paid_installments||inst>o.tenor)||o.kind!=='KPR'&&inst!==null)return json({error:'Invalid payment allocation'},400);
+ const old=await db.prepare('SELECT id,obligation_id,kind,amount,transaction_date,plan_detail_id,installment_no FROM t_transaction WHERE user_id=? AND idempotency_key=?').bind(uid,b.idempotency_key).first();
+ if(old)return old.obligation_id===o.id&&old.kind===kind&&old.amount===amount&&old.transaction_date===date&&old.plan_detail_id===detail&&old.installment_no===inst?json({id:old.id}):json({error:'Conflicting key'},409);
+ const key=crypto.randomUUID();
+ const r=await db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,plan_detail_id,obligation_id,installment_no,idempotency_key,created_by,changed_by) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.status='ACTIVE' AND (o.start_date IS NULL OR o.start_date<=?) AND ?>0 AND ?<=CASE WHEN o.kind='KPR' THEN o.installment_amount-COALESCE((SELECT SUM(amount) FROM t_transaction WHERE user_id=o.user_id AND obligation_id=o.id AND kind='KPR_PAYMENT' AND installment_no=?),0) ELSE o.principal-COALESCE((SELECT SUM(amount) FROM t_transaction WHERE user_id=o.user_id AND obligation_id=o.id AND kind=?),0) END) AND (? IS NULL OR EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.id=? AND d.obligation_id=? AND p.status!='CLOSED' AND printf('%04d-%02d',p.year,p.month)=?)) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND year=? AND month=? AND status='CLOSED') ON CONFLICT(user_id,idempotency_key) DO NOTHING").bind(key,uid,date,kind,amount,detail,o.id,inst,b.idempotency_key,uid,uid,uid,o.id,date,amount,amount,inst,kind,detail,uid,detail,o.id,date.slice(0,7),uid,Number(date.slice(0,4)),Number(date.slice(5,7))).run();
+ return r.meta.changes?json({id:key},201):json({error:'Invalid allocation, duplicate key or payment exceeds balance'},409);
+ }
  if(!rest.length&&resource==='obligations'){
  const db=env.DB,method=request.method;
  if(method==='DELETE'){
@@ -93,8 +109,8 @@ export async function onRequest({request,env,params}){
  }else{
  const amount=b.planned_amount;if(!Number.isSafeInteger(amount)||amount<0)return json({error:'Invalid amount'},400);
  if(method==='POST'){
- if(typeof b.plan_id!=='string'||typeof b.category_id!=='string'||b.obligation_id!=null)return json({error:'Invalid detail or unsupported obligation'},400);
- const r=await db.prepare("INSERT INTO t_monthly_plan_detail(id,user_id,plan_id,category_id,original_amount,planned_amount,notes,created_by,changed_by) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND id=? AND status!='CLOSED') AND EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=? AND category_id=? AND obligation_id IS NULL)").bind(key,uid,b.plan_id,b.category_id,amount,amount,notes,uid,uid,uid,b.plan_id,uid,b.category_id,uid,b.plan_id,b.category_id).run();if(!r.meta.changes)return json({error:'Invalid or duplicate detail'},409);
+ if(typeof b.plan_id!=='string'||typeof b.category_id!=='string'||b.obligation_id!=null&&typeof b.obligation_id!=='string')return json({error:'Invalid detail'},400);
+ const r=await db.prepare("INSERT INTO t_monthly_plan_detail(id,user_id,plan_id,category_id,original_amount,planned_amount,notes,created_by,changed_by,obligation_id) SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND id=? AND status!='CLOSED') AND EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1) AND (? IS NULL OR EXISTS(SELECT 1 FROM t_obligation WHERE user_id=? AND id=? AND kind!='RECEIVABLE' AND status='ACTIVE')) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=? AND category_id=? AND obligation_id IS ?)").bind(key,uid,b.plan_id,b.category_id,amount,amount,notes,uid,uid,b.obligation_id??null,uid,b.plan_id,uid,b.category_id,b.obligation_id??null,uid,b.obligation_id??null,uid,b.plan_id,b.category_id,b.obligation_id??null).run();if(!r.meta.changes)return json({error:'Invalid or duplicate detail'},409);
  }else{const r=await db.prepare("UPDATE t_monthly_plan_detail SET planned_amount=?,notes=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_monthly_plan_detail.user_id AND p.id=t_monthly_plan_detail.plan_id AND p.status!='CLOSED') AND ?>=COALESCE((SELECT SUM(amount) FROM t_transaction WHERE user_id=? AND plan_detail_id=?),0)").bind(amount,notes,uid,uid,key,amount,uid,key).run();if(!r.meta.changes)return json({error:'Invalid detail or below realization'},409);}
  }
  return json({id:key},method==='POST'?201:200);
