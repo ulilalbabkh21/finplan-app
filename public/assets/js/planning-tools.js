@@ -74,9 +74,10 @@ export function exportAnnual(period, annual, plans, assetSummary) {
       0,
     ]);
   for (const a of annual) {
-    const key = a.period + "," + a.kind;
+    const group = ({KPR_PAYMENT:"OBLIGATION",DEBT_PAYMENT:"OBLIGATION",CREDIT_CARD_PAYMENT:"OBLIGATION",SAVING_DEPOSIT:"SAVING",INVESTMENT_BUY:"INVESTMENT"})[a.kind] || a.kind;
+    const key = a.period + "," + group;
     const row = amounts.get(key) || [0, 0, 0];
-    row[2] = a.amount;
+    row[2] += a.amount;
     amounts.set(key, row);
   }
   for (const key of [...amounts.keys()].sort())
