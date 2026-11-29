@@ -2,9 +2,12 @@ export function mountRecovery(root, api, login) {
   const form = root.querySelector("#auth-form"),
     forgot = root.querySelector("#forgot-password");
   const render = (token) => {
+    root.querySelector(".auth").classList.add("auth-single");
+    root.querySelector("#auth-title").textContent = token ? "Reset password" : "Lupa password";
+    root.querySelector("#auth-subtitle").textContent = "Mulai perjalanan keuanganmu.";
     form.innerHTML = token
-      ? '<h2>Password baru</h2><label>Password baru<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label><label>Konfirmasi password<input type="password" name="confirm" required autocomplete="new-password"></label><button>Simpan password</button>'
-      : '<h2>Pemulihan akun</h2><label>Email terdaftar<input name="email" type="email" required></label><button>Kirim tautan pemulihan</button>';
+      ? '<label>Password baru<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="new-password"></label><label>Konfirmasi password<input type="password" name="confirm" required autocomplete="new-password"></label><button>Simpan password</button>'
+      : '<label>Email terdaftar<input name="email" type="email" required></label><button>Kirim link reset</button>';
     form.insertAdjacentHTML("beforeend", '<p role="status"></p>');
     root.querySelector("#register-toggle").hidden = true;
     forgot.textContent = "Kembali ke login";
