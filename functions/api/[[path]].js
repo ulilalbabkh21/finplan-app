@@ -132,8 +132,8 @@ export async function onRequest({request,env,params}){
  const table=resource==='categories'?'m_category':'m_account';
  if(request.method==='DELETE'){
  if(!id)return json({error:'ID required'},400);
- const r=await env.DB.prepare('UPDATE '+table+' SET active=0,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=?').bind(uid,uid,id).run();
- return r.meta.changes?json({ok:true}):json({error:'Not found'},404);
+ const guard=resource==='categories'?' AND NOT EXISTS(SELECT 1 FROM m_category c WHERE c.user_id=m_category.user_id AND c.parent_id=m_category.id AND c.active=1)':'';const r=await env.DB.prepare('UPDATE '+table+' SET active=0,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=?'+guard).bind(uid,uid,id).run();
+ return r.meta.changes?json({ok:true}):json({error:'Data tidak ditemukan atau masih memiliki subkategori aktif'},409);
  }
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  let b;try{const raw=await request.text();if(raw.length>16000)return json({error:'Too large'},413);b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
