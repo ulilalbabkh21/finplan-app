@@ -1,3 +1,4 @@
+import { allocation } from '../../server/allocation.js';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function onRequest({request,env,params}){
  if(!env.DB)return json({error:'Unavailable'},503);
@@ -12,6 +13,17 @@ export async function onRequest({request,env,params}){
  if(request.method!=='GET'){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
+ }
+ if(['allocation-rules','allocation-preview'].includes(route.split('/')[0]))return await allocation(request,env.DB,uid,route);
+ if(route==='profile'){
+   if(request.method==='GET')return json({data:await env.DB.prepare('SELECT u.name,s.timezone FROM m_user u JOIN m_user_setting s ON s.user_id=u.id WHERE u.id=?').bind(uid).first()});
+   if(request.method!=='PATCH')return json({error:'Metode tidak tersedia'},405);
+   const b=await request.json().catch(()=>null);
+   if(typeof b?.name!=='string'||!b.name.trim()||b.name.trim().length>120||!['Asia/Jakarta','Asia/Makassar','Asia/Jayapura'].includes(b.timezone))return json({error:'Nama atau zona waktu tidak valid'},400);
+   await env.DB.batch([env.DB.prepare('UPDATE m_user SET name=?,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE id=?').bind(b.name.trim(),uid,uid),env.DB.prepare('UPDATE m_user_setting SET timezone=?,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=?').bind(b.timezone,uid,uid)]);
+   return json({ok:true});
+ }
+ if(request.method!=='GET'){
  const [resource,id,...rest]=route.split('/');
  if(!rest.length&&resource==='asset-transactions'){
  if(request.method!=='POST'||id)return json({error:'Method not allowed'},405);
@@ -34,7 +46,7 @@ export async function onRequest({request,env,params}){
  const db=env.DB,o=await db.prepare('SELECT * FROM t_obligation WHERE user_id=? AND id=?').bind(uid,b.obligation_id).first();
  if(!o)return json({error:'Not found'},404);
  const kind={KPR:'KPR_PAYMENT',DEBT:'DEBT_PAYMENT',RECEIVABLE:'RECEIVABLE_PAYMENT',CREDIT_CARD:'CREDIT_CARD_PAYMENT'}[o.kind],detail=b.plan_detail_id??null,date=b.transaction_date,amount=b.amount,inst=b.installment_no??null;
- if(o.kind==='CREDIT_CARD')return json({error:'Credit card split payment not enabled'},409);
+
  if(o.kind==='RECEIVABLE'&&detail!==null||o.kind==='KPR'&&(!Number.isSafeInteger(inst)||inst<=o.opening_paid_installments||inst>o.tenor)||o.kind!=='KPR'&&inst!==null)return json({error:'Invalid payment allocation'},400);
  const old=await db.prepare('SELECT id,obligation_id,kind,amount,transaction_date,plan_detail_id,installment_no FROM t_transaction WHERE user_id=? AND idempotency_key=?').bind(uid,b.idempotency_key).first();
  if(old)return old.obligation_id===o.id&&old.kind===kind&&old.amount===amount&&old.transaction_date===date&&old.plan_detail_id===detail&&old.installment_no===inst?json({id:old.id}):json({error:'Conflicting key'},409);
@@ -57,7 +69,13 @@ export async function onRequest({request,env,params}){
  if(!Number.isSafeInteger(opening)||opening<0||b.kind==='KPR'&&(!Number.isSafeInteger(installment)||installment<=0||!Number.isSafeInteger(tenor)||tenor<=0||opening>tenor)||b.kind!=='KPR'&&(installment!==null||tenor!==null||opening!==0))return json({error:'Invalid installment'},400);
  if(method==='POST'&&id||method==='PATCH'&&!id)return json({error:'Invalid route'},400);
  const key=id||crypto.randomUUID();
- if(method==='POST')await db.prepare("INSERT INTO t_obligation(id,user_id,kind,name,principal,start_date,due_date,installment_amount,tenor,opening_paid_installments,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(key,uid,b.kind,b.name.trim(),b.principal,b.start_date??null,b.due_date??null,installment,tenor,opening,uid,uid).run();
+ if(method==='POST'){
+ const other=b.other_amount??0;
+ if(!Number.isSafeInteger(other)||other<0||other>0&&b.kind!=='CREDIT_CARD')return json({error:'Bagian pihak lain tidak valid'},400);
+ const insert=db.prepare("INSERT INTO t_obligation(id,user_id,kind,name,principal,start_date,due_date,installment_amount,tenor,opening_paid_installments,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(key,uid,b.kind,b.name.trim(),b.principal,b.start_date??null,b.due_date??null,installment,tenor,opening,uid,uid);
+ if(other>0)await db.batch([insert,db.prepare("INSERT INTO t_obligation_split(id,user_id,obligation_id,participant_name,is_self,amount,created_by,changed_by) VALUES(?,?,?,'Pihak lain',0,?,?,?)").bind(crypto.randomUUID(),uid,key,other,uid,uid)]);
+ else await insert.run();
+ }
  else {const r=await db.prepare("UPDATE t_obligation SET name=?,due_date=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND principal=? AND installment_amount IS ? AND tenor IS ? AND opening_paid_installments=? AND start_date IS ?").bind(b.name.trim(),b.due_date??null,uid,uid,key,b.kind,b.principal,installment,tenor,opening,b.start_date??null).run();if(!r.meta.changes)return json({error:'Missing or structural change prohibited'},409);}
  return json({id:key},method==='POST'?201:200);
  }
@@ -159,7 +177,7 @@ export async function onRequest({request,env,params}){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))return json({error:'Invalid period'},400);
  const [year,month]=period.split('-').map(Number);
  const end=year+'-'+String(month).padStart(2,'0')+'-31';
- const queries={annual:["SELECT substr(transaction_date,1,7) AS period,kind,SUM(amount) AS amount,SUM(COALESCE(cost_basis,0)) AS cost_basis FROM t_transaction WHERE user_id=? AND transaction_date>=? AND transaction_date<=? GROUP BY period,kind ORDER BY period,kind",[uid,year+'-01-01',year+'-12-31']], 'annual-plans':["SELECT p.month,c.kind,SUM(d.original_amount) AS original_amount,SUM(d.planned_amount) AS planned_amount FROM t_monthly_plan p JOIN t_monthly_plan_detail d ON d.user_id=p.user_id AND d.plan_id=p.id JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id WHERE p.user_id=? AND p.year=? GROUP BY p.month,c.kind ORDER BY p.month,c.kind",[uid,year]],reallocations:["SELECT r.id,r.from_detail_id,r.to_detail_id,r.amount,r.reason,r.created_on FROM t_budget_reallocation r JOIN t_monthly_plan_detail d ON d.user_id=r.user_id AND d.id=r.from_detail_id JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE r.user_id=? AND p.year=? AND p.month=? ORDER BY r.created_on DESC,r.id LIMIT 500",[uid,year,month]],'plan-details':["SELECT d.id,d.plan_id,d.category_id,d.obligation_id,d.original_amount,d.planned_amount,d.notes FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND p.year=? AND p.month=? ORDER BY d.id LIMIT 500",[uid,year,month]],plans:["SELECT id,year,month,status,carry_amount,notes FROM t_monthly_plan WHERE user_id=? AND year=? AND month=?",[uid,year,month]],categories:["SELECT id,parent_id,name,kind,active FROM m_category WHERE user_id=? ORDER BY name LIMIT 500",[uid]],accounts:["SELECT id,name,kind,opening_balance,target_amount,active FROM m_account WHERE user_id=? ORDER BY name LIMIT 500",[uid]],transactions:["SELECT id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,from_account_id,to_account_id,notes FROM t_transaction WHERE user_id=? AND transaction_date BETWEEN ? AND ? ORDER BY transaction_date DESC,id LIMIT 500",[uid,period+'-01',end]],obligations:["SELECT o.id,o.kind,o.name,o.principal,o.start_date,o.due_date,o.installment_amount,o.tenor,o.opening_paid_installments,o.status,COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=o.user_id AND t.obligation_id=o.id AND t.kind IN ('DEBT_PAYMENT','RECEIVABLE_PAYMENT','KPR_PAYMENT','CREDIT_CARD_PAYMENT')),0) AS paid_amount FROM t_obligation o WHERE o.user_id=? ORDER BY o.due_date LIMIT 500",[uid]]};
+ const queries={annual:["SELECT substr(transaction_date,1,7) AS period,kind,SUM(amount) AS amount,SUM(COALESCE(cost_basis,0)) AS cost_basis FROM t_transaction WHERE user_id=? AND transaction_date>=? AND transaction_date<=? GROUP BY period,kind ORDER BY period,kind",[uid,year+'-01-01',year+'-12-31']], 'annual-plans':["SELECT p.month,c.kind,SUM(d.original_amount) AS original_amount,SUM(d.planned_amount) AS planned_amount FROM t_monthly_plan p JOIN t_monthly_plan_detail d ON d.user_id=p.user_id AND d.plan_id=p.id JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id WHERE p.user_id=? AND p.year=? GROUP BY p.month,c.kind ORDER BY p.month,c.kind",[uid,year]],reallocations:["SELECT r.id,r.from_detail_id,r.to_detail_id,r.amount,r.reason,r.created_on FROM t_budget_reallocation r JOIN t_monthly_plan_detail d ON d.user_id=r.user_id AND d.id=r.from_detail_id JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE r.user_id=? AND p.year=? AND p.month=? ORDER BY r.created_on DESC,r.id",[uid,year,month]],'plan-details':["SELECT d.id,d.plan_id,d.category_id,d.obligation_id,d.original_amount,d.planned_amount,d.notes FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND p.year=? AND p.month=? ORDER BY d.id",[uid,year,month]],plans:["SELECT id,year,month,status,carry_amount,notes FROM t_monthly_plan WHERE user_id=? AND year=? AND month=?",[uid,year,month]],categories:["SELECT id,parent_id,name,kind,active FROM m_category WHERE user_id=? ORDER BY name",[uid]],accounts:["SELECT a.id,a.name,a.kind,a.opening_balance,a.target_amount,a.active,a.opening_balance+COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=a.user_id AND t.to_account_id=a.id AND t.transaction_date<=?),0)-COALESCE((SELECT SUM(COALESCE(t.cost_basis,t.amount)) FROM t_transaction t WHERE t.user_id=a.user_id AND t.from_account_id=a.id AND t.transaction_date<=?),0) AS balance FROM m_account a WHERE a.user_id=? ORDER BY a.name",[end,end,uid]],transactions:["SELECT id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,from_account_id,to_account_id,notes FROM t_transaction WHERE user_id=? AND transaction_date BETWEEN ? AND ? ORDER BY transaction_date DESC,id",[uid,period+'-01',end]],obligations:["SELECT o.id,o.kind,o.name,o.principal,o.start_date,o.due_date,o.installment_amount,o.tenor,o.opening_paid_installments,o.status,COALESCE((SELECT SUM(s.amount) FROM t_obligation_split s WHERE s.user_id=o.user_id AND s.obligation_id=o.id AND s.is_self=0),0) AS other_amount,COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=o.user_id AND t.obligation_id=o.id AND t.kind IN ('DEBT_PAYMENT','RECEIVABLE_PAYMENT','KPR_PAYMENT','CREDIT_CARD_PAYMENT')),0) AS paid_amount FROM t_obligation o WHERE o.user_id=? ORDER BY o.due_date",[uid]]};
  const q=Object.hasOwn(queries,route)?queries[route]:null;if(!q)return json({error:'Not found'},404);
  const result=await env.DB.prepare(q[0]).bind(...q[1]).all();return json({data:result.results});
  }catch{return json({error:'Request failed'},500)}
