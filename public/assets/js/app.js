@@ -21,6 +21,7 @@ let period = new Intl.DateTimeFormat("sv-SE", {
     month: "2-digit",
   }).format(new Date()),
   seq = 0;
+let debtTab="ALL";
 const rp = (n) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -638,7 +639,7 @@ async function show() {
         id === "mortgage" ? x.kind === "KPR" : x.kind !== "KPR",
       );
       const positions = await get("plan-details");
-      const form = (x) => {
+      const form = (x, preset) => {
         const el = edit(
           "obligations",
           x,
@@ -651,7 +652,7 @@ async function show() {
                   ? ["KPR"]
                   : ["DEBT", "RECEIVABLE", "CREDIT_CARD"],
               ),
-              x?.kind,
+              x?.kind || preset,
             ) +
             field(
               "principal",
@@ -726,9 +727,9 @@ async function show() {
       };
       content = panel(
         "Daftar kewajiban",
-        action("ob", "Tambah", () => form()) +
+        action("ob", "Tambah", () => form(undefined, ["DEBT","RECEIVABLE","CREDIT_CARD"].includes(debtTab)?debtTab:undefined)) +
           rows(
-            obs,
+            id==="debts" && ["DEBT","RECEIVABLE","CREDIT_CARD"].includes(debtTab)?obs.filter(x=>x.kind===debtTab):obs,
             (x) =>
               esc(x.name) +
               " · " +
@@ -751,7 +752,7 @@ async function show() {
                   " · Total tagihan " +
                   rp(x.other_amount + x.principal)
                 : "") +
-              action("pay" + x.id, "Bayar", () =>
+              action("pay" + x.id, x.kind==="RECEIVABLE"?"Catat pengembalian":"Catat pembayaran", () =>
                 dialog(
                   "Pembayaran",
                   (x.kind === "RECEIVABLE"
@@ -792,8 +793,19 @@ async function show() {
           ),
       );
       if(id==="debts"){
+        const tabs=[["ALL","Ringkasan"],["CREDIT_CARD","Kartu kredit"],["DEBT","Hutang"],["RECEIVABLE","Piutang"],["HISTORY","Riwayat"]];
+        const tabbar='<div class="debt-tabs">'+tabs.map(([k,label])=>action("debt-tab-"+k,label,()=>{debtTab=k;show()})).join("")+'</div>';
+        if(debtTab==="HISTORY"){
+          const history=(await get("transactions")).filter(t=>["DEBT_PAYMENT","CREDIT_CARD_PAYMENT","RECEIVABLE_PAYMENT","RECEIVABLE_RECEIPT"].includes(t.kind));
+          content=panel("Catatan pembayaran dan pelunasan",rows(history,t=>'<div><strong>'+esc(t.transaction_date)+'</strong><small>'+esc(t.kind)+'</small></div><strong>'+rp(t.amount)+'</strong>'));
+        }
+        if(debtTab==="CREDIT_CARD"){
+          const cards=obs.filter(o=>o.kind==="CREDIT_CARD");
+          const own=cards.reduce((n,o)=>n+o.principal,0),other=cards.reduce((n,o)=>n+(o.other_amount||0),0);
+          content=summaryCards([["Total tagihan",own+other,""],["Bagian kamu",own,""],["Bagian orang lain",other,""]])+content+panel("Bagi tagihan",action("split-new","Tambah pembagian",()=>form(undefined,"CREDIT_CARD")));
+        }
         const remaining=k=>obs.filter(o=>o.kind===k).reduce((n,o)=>n+o.principal-o.paid_amount,0);
-        content=summaryCards([["Sisa hutang",remaining("DEBT"),""],["Sisa piutang",remaining("RECEIVABLE"),""],["Tagihan kartu kredit bagian kamu",remaining("CREDIT_CARD"),""]])+content;
+        content=summaryCards([["Sisa hutang",remaining("DEBT"),""],["Sisa piutang",remaining("RECEIVABLE"),""],["Tagihan kartu kredit bagian kamu",remaining("CREDIT_CARD"),""]])+tabbar+content;
       }else{
         const total=obs.reduce((n,o)=>n+o.tenor,0),paid=obs.reduce((n,o)=>n+o.opening_paid_installments+(o.installment_amount>0?Math.floor(o.paid_amount/o.installment_amount):0),0);
         content='<section class="panel mortgage-overview"><h2>Perjalanan menuju rumah lunas</h2><strong class="amount">'+(total?100*paid/total:0).toLocaleString("id-ID",{maximumFractionDigits:1})+'%</strong><p>angsuran selesai</p><div class="progress"><i style="width:'+Math.max(0,Math.min(100,total?100*paid/total:0))+'%"></i></div><p>'+paid+' dari '+total+' angsuran</p></section>'+content;
@@ -1016,6 +1028,7 @@ async function show() {
       nav +
       '</div><div class="mobile-nav"><a href="#dashboard">Beranda</a><a href="#planning">Rencana</a><a href="#realization">Realisasi</a><a href="#reports">Rekap</a><button id="menu-toggle">Menu</button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
+    root.querySelector('[data-action="debt-tab-'+debtTab+'"]')?.setAttribute("aria-current","page");
     root.querySelector("#period").onchange = (e) => {
       if (e.target.value) {
         period = e.target.value;
@@ -1035,6 +1048,7 @@ async function show() {
       login();
       return;
     }
+    if(e.status===503){root.innerHTML='<main class="maintenance"><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div><section><small>SEDANG MAINTENANCE</small><h1>Kami segera kembali!</h1><p>Kami sedang meningkatkan layanan finplan.</p><p>Silakan coba kembali beberapa saat lagi.</p><button id="retry-maintenance">Coba lagi</button><small>Terima kasih sudah menunggu.</small></section><footer>ALBAB APPS · © '+new Date().getFullYear()+' Albab Apps. All rights reserved.</footer></main>';root.querySelector("#retry-maintenance").onclick=show;return;}
     root.textContent = "Gagal memuat data: " + e.message;
     const b = document.createElement("button");
     b.textContent = "Coba lagi";
