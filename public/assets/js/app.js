@@ -893,6 +893,14 @@ async function show() {
         ["SAVING_WITHDRAWAL", "INVESTMENT_SELL"].includes(t.kind),
       );
       const closed = assets.reduce((sum, a) => sum + a.balance, 0);
+      const income=plans.filter(x=>x.kind==="INCOME").reduce((n,x)=>n+x.planned_amount,0);
+      const grouped=Object.entries(plans.filter(x=>x.kind!=="INCOME").reduce((m,x)=>(m[x.kind]=(m[x.kind]||0)+x.planned_amount,m),{})).sort((a,b)=>b[1]-a[1]);
+      const allocated=grouped.reduce((n,x)=>n+x[1],0);
+      const labels={EXPENSE:"Pengeluaran",OBLIGATION:"Kewajiban",SAVING:"Tabungan",INVESTMENT:"Investasi"};
+      const bars=grouped.map(([k,v])=>'<div class="report-bar"><div class="split"><span>'+esc(labels[k]||k)+'</span><strong>'+rp(v)+'</strong></div><div class="progress"><i style="width:'+Math.max(0,Math.min(100,allocated?v/allocated*100:0))+'%"></i></div></div>').join("");
+      const monthly=Array.from({length:12},(_,i)=>annual.filter(t=>Number(t.period.slice(5,7))===i+1&&["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)).reduce((n,t)=>n+t.amount,0));
+      const peak=Math.max(1,...monthly);
+      const annualOverview=heroCard("Total pendapatan "+period.slice(0,4),income,rp(allocated)+" dialokasikan · Sisa anggaran "+rp(income-allocated),"soft")+'<div class="report-grid">'+panel("Pos mana yang paling besar?",bars||"<p>Belum ada data.</p>")+panel("Berapa pengeluaranmu tiap bulan?",'<div class="annual-bars">'+monthly.map((v,i)=>'<div><span title="'+rp(v)+'" style="height:'+Math.max(1,v/peak*100)+'%"></span><small>'+"JFMAMJJASOND"[i]+'</small></div>').join("")+'</div><small>Jan–Des '+esc(period.slice(0,4))+'</small>')+'</div>';
       const assetSummary = [
         {
           name: "Saldo awal",
@@ -908,7 +916,7 @@ async function show() {
         },
         { name: "Saldo akhir berdasarkan modal", amount: closed },
       ];
-      content =
+      content = annualOverview +
         panel(
           "Tabungan dan investasi tahunan",
           rows(assetSummary, (x) => esc(x.name) + " · " + rp(x.amount)),
@@ -933,7 +941,7 @@ async function show() {
         );
     } else {
       const profile = await api("profile");
-      content =
+      content = '<section class="panel editorial-hero soft"><small>Akun pribadi</small><h2>'+esc(profile.name)+'</h2><p>Preferensi aplikasi</p></section>' +
         panel(
           "Profil",
           esc(profile.name) +
@@ -999,7 +1007,7 @@ async function show() {
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
-      (id === "dashboard" ? "Ringkasan keuangan" : routes.find((x) => x[0] === id)[1]) +
+      (id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
       '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><input class="period" aria-label="Periode" type="month" id="period" value="' +
       period +
       '"></header>' +
