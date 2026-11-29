@@ -13,6 +13,19 @@ export async function onRequest({request,env,params}){
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  const raw=await request.text();if(raw.length>8000)return json({error:'Too large'},413);
  let b;try{b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
+ if(action==='change-password'){
+ const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
+ if(!t)return json({error:'Authentication required'},401);
+ if(!b||typeof b.current_password!=='string'||b.current_password.length>128||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Invalid password'},400);
+ const u=await db.prepare("SELECT u.id,u.password_hash FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
+ if(!u)return json({error:'Authentication required'},401);
+ const [salt,expected]=u.password_hash.split(':');const actual=await derive(b.current_password,salt);let diff=actual.length^expected.length;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^(expected.charCodeAt(i)||0);
+ if(diff)return json({error:'Invalid current password'},400);
+ const next=hex(crypto.getRandomValues(new Uint8Array(16))),hash=next+':'+await derive(b.password,next);
+ const result=await db.batch([db.prepare("UPDATE m_user SET password_hash=?,changed_on=CURRENT_TIMESTAMP,changed_by=id WHERE id=? AND password_hash=?").bind(hash,u.id,u.password_hash),db.prepare("UPDATE s_auth_token SET revoked_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=user_id WHERE user_id=? AND revoked_on IS NULL AND changes()=1").bind(u.id)]);
+ if(!result[0].meta.changes)return json({error:'Password changed concurrently'},409);
+ return json({ok:true},200,{'Set-Cookie':'finplan_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
+ }
  if(!b||typeof b.email!=='string'||b.email.length>254||!/^\S+@\S+\.\S+$/.test(b.email)||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Invalid credentials'},400);
  const email=b.email.trim().toLowerCase();
  if(action==='register'){
