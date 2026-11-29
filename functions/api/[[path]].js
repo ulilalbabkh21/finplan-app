@@ -13,6 +13,19 @@ export async function onRequest({request,env,params}){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
  const [resource,id,...rest]=route.split('/');
+ if(!rest.length&&resource==='asset-transactions'){
+ if(request.method!=='POST'||id)return json({error:'Method not allowed'},405);
+ if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
+ let b;try{b=await request.json()}catch{return json({error:'Invalid JSON'},400)}
+ if(!b||!['SAVING_DEPOSIT','SAVING_WITHDRAWAL','INVESTMENT_BUY','INVESTMENT_SELL'].includes(b.kind)||typeof b.account_id!=='string'||!Number.isSafeInteger(b.amount)||b.amount<=0||typeof b.idempotency_key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(b.idempotency_key)||typeof b.transaction_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.transaction_date)||!Number.isFinite(Date.parse(b.transaction_date))||new Date(b.transaction_date).toISOString().slice(0,10)!==b.transaction_date)return json({error:'Invalid asset transaction'},400);
+ const db=env.DB,deposit=['SAVING_DEPOSIT','INVESTMENT_BUY'].includes(b.kind),accountKind=b.kind.startsWith('SAVING')?'SAVING':'INVESTMENT',cost=b.kind==='INVESTMENT_SELL'?b.cost_basis:b.amount,detail=b.plan_detail_id??null,date=b.transaction_date;
+ if(!Number.isSafeInteger(cost)||cost<=0||!deposit&&detail!==null)return json({error:'Invalid cost or allocation'},400);
+ const from=deposit?null:b.account_id,to=deposit?b.account_id:null,key=crypto.randomUUID();
+ const old=await db.prepare('SELECT id,kind,amount,transaction_date,from_account_id,to_account_id,cost_basis,plan_detail_id FROM t_transaction WHERE user_id=? AND idempotency_key=?').bind(uid,b.idempotency_key).first();
+ if(old)return old.kind===b.kind&&old.amount===b.amount&&old.transaction_date===date&&old.from_account_id===from&&old.to_account_id===to&&old.cost_basis===cost&&old.plan_detail_id===detail?json({id:old.id}):json({error:'Conflicting key'},409);
+ const r=await db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,from_account_id,to_account_id,cost_basis,plan_detail_id,idempotency_key,created_by,changed_by) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM m_account a WHERE a.user_id=? AND a.id=? AND a.kind=? AND a.active=1 AND (?=1 OR (NOT EXISTS(SELECT 1 FROM t_transaction x WHERE x.user_id=a.user_id AND (x.from_account_id=a.id OR x.to_account_id=a.id) AND x.transaction_date>?) AND a.opening_balance+COALESCE((SELECT SUM(CASE WHEN t.to_account_id=a.id THEN t.amount ELSE -COALESCE(t.cost_basis,t.amount) END) FROM t_transaction t WHERE t.user_id=a.user_id AND (t.from_account_id=a.id OR t.to_account_id=a.id)),0)>=?))) AND (? IS NULL OR EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id WHERE d.user_id=? AND d.id=? AND d.obligation_id IS NULL AND c.kind=? AND p.status!='CLOSED' AND printf('%04d-%02d',p.year,p.month)=?)) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND year=? AND month=? AND status='CLOSED') ON CONFLICT(user_id,idempotency_key) DO NOTHING").bind(key,uid,date,b.kind,b.amount,from,to,cost,detail,b.idempotency_key,uid,uid,uid,b.account_id,accountKind,deposit?1:0,date,cost,detail,uid,detail,accountKind,date.slice(0,7),uid,Number(date.slice(0,4)),Number(date.slice(5,7))).run();
+ return r.meta.changes?json({id:key},201):json({error:'Invalid account, balance, date or allocation'},409);
+ }
  if(!rest.length&&resource==='obligation-payments'){
  if(request.method!=='POST'||id)return json({error:'Method not allowed'},405);
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
