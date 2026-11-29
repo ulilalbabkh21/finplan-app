@@ -377,7 +377,7 @@ async function show() {
       }
       if (id === "planning") {
         const ordered=cats.filter(c=>!c.parent_id).sort((a,b)=>(a.kind==="INCOME"?0:1)-(b.kind==="INCOME"?0:1));
-        const groups=ordered.map(parent=>{
+        const groups=(p ? ordered : []).map(parent=>{
           const children=cats.filter(c=>c.parent_id===parent.id);
           const ids=new Set([parent.id,...children.map(c=>c.id)]);
           const ds=details.filter(d=>ids.has(d.category_id));
