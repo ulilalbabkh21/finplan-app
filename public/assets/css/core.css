@@ -18,3 +18,28 @@ body,.content,.maintenance{background-image:var(--finance-pattern),radial-gradie
 @media(max-width:700px){.module h1{font-size:23px}.module .panel{padding:14px}.module .metric{min-width:0}.module .metric strong{font-size:16px}.module .line{font-size:13px}.module .actions{gap:8px}.content{background-size:100% auto,cover}.mobile-nav button[aria-current]{background:#3267b5;color:white}}
 
 .fin-dialog{border:0;border-radius:18px;padding:24px;width:min(480px,calc(100% - 32px));max-height:90dvh;overflow:auto;color:#172b4d;background:white}.fin-dialog::backdrop{background:#0b193899}.fin-dialog form{display:grid;gap:14px}.fin-dialog label,.module label{display:grid;gap:6px;font-size:14px}.fin-dialog input,.fin-dialog select,.module input{width:100%;padding:12px;border:1px solid #b4c7e0;border-radius:10px;font:inherit;background:white;color:#172b4d}.form-error{color:#a11c32}.fin-dialog .actions{display:flex;justify-content:flex-end;gap:8px}.module button:disabled{opacity:.5;cursor:not-allowed}
+
+/* FINPLAN V6 Editorial — shared design tokens from Figma Dashboard */
+:root{--cream:#f4f6fb;--ink:#202746;--amber:#4654d9;--yellow:#4654d9;--muted:#66718a;--navy-gradient:linear-gradient(90deg,#202951,#434db2,#7753a9);--surface:#fff;--line:#e0e4f2}
+body{font-family:Inter,system-ui,sans-serif;background:#f4f6fb;color:var(--ink)}
+.shell{grid-template-columns:248px minmax(0,1fr)}
+.shell>nav{background:#fcfcff;color:#46536b;border-right:1px solid var(--line);padding:16px 12px}
+.shell>nav .brand{color:#4654d9;font-size:28px;font-weight:600;margin-bottom:14px}
+.shell>nav .brand small{color:#65718a;font-size:10px}
+.shell>nav a{display:flex;align-items:center;min-height:38px;padding:8px 12px;margin-bottom:3px;background:#fff;color:#46536b;font-size:12px;border-radius:8px}
+.shell>nav a[aria-current],.shell>nav a:hover{background:#eef0ff;color:#4654d9;font-weight:600}
+.content{background:linear-gradient(90deg,#edf1ff,#f7f2fc 50%,#fff6ef);padding:30px 32px}
+.module,.dash{max-width:1128px;gap:24px}.module h1,.dash h1{font-size:30px;font-weight:600;letter-spacing:-.5px}
+.panel,.module .panel{border:1px solid var(--line);border-radius:16px;background:#fff;padding:20px;box-shadow:none}
+button,.cta{background:#4654d9;color:white;border-radius:8px;padding:10px 14px;font-weight:600;font-size:13px}
+button:hover,.cta:hover{filter:brightness(.96)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #4654d9;outline-offset:2px}
+.balance,.module .balance{background:var(--navy-gradient);color:white;border-radius:28px;padding:24px;gap:13px}
+.amount{font-size:clamp(28px,4vw,44px);font-weight:600}
+.period{border:1px solid #dde1f0;border-radius:12px;color:#3946a2;background:white}
+.module .split{border-color:var(--line)!important}.module .split button{padding:7px 11px}
+.fin-dialog{color:var(--ink);border:1px solid var(--line);border-radius:16px}
+.fin-dialog input,.fin-dialog select,.module input,.module select{border:1px solid #dde1f0;border-radius:8px;background:white;color:var(--ink);font:inherit;max-width:100%}
+.fin-dialog [data-cancel]{background:#eef0ff;color:#4654d9}
+.hero{background:var(--navy-gradient)}
+@media(max-width:700px){.content{padding:20px 16px 92px}.module h1,.dash h1{font-size:24px}.module,.dash{gap:16px}.module .panel,.panel{padding:16px}.balance,.module .balance{border-radius:20px;padding:20px}.mobile-nav{background:#fcfcff;border-top:1px solid var(--line);color:#46536b}.mobile-nav a,.mobile-nav button{background:transparent;color:#65718a}.mobile-nav [aria-current],.mobile-nav button[aria-current]{background:#eef0ff;color:#4654d9}.menu-sheet:not([hidden]){background:white;color:#46536b;border:1px solid var(--line)}.menu-sheet a:hover{background:#eef0ff;color:#4654d9}}
