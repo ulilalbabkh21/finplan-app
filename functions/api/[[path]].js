@@ -35,7 +35,7 @@ export async function onRequest({request,env,params}){
  const b=await request.json().catch(()=>null);
  if(request.method==='PATCH'&&id==='bank'&&typeof b?.account_id==='string'&&Number.isSafeInteger(b.expected_amount)&&b.expected_amount>0){
  const eligible="user_id=? AND account_id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open;
- const x=await db.prepare("UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE "+eligible+" AND ?=(SELECT COALESCE(SUM(amount),0) FROM t_fund_distribution WHERE "+eligible+")").bind(uid,uid,b.account_id,uid,period,b.expected_amount,uid,b.account_id,uid,period).run();
+ const x=await db.prepare("WITH pending AS MATERIALIZED (SELECT id,amount FROM t_fund_distribution WHERE "+eligible+") UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE id IN (SELECT id FROM pending) AND ?=(SELECT COALESCE(SUM(amount),0) FROM pending)").bind(uid,b.account_id,uid,period,uid,b.expected_amount).run();
  return x.meta.changes?json({ok:true}):json({error:'Nominal berubah atau periode terkunci. Refresh dahulu.'},409);
  }
  if(request.method==='PATCH'&&id&&b?.confirm===true){const x=await db.prepare("UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,uid,id,uid,period).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
@@ -174,7 +174,7 @@ export async function onRequest({request,env,params}){
  const db=env.DB,method=request.method;
  if(method==='DELETE'){
  if(!id)return json({error:'ID required'},400);
- const sql=resource==='plans'?"DELETE FROM t_monthly_plan WHERE user_id=? AND id=? AND status='DRAFT' AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND carry_from_id=?)":"DELETE FROM t_monthly_plan_detail WHERE user_id=? AND id=? AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_monthly_plan_detail.user_id AND p.id=t_monthly_plan_detail.plan_id AND p.status='DRAFT') AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND plan_detail_id=?) AND NOT EXISTS(SELECT 1 FROM t_budget_reallocation WHERE user_id=? AND (from_detail_id=? OR to_detail_id=?))";
+ const sql=resource==='plans'?"DELETE FROM t_monthly_plan WHERE user_id=? AND id=? AND status='DRAFT' AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND carry_from_id=?)":"DELETE FROM t_monthly_plan_detail WHERE user_id=? AND id=? AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_monthly_plan_detail.user_id AND p.id=t_monthly_plan_detail.plan_id AND p.status='DRAFT') AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND plan_detail_id=?) AND NOT EXISTS(SELECT 1 FROM t_budget_reallocation WHERE user_id=? AND (from_detail_id=? OR to_detail_id=?)) AND NOT EXISTS(SELECT 1 FROM t_fund_distribution f WHERE f.user_id=t_monthly_plan_detail.user_id AND f.plan_detail_id=t_monthly_plan_detail.id)";
  const args=resource==='plans'?[uid,id,uid,id,uid,id]:[uid,id,uid,id,uid,id,id];
  const r=await db.prepare(sql).bind(...args).run();return r.meta.changes?json({ok:true}):json({error:'Not found or linked record'},409);
  }
