@@ -60,7 +60,7 @@ export async function allocationPanel({
   );
 }
 
-export function exportAnnual(period, annual, plans) {
+export function exportAnnual(period, annual, plans, assetSummary) {
   const lines = [
     ["Periode", "Jenis", "Rencana awal", "Rencana akhir", "Realisasi"],
   ];
@@ -80,6 +80,11 @@ export function exportAnnual(period, annual, plans) {
   }
   for (const key of [...amounts.keys()].sort())
     lines.push([...key.split(","), ...amounts.get(key)]);
+  lines.push(
+    [],
+    ["Ringkasan aset", "Nominal"],
+    ...assetSummary.map((x) => [x.name, x.amount]),
+  );
   const url = URL.createObjectURL(
     new Blob(["\uFEFF" + lines.map((row) => row.join(",")).join("\r\n")], {
       type: "text/csv;charset=utf-8",

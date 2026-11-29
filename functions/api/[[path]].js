@@ -15,6 +15,18 @@ export async function onRequest({request,env,params}){
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
  }
  if(['allocation-rules','allocation-preview'].includes(route.split('/')[0]))return await allocation(request,env.DB,uid,route);
+ if(route==='carry'){
+   const period=url.searchParams.get('period');
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
+   const prev="SELECT p.id,p.carry_amount+COALESCE((SELECT SUM(d.planned_amount) FROM t_monthly_plan_detail d JOIN m_category c ON c.id=d.category_id AND c.user_id=d.user_id WHERE d.plan_id=p.id AND d.user_id=p.user_id AND c.kind='INCOME'),0)-COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=p.user_id AND t.transaction_date>=date(?,'-1 month') AND t.transaction_date<? AND t.kind IN ('EXPENSE','DEBT_PAYMENT','KPR_PAYMENT','CREDIT_CARD_PAYMENT','SAVING_DEPOSIT','INVESTMENT_BUY')),0) AS available FROM t_monthly_plan p WHERE p.user_id=? AND printf('%04d-%02d',p.year,p.month)=strftime('%Y-%m',date(?,'-1 month'))";
+   const day=period+'-01',args=[day,day,uid,day];
+   if(request.method==='GET')return json({data:await env.DB.prepare(prev).bind(...args).first()||{available:0}});
+   if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
+   const b=await request.json().catch(()=>null);
+   if(!Number.isSafeInteger(b?.amount)||b.amount<=0)return json({error:'Nominal tidak valid'},400);
+   const r=await env.DB.prepare("UPDATE t_monthly_plan SET carry_from_id=src.id,carry_amount=?,changed_on=CURRENT_TIMESTAMP,changed_by=? FROM ("+prev+") src WHERE t_monthly_plan.user_id=? AND printf('%04d-%02d',year,month)=? AND carry_from_id IS NULL AND status!='CLOSED' AND src.available>=?").bind(b.amount,uid,...args,uid,period,b.amount).run();
+   return r.meta.changes?json({ok:true}):json({error:'Sisa dana tidak tersedia atau sudah dibawa'},409);
+ }
  if(route==='profile'){
    if(request.method==='GET')return json({data:await env.DB.prepare('SELECT u.name,s.timezone FROM m_user u JOIN m_user_setting s ON s.user_id=u.id WHERE u.id=?').bind(uid).first()});
    if(request.method!=='PATCH')return json({error:'Metode tidak tersedia'},405);
@@ -72,9 +84,16 @@ export async function onRequest({request,env,params}){
  if(method==='POST'){
  const other=b.other_amount??0;
  if(!Number.isSafeInteger(other)||other<0||other>0&&b.kind!=='CREDIT_CARD')return json({error:'Bagian pihak lain tidak valid'},400);
+ const participants=b.participants??(other?[{name:'Pihak lain',amount:other}]:[]);
+ if(!Array.isArray(participants)||participants.length>30||participants.length&&b.kind!=='CREDIT_CARD'||participants.some(p=>!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>100||!Number.isSafeInteger(p.amount)||p.amount<=0)||!Number.isSafeInteger(participants.reduce((s,p)=>s+p.amount,b.principal)))return json({error:'Nama atau bagian peserta tidak valid'},400);
  const insert=db.prepare("INSERT INTO t_obligation(id,user_id,kind,name,principal,start_date,due_date,installment_amount,tenor,opening_paid_installments,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(key,uid,b.kind,b.name.trim(),b.principal,b.start_date??null,b.due_date??null,installment,tenor,opening,uid,uid);
- if(other>0)await db.batch([insert,db.prepare("INSERT INTO t_obligation_split(id,user_id,obligation_id,participant_name,is_self,amount,created_by,changed_by) VALUES(?,?,?,'Pihak lain',0,?,?,?)").bind(crypto.randomUUID(),uid,key,other,uid,uid)]);
- else await insert.run();
+ const writes=[insert];
+ for(const participant of participants){
+   const rid=crypto.randomUUID(),name=participant.name.trim();
+   writes.push(db.prepare("INSERT INTO t_obligation(id,user_id,kind,name,principal,start_date,due_date,created_by,changed_by) VALUES(?,?,'RECEIVABLE',?,?,?,?,?,?)").bind(rid,uid,name+' · '+b.name.trim(),participant.amount,b.start_date??null,b.due_date??null,uid,uid));
+   writes.push(db.prepare("INSERT INTO t_obligation_split(id,user_id,obligation_id,participant_name,amount,receivable_id,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),uid,key,name,participant.amount,rid,uid,uid));
+ }
+ await db.batch(writes);
  }
  else {const r=await db.prepare("UPDATE t_obligation SET name=?,due_date=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND principal=? AND installment_amount IS ? AND tenor IS ? AND opening_paid_installments=? AND start_date IS ?").bind(b.name.trim(),b.due_date??null,uid,uid,key,b.kind,b.principal,installment,tenor,opening,b.start_date??null).run();if(!r.meta.changes)return json({error:'Missing or structural change prohibited'},409);}
  return json({id:key},method==='POST'?201:200);

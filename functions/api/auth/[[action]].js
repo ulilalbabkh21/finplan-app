@@ -1,9 +1,10 @@
+import {recover} from '../../../server/recovery.js';
 const json=(b,s=200,h={})=>Response.json(b,{status:s,headers:{'Cache-Control':'no-store',...h}});
 const hex=a=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');
 const bytes=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
 async function derive(p,s){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes(s),iterations:100000},k,256))}
 async function digest(t){return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))}
-export async function onRequest({request,env,params}){
+export async function onRequest({request,env,params,waitUntil}){
  if(!env.DB)return json({error:'Unavailable'},503);
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
  if(request.headers.get('Origin')!==new URL(request.url).origin)return json({error:'Invalid origin'},403);
@@ -13,6 +14,7 @@ export async function onRequest({request,env,params}){
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  const raw=await request.text();if(raw.length>8000)return json({error:'Too large'},413);
  let b;try{b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
+ if(['forgot-password','reset-password'].includes(action))return await recover({action,b,env,origin:new URL(request.url).origin,waitUntil,hex,digest,derive,json});
  if(action==='change-password'){
  const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!t)return json({error:'Authentication required'},401);

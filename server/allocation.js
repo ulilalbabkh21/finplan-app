@@ -2,7 +2,7 @@ const reply = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 // Snapshot the inputs in one read. Recheck them in the write batch before applying.
-const inputs = `SELECT p.id AS plan_id,p.status,d.id AS detail_id,d.category_id,d.planned_amount,c.kind
+const inputs = `SELECT p.id AS plan_id,p.status,p.carry_amount,d.id AS detail_id,d.category_id,d.planned_amount,c.kind
   FROM t_monthly_plan p LEFT JOIN t_monthly_plan_detail d ON d.user_id=p.user_id AND d.plan_id=p.id
   LEFT JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id
   WHERE p.user_id=? AND p.year=? AND p.month=? ORDER BY d.id`;
@@ -14,6 +14,7 @@ const snapshot = (sql) =>
   (sql === inputs
     ? [
         "plan_id",
+        "carry_amount",
         "status",
         "detail_id",
         "category_id",
@@ -100,7 +101,7 @@ export async function allocation(request, db, uid, route) {
     activeRules = JSON.parse(r);
   const available = items.reduce(
     (sum, x) => sum + (x.kind === "INCOME" ? 1 : -1) * (x.planned_amount || 0),
-    0,
+    items[0]?.carry_amount || 0,
   );
   const fixed = activeRules.reduce(
     (sum, x) => sum + (x.mode === "FIXED" ? x.value : 0),

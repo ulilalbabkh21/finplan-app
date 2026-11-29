@@ -1,3 +1,4 @@
+import { mountRecovery } from "./recovery.js";
 import { allocationPanel, exportAnnual } from "./planning-tools.js";
 import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
@@ -108,6 +109,7 @@ function dialog(title, fields, submit) {
 function login() {
   root.innerHTML = auth();
   authMount();
+  mountRecovery(root, api, login);
   root.querySelector("#demo")?.remove();
   root.querySelector("#logout")?.remove();
   const note = root.querySelector(".login > small");
@@ -119,6 +121,10 @@ async function show() {
     ? location.hash.slice(1)
     : "dashboard";
   try {
+    if (location.hash.startsWith("#reset=")) {
+      login();
+      return;
+    }
     const cats = await get("categories");
     if (ticket !== seq) return;
     const actions = {};
@@ -289,11 +295,17 @@ async function show() {
         { id: "", name: "Tanpa alokasi" },
         ...details.map((d) => ({ id: d.id, name: catName(d.category_id) })),
       ];
-      const txEdit = (x) => {
+      const txEdit = (x, preset) => {
+        const defaults = x || preset;
         const form = edit(
           "transactions",
           x,
-          select("kind", "Jenis", kinds(["INCOME", "EXPENSE"]), x?.kind) +
+          select(
+            "kind",
+            "Jenis",
+            kinds(["INCOME", "EXPENSE"]),
+            defaults?.kind,
+          ) +
             select(
               "category_id",
               "Kategori",
@@ -302,13 +314,13 @@ async function show() {
                   (c) => c.active && ["INCOME", "EXPENSE"].includes(c.kind),
                 ),
               ),
-              x?.category_id,
+              defaults?.category_id,
             ) +
             select(
               "plan_detail_id",
               "Pos",
               detailOpts,
-              x?.plan_detail_id || "",
+              defaults?.plan_detail_id || "",
             ) +
             field("amount", "Nominal", "number", x?.amount ?? "") +
             field(
@@ -398,6 +410,10 @@ async function show() {
             [
               { name: "Rencana pendapatan", amount: planned("INCOME") },
               {
+                name: "Dana dibawa dari bulan sebelumnya",
+                amount: p?.carry_amount || 0,
+              },
+              {
                 name: "Pendapatan aktual",
                 amount: sum(tx.filter((t) => t.kind === "INCOME")),
               },
@@ -437,6 +453,17 @@ async function show() {
                     rp(x.planned_amount) +
                     " / " +
                     rp(actual(x)) +
+                    (["EXPENSE", "INCOME"].includes(
+                      cats.find((c) => c.id === x.category_id)?.kind,
+                    ) && !x.obligation_id
+                      ? action("record-" + x.id, "Catat realisasi", () =>
+                          txEdit(null, {
+                            kind: cats.find((c) => c.id === x.category_id).kind,
+                            category_id: x.category_id,
+                            plan_detail_id: x.id,
+                          }),
+                        )
+                      : "") +
                     action("d" + x.id, "Edit", () => detailEdit(x)) +
                     action("dd" + x.id, "Hapus", () => del("plan-details", x)),
                 )
@@ -449,6 +476,91 @@ async function show() {
                 ),
               ),
         );
+      if (id === "planning" && p) {
+        const eligible = cats.filter(
+          (c) => c.active && c.kind === "OBLIGATION",
+        );
+        const due = obligations
+          .filter(
+            (o) =>
+              o.kind !== "RECEIVABLE" &&
+              o.status === "ACTIVE" &&
+              !details.some((d) => d.obligation_id === o.id) &&
+              (!o.start_date || o.start_date <= period + "-31") &&
+              (o.kind === "KPR" || o.due_date?.slice(0, 7) === period),
+          )
+          .map((o) => ({
+            ...o,
+            remaining:
+              o.kind === "KPR"
+                ? Math.min(
+                    o.installment_amount,
+                    o.installment_amount *
+                      (o.tenor - o.opening_paid_installments) -
+                      o.paid_amount,
+                  )
+                : o.principal - o.paid_amount,
+          }))
+          .filter((o) => o.remaining > 0);
+        if (due.length)
+          content += panel(
+            "Usulan kewajiban",
+            rows(
+              due,
+              (o) =>
+                esc(o.name) +
+                " · " +
+                rp(o.remaining) +
+                (eligible.length
+                  ? action("suggest-" + o.id, "Tambahkan ke rencana", () =>
+                      dialog(
+                        "Konfirmasi pos kewajiban",
+                        select("category_id", "Kategori kewajiban", eligible) +
+                          field(
+                            "planned_amount",
+                            "Anggaran",
+                            "number",
+                            o.remaining,
+                          ),
+                        (v) =>
+                          api("plan-details", "POST", {
+                            plan_id: p.id,
+                            category_id: v.category_id,
+                            obligation_id: o.id,
+                            planned_amount: num(v.planned_amount),
+                          }),
+                      ),
+                    )
+                  : '<a href="#master">Tambah kategori kewajiban</a>'),
+            ),
+          );
+
+        const source = await get("carry");
+        content += panel(
+          "Sisa bulan sebelumnya",
+          p.carry_from_id
+            ? "Dana dibawa " + rp(p.carry_amount)
+            : source.available > 0
+              ? "Sisa dalam rencana " +
+                rp(source.available) +
+                action("carry", "Bawa sisa dana", () =>
+                  dialog(
+                    "Konfirmasi sisa dana aktual",
+                    field(
+                      "amount",
+                      "Nominal yang dibawa",
+                      "number",
+                      source.available,
+                    ),
+                    (v) =>
+                      api("carry?period=" + period, "POST", {
+                        amount: num(v.amount),
+                      }),
+                  ),
+                )
+              : "<p>Belum ada sisa dana yang dapat dibawa.</p>",
+        );
+      }
       if (id === "allocation") {
         content = panel(
           "Realokasi anggaran",
@@ -469,7 +581,25 @@ async function show() {
                 ),
               )
             : "<p>Minimal dua pos.</p>") +
-            rows(moves, (x) => rp(x.amount) + " · " + esc(x.reason)),
+            rows(
+              moves,
+              (x) =>
+                rp(x.amount) +
+                " · " +
+                esc(
+                  catName(
+                    details.find((d) => d.id === x.from_detail_id)?.category_id,
+                  ),
+                ) +
+                " → " +
+                esc(
+                  catName(
+                    details.find((d) => d.id === x.to_detail_id)?.category_id,
+                  ),
+                ) +
+                " · " +
+                esc(x.reason),
+            ),
         );
         content += await allocationPanel({
           period,
@@ -505,8 +635,8 @@ async function show() {
         id === "mortgage" ? x.kind === "KPR" : x.kind !== "KPR",
       );
       const positions = await get("plan-details");
-      const form = (x) =>
-        edit(
+      const form = (x) => {
+        const el = edit(
           "obligations",
           x,
           field("name", "Nama", "text", x?.name || "") +
@@ -527,12 +657,7 @@ async function show() {
               x?.principal ?? "",
             ) +
             (!x && id === "debts"
-              ? field(
-                  "other_amount",
-                  "Bagian pihak lain (khusus kartu kredit)",
-                  "number",
-                  0,
-                )
+              ? '<fieldset hidden data-participants><legend>Bagian pihak lain</legend><div data-rows></div><button type="button" data-add>Tambah peserta</button></fieldset>'
               : "") +
             '<label>Tanggal mulai<input type="date" name="start_date" value="' +
             esc(x?.start_date || "") +
@@ -557,7 +682,16 @@ async function show() {
           (v) => ({
             ...v,
             principal: num(v.principal),
-            other_amount: num(v.other_amount || 0),
+            participants:
+              v.kind === "CREDIT_CARD"
+                ? Array.from(
+                    el.querySelectorAll("[data-participant]"),
+                    (r) => ({
+                      name: r.querySelector("[data-name]").value.trim(),
+                      amount: num(r.querySelector("[data-amount]").value),
+                    }),
+                  )
+                : [],
             start_date: v.start_date || null,
             due_date: v.due_date || null,
             ...(id === "mortgage"
@@ -569,6 +703,24 @@ async function show() {
               : {}),
           }),
         );
+        const fs = el.querySelector("[data-participants]");
+        if (fs) {
+          const kind = el.querySelector("[name=kind]");
+          const toggle = () => {
+            fs.hidden = fs.disabled = kind.value !== "CREDIT_CARD";
+          };
+          kind.onchange = toggle;
+          toggle();
+          fs.querySelector("[data-add]").onclick = () => {
+            const row = document.createElement("div");
+            row.dataset.participant = "";
+            row.innerHTML =
+              '<label>Nama peserta<input data-name required maxlength="100"></label><label>Bagian tagihan<input type="number" data-amount required min="1" step="1"></label><button type="button">Hapus peserta</button>';
+            row.querySelector("button").onclick = () => row.remove();
+            fs.querySelector("[data-rows]").append(row);
+          };
+        }
+      };
       content = panel(
         "Daftar kewajiban",
         action("ob", "Tambah", () => form()) +
@@ -580,6 +732,14 @@ async function show() {
               rp(x.principal) +
               " · Dibayar " +
               rp(x.paid_amount) +
+              " · Sisa " +
+              rp(
+                x.kind === "KPR"
+                  ? x.installment_amount *
+                      (x.tenor - x.opening_paid_installments) -
+                      x.paid_amount
+                  : x.principal - x.paid_amount,
+              ) +
               action("o" + x.id, "Edit", () => form(x)) +
               action("do" + x.id, "Hapus", () => del("obligations", x)) +
               (x.kind === "CREDIT_CARD"
@@ -691,16 +851,61 @@ async function show() {
             ),
         ),
       );
+      const history = (await get("transactions")).filter(
+        (t) => t.from_account_id || t.to_account_id,
+      );
+      content += panel(
+        "Riwayat mutasi periode ini",
+        rows(
+          history,
+          (t) =>
+            esc(t.transaction_date) +
+            " · " +
+            esc(t.kind) +
+            " · " +
+            rp(t.amount),
+        ),
+      );
     } else if (id === "reports") {
-      const [annual, plans] = await Promise.all([
+      const [annual, plans, accounts] = await Promise.all([
         get("annual"),
         get("annual-plans"),
+        api("accounts?period=" + period.slice(0, 4) + "-12"),
       ]);
+      const assets = accounts.filter((a) =>
+        ["SAVING", "INVESTMENT"].includes(a.kind),
+      );
+      const deposits = annual
+        .filter((t) => ["SAVING_DEPOSIT", "INVESTMENT_BUY"].includes(t.kind))
+        .reduce((s, t) => s + t.amount, 0);
+      const withdrawals = annual.filter((t) =>
+        ["SAVING_WITHDRAWAL", "INVESTMENT_SELL"].includes(t.kind),
+      );
+      const closed = assets.reduce((sum, a) => sum + a.balance, 0);
+      const assetSummary = [
+        {
+          name: "Saldo awal",
+          amount:
+            closed -
+            deposits +
+            withdrawals.reduce((sum, t) => sum + t.cost_basis, 0),
+        },
+        { name: "Setoran / pembelian", amount: deposits },
+        {
+          name: "Penarikan / hasil penjualan",
+          amount: withdrawals.reduce((sum, t) => sum + t.amount, 0),
+        },
+        { name: "Saldo akhir berdasarkan modal", amount: closed },
+      ];
       content =
+        panel(
+          "Tabungan dan investasi tahunan",
+          rows(assetSummary, (x) => esc(x.name) + " · " + rp(x.amount)),
+        ) +
         panel(
           "Realisasi tahunan",
           action("csv", "Ekspor CSV", () =>
-            exportAnnual(period, annual, plans),
+            exportAnnual(period, annual, plans, assetSummary),
           ) +
             rows(
               annual,
