@@ -19,7 +19,7 @@ export async function onRequest({request,env,params}){
  if(route==='distribution-defaults'){
  const db=env.DB;
  if(request.method==='GET'){const x=await db.prepare('SELECT category_id,account_id FROM m_distribution_default WHERE user_id=?').bind(uid).all();return json({data:x.results});}
- const b=await request.json().catch(()=>null);
+ const raw=await request.text();if(raw.length>16000)return json({error:'Payload terlalu besar'},413);let b;try{b=JSON.parse(raw)}catch{return json({error:'JSON tidak valid'},400);}
  if(request.method!=='POST'||typeof b?.category_id!=='string')return json({error:'Data tidak valid'},400);
  if(!b.account_id){await db.prepare('DELETE FROM m_distribution_default WHERE user_id=? AND category_id=?').bind(uid,b.category_id).run();return json({ok:true});}
  const x=await db.prepare("INSERT INTO m_distribution_default(user_id,category_id,account_id,created_by,changed_by) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1 AND kind!='INCOME') AND EXISTS(SELECT 1 FROM m_account WHERE user_id=? AND id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')) ON CONFLICT(user_id,category_id) DO UPDATE SET account_id=excluded.account_id,changed_by=excluded.changed_by,changed_on=CURRENT_TIMESTAMP").bind(uid,b.category_id,b.account_id,uid,uid,uid,b.category_id,uid,b.account_id).run();
@@ -32,7 +32,7 @@ export async function onRequest({request,env,params}){
  if(request.method==='GET'){const result=await db.prepare("SELECT f.*,a.name AS account_name FROM t_fund_distribution f JOIN m_account a ON a.id=f.account_id AND a.user_id=f.user_id WHERE f.user_id=? AND f.plan_detail_id IN (SELECT id FROM ("+scope+")) ORDER BY f.created_on,f.id").bind(uid,uid,period).all();return json({data:result.results});}
  const open=" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.id=t_fund_distribution.plan_detail_id AND d.user_id=t_fund_distribution.user_id AND p.status!='CLOSED')";
  if(request.method==='DELETE'&&id){const x=await db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,id,uid,period).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
- const b=await request.json().catch(()=>null);
+ const raw=await request.text();if(raw.length>16000)return json({error:'Payload terlalu besar'},413);let b;try{b=JSON.parse(raw)}catch{return json({error:'JSON tidak valid'},400);}
  if(request.method==='PATCH'&&id==='bank'&&typeof b?.account_id==='string'&&Number.isSafeInteger(b.expected_amount)&&b.expected_amount>0){
  const eligible="user_id=? AND account_id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open;
  const x=await db.prepare("WITH pending AS MATERIALIZED (SELECT id,amount FROM t_fund_distribution WHERE "+eligible+") UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE id IN (SELECT id FROM pending) AND ?=(SELECT COALESCE(SUM(amount),0) FROM pending)").bind(uid,b.account_id,uid,period,uid,b.expected_amount).run();
