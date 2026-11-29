@@ -869,10 +869,10 @@ async function show() {
         ),
       );
     } else if (id === "reports") {
-      const [annual, plans, accounts] = await Promise.all([
+      const [annual, plans, accounts, monthlyTx, monthlyPlans] = await Promise.all([
         get("annual"),
         get("annual-plans"),
-        api("accounts?period=" + period.slice(0, 4) + "-12"),
+        api("accounts?period=" + period.slice(0, 4) + "-12"),get("transactions"),get("plan-details"),
       ]);
       const assets = accounts.filter((a) =>
         ["SAVING", "INVESTMENT"].includes(a.kind),
@@ -907,14 +907,14 @@ async function show() {
         },
         { name: "Saldo akhir berdasarkan modal", amount: closed },
       ];
-      content = summaryCards([["Pendapatan aktual",annual.filter(t=>t.kind==="INCOME").reduce((n,t)=>n+t.amount,0),"Tahun "+period.slice(0,4)],["Pengeluaran aktual",monthly.reduce((n,v)=>n+v,0),"Tidak termasuk distribusi"],["Saldo aset",closed,"Akhir tahun"]])+annualOverview +
+      content = panel("Rekap bulanan · "+monthLabelFor(period),summaryCards([["Pendapatan",monthlyTx.filter(t=>t.kind==="INCOME").reduce((n,t)=>n+t.amount,0),""],["Pengeluaran",monthlyTx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)).reduce((n,t)=>n+t.amount,0),""],["Rencana pengeluaran",monthlyPlans.filter(d=>["EXPENSE","OBLIGATION"].includes(cats.find(c=>c.id===d.category_id)?.kind)).reduce((n,d)=>n+d.planned_amount,0),""]]))+summaryCards([["Pendapatan aktual",annual.filter(t=>t.kind==="INCOME").reduce((n,t)=>n+t.amount,0),"Tahun "+period.slice(0,4)],["Pengeluaran aktual",monthly.reduce((n,v)=>n+v,0),"Tidak termasuk distribusi"],["Saldo aset",closed,"Akhir tahun"]])+annualOverview +
         panel(
           "Tabungan dan investasi tahunan",
           rows(assetSummary, (x) => esc(x.name) + " · " + rp(x.amount)),
         ) +
         panel(
           "Realisasi tahunan",
-          action("csv", "Ekspor CSV", () =>
+          action("print-report","Cetak / Simpan PDF",()=>window.print())+action("csv", "Ekspor CSV (Excel)", () =>
             exportAnnual(period, annual, plans, assetSummary),
           ) +
             rows(
