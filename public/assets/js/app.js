@@ -26,6 +26,21 @@ const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3
 Object.assign(paths,{back:'<path d="m12 5-7 7 7 7M5 12h15"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',print:'<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>'});
 const icon=n=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[n]+'</svg>';
 
+Object.assign(paths,{calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',power:'<path d="M12 2v10M6 5a9 9 0 1 0 12 0"/>',restore:'<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'});
+const monthNames=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+const currentPeriod=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date());
+function pickPeriod(){
+ const d=document.createElement("dialog");d.className="period-dialog";let y=Number(period.slice(0,4)),m=Number(period.slice(5));
+ const draw=()=>{d.innerHTML='<h2>Pilih periode</h2><div class="period-year"><button type="button" data-prev aria-label="Tahun sebelumnya">'+icon("back")+'</button><input aria-label="Tahun" type="number" min="1900" max="9999" value="'+y+'"><button type="button" data-next aria-label="Tahun berikutnya">'+icon("chevron")+'</button></div><div class="period-grid">'+monthNames.map((n,i)=>'<button type="button" data-month="'+(i+1)+'" aria-pressed="'+(m===i+1)+'">'+n+'</button>').join("")+'</div><div class="period-footer"><button type="button" data-now>Bulan ini</button><button type="button" data-apply>Terapkan</button></div><button type="button" data-close>Batal</button>';
+ const input=d.querySelector("input");const sync=()=>{if(!input.checkValidity()||!input.value){input.reportValidity();return false}y=Number(input.value);return true};
+ d.querySelector("[data-prev]").onclick=()=>{if(sync()){y=Math.max(1900,y-1);draw()}};
+ d.querySelector("[data-next]").onclick=()=>{if(sync()){y=Math.min(9999,y+1);draw()}};
+ d.querySelectorAll("[data-month]").forEach(b=>b.onclick=()=>{if(sync()){m=Number(b.dataset.month);draw()}});
+ d.querySelector("[data-now]").onclick=()=>{const p=currentPeriod();y=Number(p.slice(0,4));m=Number(p.slice(5));draw()};
+ d.querySelector("[data-apply]").onclick=()=>{if(sync()){period=String(y)+"-"+String(m).padStart(2,"0");d.close();show()}};
+ d.querySelector("[data-close]").onclick=()=>d.close();};
+ d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
+}
 const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",realization:"tx",debts:"wallet",savings:"trend",reports:"chart",master:"database",settings:"settings"};
 const menuLink=(k,n,id)=>'<a href="#'+k+'" '+(k===id?'aria-current="page"':'')+'>'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></a>';
 const rp = (n) =>
@@ -139,7 +154,8 @@ async function show() {
     const actions = {};
     const action = (key, label, fn) => {
       actions[key] = fn;
-      return btn(key, label);
+      const glyph=id==="master"?({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","Hapus":"trash"}[label]):null;
+      return glyph?'<button type="button" class="master-icon '+glyph+'" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon(glyph)+'</button>':btn(key,label);
     };
     const edit = (resource, x, fields, convert) =>
       dialog(x ? "Edit" : "Tambah", fields, async (v) =>
@@ -945,19 +961,12 @@ async function show() {
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
       (id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
-      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><input class="period" aria-label="Periode" type="month" id="period" value="' +
-      period +
-      '"></header>' +
+      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","realization","reports"].includes(id)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelector('[data-action="debt-tab-'+debtTab+'"]')?.setAttribute("aria-current","page");
-    root.querySelector("#period").onchange = (e) => {
-      if (e.target.value) {
-        period = e.target.value;
-        show();
-      } else e.target.value = period;
-    };
+    root.querySelector("#period").onclick = pickPeriod;
     const toggle=root.querySelector("#menu-toggle"),sheet=root.querySelector("#menu-sheet"),overlay=root.querySelector("#menu-overlay");
     const setMenu=open=>{sheet.hidden=overlay.hidden=!open;toggle.setAttribute("aria-expanded",String(open));};
     toggle.onclick=()=>setMenu(sheet.hidden);
