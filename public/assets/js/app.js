@@ -95,8 +95,8 @@ function dialog(title, fields, submit) {
     b.disabled = true;
     try {
       await submit(Object.fromEntries(new FormData(e.target)));
-      d.close();
       await show();
+      d.close();
     } catch (err) {
       d.querySelector("[role=alert]").textContent = err.message;
     } finally {
@@ -281,9 +281,12 @@ async function show() {
     } else if (
       ["planning", "allocation", "realization", "dashboard"].includes(id)
     ) {
-      const [plans, details, tx, moves] = await Promise.all(
-        ["plans", "plan-details", "transactions", "reallocations"].map(get),
-      );
+      const [plans, details, tx, moves] = await Promise.all([
+        get("plans"),
+        get("plan-details"),
+        get("transactions"),
+        id === "allocation" ? get("reallocations") : Promise.resolve([]),
+      ]);
       const p = plans[0];
       const sum = (arr) => arr.reduce((s, x) => s + x.amount, 0);
       const planned = (k) =>
@@ -562,14 +565,24 @@ async function show() {
         );
       }
       if (id === "allocation") {
+        const moveOptions = details
+          .filter(
+            (d) => cats.find((c) => c.id === d.category_id)?.kind !== "INCOME",
+          )
+          .map((d) => ({ id: d.id, name: catName(d.category_id) }));
         content = panel(
           "Realokasi anggaran",
-          (details.length > 1
+          (moveOptions.length > 1
             ? action("move", "Realokasi", () =>
                 dialog(
                   "Realokasi",
-                  select("from_detail_id", "Asal", detailOpts.slice(1)) +
-                    select("to_detail_id", "Tujuan", detailOpts.slice(1)) +
+                  select("from_detail_id", "Asal", moveOptions) +
+                    select(
+                      "to_detail_id",
+                      "Tujuan",
+                      moveOptions,
+                      moveOptions[1]?.id,
+                    ) +
                     field("amount", "Nominal", "number") +
                     field("reason", "Alasan"),
                   (v) =>
