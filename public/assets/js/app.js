@@ -164,60 +164,19 @@ async function show() {
         CREDIT_CARD: "Kartu kredit",
       };
       const choices = (ks) => ks.map((k) => ({ id: k, name: labels[k] }));
-      const catEdit = (x) => {
-        dialog(
-          x ? "Edit kategori" : "Tambah kategori",
-          field("name", "Nama kategori", "text", x?.name || "") +
-            (x
-              ? "<p>Jenis: " +
-                esc(labels[x.kind]) +
-                " · Induk: " +
-                esc(catName(x.parent_id)) +
-                "</p>"
-              : select(
-                  "kind",
-                  "Jenis",
-                  choices([
-                    "INCOME",
-                    "EXPENSE",
-                    "SAVING",
-                    "INVESTMENT",
-                    "OBLIGATION",
-                  ]),
-                ) +
-                select("parent_id", "Induk", [
-                  { id: "", name: "Kategori utama" },
-                ])),
-          async (v) =>
-            api("categories" + (x ? "/" + x.id : ""), x ? "PATCH" : "POST", {
-              name: v.name.trim(),
-              kind: x?.kind || v.kind,
-              parent_id: x ? x.parent_id : v.parent_id || null,
-            }),
-        );
-        if (!x) {
-          const d = document.querySelector("dialog:last-of-type"),
-            k = d.querySelector("[name=kind]"),
-            p = d.querySelector("[name=parent_id]");
-          const refresh = () => {
-            p.innerHTML =
-              '<option value="">Kategori utama</option>' +
-              cats
-                .filter((c) => c.active && !c.parent_id && c.kind === k.value)
-                .map(
-                  (c) =>
-                    '<option value="' +
-                    esc(c.id) +
-                    '">' +
-                    esc(c.name) +
-                    "</option>",
-                )
-                .join("");
-          };
-          k.onchange = refresh;
-          refresh();
-        }
+      const catEdit = (x,parent) => {
+        const kind=x?.kind||parent?.kind;
+        dialog(x?(x.parent_id?"Edit subkategori":"Edit kategori"):parent?"Tambah subkategori":"Tambah kategori",
+          field("name",parent||x?.parent_id?"Nama subkategori":"Nama kategori","text",x?.name||"")+
+          (kind?'<p class="muted">'+esc(parent?.name||labels[kind])+'</p>':select("kind","Jenis kategori",choices(["INCOME","EXPENSE","SAVING","INVESTMENT","OBLIGATION"]))),
+          v=>api("categories"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),kind:kind||v.kind,parent_id:x?x.parent_id:parent?.id||null}));
       };
+      const statusAction=x=>action("status-"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>dialog(x.active?"Nonaktifkan kategori":"Aktifkan kategori",'<p>'+esc(x.name)+'</p><p>Riwayat transaksi dan anggaran tetap tersimpan.</p>',()=>api("categories/"+x.id,"PATCH",{name:x.name,kind:x.kind,parent_id:x.parent_id,active:x.active?0:1})));
+      const catRow=x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+'</div></div>';
+      const categoryCards=cats.filter(x=>!x.parent_id).map(x=>{
+        const children=cats.filter(c=>c.parent_id===x.id);
+        return '<details class="category-group" open><summary><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
+      }).join("");
       const accEdit = (x) =>
         edit(
           "accounts",
@@ -258,20 +217,7 @@ async function show() {
           },
         );
       content =
-        panel(
-          "Kategori",
-          action("cat", "Tambah kategori", () => catEdit()) +
-            rows(
-              cats.filter((x) => x.active),
-              (x) =>
-                esc(x.name) +
-                " · " +
-                esc(labels[x.kind]) +
-                (x.parent_id ? " · " + esc(catName(x.parent_id)) : "") +
-                action("c" + x.id, "Edit", () => catEdit(x)) +
-                action("dc" + x.id, "Nonaktifkan", () => del("categories", x)),
-            ),
-        ) +
+        panel("Master kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||"<p>Belum ada kategori.</p>")+'</div>') +
         panel(
           "Akun",
           action("acc", "Tambah akun", () => accEdit()) +
