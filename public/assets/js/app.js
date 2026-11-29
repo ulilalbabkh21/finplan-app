@@ -4,7 +4,7 @@ import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
 const root = document.querySelector("#app"),
   routes = [
-    ["dashboard", "Beranda"],
+    ["dashboard", "Dashboard"],
     ["planning", "Rencana Bulanan"],
     ["mortgage", "KPR"],
     ["allocation", "Alokasi"],
@@ -406,43 +406,20 @@ async function show() {
             planned_amount: num(v.planned_amount),
           }),
         );
-      if (id === "dashboard")
-        content = panel(
-          "Ringkasan",
-          rows(
-            [
-              { name: "Rencana pendapatan", amount: planned("INCOME") },
-              {
-                name: "Dana dibawa dari bulan sebelumnya",
-                amount: p?.carry_amount || 0,
-              },
-              {
-                name: "Pendapatan aktual",
-                amount: sum(tx.filter((t) => t.kind === "INCOME")),
-              },
-              {
-                name: "Pengeluaran aktual",
-                amount: sum(
-                  tx.filter((t) =>
-                    [
-                      "EXPENSE",
-                      "KPR_PAYMENT",
-                      "DEBT_PAYMENT",
-                      "CREDIT_CARD_PAYMENT",
-                    ].includes(t.kind),
-                  ),
-                ),
-              },
-              {
-                name: "Rencana alokasi",
-                amount:
-                  details.reduce((s, d) => s + d.planned_amount, 0) -
-                  planned("INCOME"),
-              },
-            ],
-            (x) => esc(x.name) + " <strong>" + rp(x.amount) + "</strong>",
-          ),
-        );
+      if (id === "dashboard") {
+        const income = planned("INCOME"), carry = p?.carry_amount || 0;
+        const allocated = details.reduce((n,d)=>n+d.planned_amount,0)-income;
+        const available = income+carry;
+        const pct = available > 0 ? Math.max(0,Math.min(100,allocated/available*100)) : 0;
+        const actualIncome = sum(tx.filter(t=>t.kind==="INCOME"));
+        const actualExpense = sum(tx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)));
+        const monthLabel = new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z"));
+        const metric = (name,value)=>'<div class="metric"><small>'+name+'</small><strong>'+rp(value)+'</strong></div>';
+        content = '<section class="balance"><small>RENCANA '+esc(monthLabel.toUpperCase())+'</small><p>Dana belum dialokasikan</p><strong class="amount">'+rp(available-allocated)+'</strong><div class="progress" role="progressbar" aria-label="Anggaran dialokasikan" aria-valuenow="'+pct.toFixed(0)+'"><i style="width:'+pct+'%;background:#c5b9ff"></i></div><small>'+pct.toLocaleString("id-ID",{maximumFractionDigits:1})+'% anggaran telah dialokasikan</small><div class="overview-metrics">'+metric("Pendapatan",income)+metric("Pengeluaran",planned("EXPENSE"))+metric("Tabungan & investasi",planned("SAVING")+planned("INVESTMENT"))+'</div></section>'+
+        '<section class="panel"><h2>Akses cepat</h2><div class="quick-actions"><a href="#planning">Rencana bulanan</a><a href="#realization">Catat realisasi</a><a href="#allocation">Alokasi otomatis</a><a href="#savings">Tabungan & investasi</a></div></section>'+
+        '<section class="panel"><h2>Ringkasan realisasi</h2><div class="metrics">'+metric("Pendapatan aktual",actualIncome)+metric("Pengeluaran aktual",actualExpense)+metric("Dana dibawa",carry)+metric("Rencana alokasi",allocated)+'</div></section>'+
+        panel("Alokasi anggaran",rows(details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME"),d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Realisasi '+rp(actual(d))+'</small></div><strong>'+rp(d.planned_amount)+'</strong>'));
+      }
       if (id === "planning")
         content = panel(
           "Rencana bulanan",
@@ -997,17 +974,18 @@ async function show() {
       )
       .join("");
     root.innerHTML =
-      '<div class="shell"><nav><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div>' +
+      '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
-      '</nav><main class="content"><div class="dash"><header><h1>' +
-      routes.find((x) => x[0] === id)[1] +
-      '</h1><input aria-label="Periode" type="month" id="period" value="' +
+      '</nav><main class="content"><div class="dash module"><header><div><h1>' +
+      (id === "dashboard" ? "Ringkasan keuangan" : routes.find((x) => x[0] === id)[1]) +
+      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><input class="period" aria-label="Periode" type="month" id="period" value="' +
       period +
       '"></header>' +
       content +
       '</div></main><div class="menu-sheet" id="menu-sheet" hidden>' +
       nav +
       '</div><div class="mobile-nav"><a href="#dashboard">Beranda</a><a href="#planning">Rencana</a><a href="#realization">Realisasi</a><a href="#reports">Rekap</a><button id="menu-toggle">Menu</button></div></div>';
+    root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelector("#period").onchange = (e) => {
       if (e.target.value) {
         period = e.target.value;
