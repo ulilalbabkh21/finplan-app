@@ -28,6 +28,7 @@ const icon=n=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentC
 
 Object.assign(paths,{calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',power:'<path d="M12 2v10M6 5a9 9 0 1 0 12 0"/>',restore:'<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'});
 const monthNames=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+const monthLabelFor=p=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(p+"-01T00:00:00Z"));
 const currentPeriod=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date());
 function pickPeriod(){
  const d=document.createElement("dialog");d.className="period-dialog";let y=Number(period.slice(0,4)),m=Number(period.slice(5));
@@ -154,8 +155,8 @@ async function show() {
     const actions = {};
     const action = (key, label, fn) => {
       actions[key] = fn;
-      const glyph=id==="master"?({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","Hapus":"trash"}[label]):null;
-      return glyph?'<button type="button" class="master-icon '+glyph+'" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon(glyph)+'</button>':btn(key,label);
+      const glyph=({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","Hapus":"trash"}[label]);
+      return glyph?'<button type="button" class="master-icon standard-icon '+glyph+'" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon(glyph)+'</button>':btn(key,label);
     };
     const edit = (resource, x, fields, convert) =>
       dialog(x ? "Edit" : "Tambah", fields, async (v) =>
@@ -183,15 +184,15 @@ async function show() {
       const catEdit = (x,parent) => {
         const kind=x?.kind||parent?.kind;
         dialog(x?(x.parent_id?"Edit subkategori":"Edit kategori"):parent?"Tambah subkategori":"Tambah kategori",
-          field("name",parent||x?.parent_id?"Nama subkategori":"Nama kategori","text",x?.name||"")+
+          field("name",parent||x?.parent_id?"Nama subkategori":"Nama kategori","text",x?.name||"")+field("sort_order","Nomor urut","number",x?.sort_order??(Math.max(0,...cats.filter(c=>(c.parent_id??null)===(parent?.id??null)).map(c=>c.sort_order))+1))+
           (kind?'<p class="muted">'+esc(parent?.name||labels[kind])+'</p>':select("kind","Jenis kategori",choices(["INCOME","EXPENSE","SAVING","INVESTMENT","OBLIGATION"]))),
-          v=>api("categories"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),kind:kind||v.kind,parent_id:x?x.parent_id:parent?.id||null}));
+          v=>api("categories"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),sort_order:num(v.sort_order),kind:kind||v.kind,parent_id:x?x.parent_id:parent?.id||null}));
       };
       const statusAction=x=>action("status-"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>dialog(x.active?"Nonaktifkan kategori":"Aktifkan kategori",'<p>'+esc(x.name)+'</p><p>Riwayat transaksi dan anggaran tetap tersimpan.</p>',()=>api("categories/"+x.id,"PATCH",{name:x.name,kind:x.kind,parent_id:x.parent_id,active:x.active?0:1})));
-      const catRow=x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+'</div></div>';
+      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+'</div></div>';
       const categoryCards=cats.filter(x=>!x.parent_id).map(x=>{
         const children=cats.filter(c=>c.parent_id===x.id);
-        return '<details class="category-group" open><summary><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
+        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
       }).join("");
       const accEdit = (x) =>
         edit(
@@ -392,7 +393,7 @@ async function show() {
         panel("Alokasi anggaran",rows(details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME"),d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Realisasi '+rp(actual(d))+'</small></div><strong>'+rp(d.planned_amount)+'</strong>'));
       }
       if (id === "planning") {
-        const ordered=cats.filter(c=>!c.parent_id).sort((a,b)=>(a.kind==="INCOME"?0:1)-(b.kind==="INCOME"?0:1));
+        const ordered=cats.filter(c=>!c.parent_id);
         const groups=(p ? ordered : []).map(parent=>{
           const children=cats.filter(c=>c.parent_id===parent.id);
           const ids=new Set([parent.id,...children.map(c=>c.id)]);
@@ -408,7 +409,7 @@ async function show() {
           const legacy=children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+rp(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
           return '<details class="category-group plan-group" '+(parent.kind==="INCOME"?"open":"")+'><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos · Aktual '+rp(used)+'</small></div><div class="plan-group-total"><strong>'+rp(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
-        content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(period)+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(period)+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
+        content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
       }
       if (id === "planning") {
         const available=planned("INCOME")+(p?.carry_amount||0);
