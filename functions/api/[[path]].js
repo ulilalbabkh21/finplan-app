@@ -15,6 +15,16 @@ export async function onRequest({request,env,params}){
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
  }
 
+
+ if(route==='distribution-defaults'){
+ const db=env.DB;
+ if(request.method==='GET'){const x=await db.prepare('SELECT category_id,account_id FROM m_distribution_default WHERE user_id=?').bind(uid).all();return json({data:x.results});}
+ const b=await request.json().catch(()=>null);
+ if(request.method!=='POST'||typeof b?.category_id!=='string')return json({error:'Data tidak valid'},400);
+ if(!b.account_id){await db.prepare('DELETE FROM m_distribution_default WHERE user_id=? AND category_id=?').bind(uid,b.category_id).run();return json({ok:true});}
+ const x=await db.prepare("INSERT INTO m_distribution_default(user_id,category_id,account_id,created_by,changed_by) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1 AND kind!='INCOME') AND EXISTS(SELECT 1 FROM m_account WHERE user_id=? AND id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')) ON CONFLICT(user_id,category_id) DO UPDATE SET account_id=excluded.account_id,changed_by=excluded.changed_by,changed_on=CURRENT_TIMESTAMP").bind(uid,b.category_id,b.account_id,uid,uid,uid,b.category_id,uid,b.account_id).run();
+ return x.meta.changes?json({ok:true}):json({error:'Kategori atau rekening tidak aktif'},409);
+ }
  if(route==='distributions'||route.startsWith('distributions/')){
  const db=env.DB,period=url.searchParams.get('period'),id=route.split('/')[1];
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
@@ -23,6 +33,11 @@ export async function onRequest({request,env,params}){
  const open=" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.id=t_fund_distribution.plan_detail_id AND d.user_id=t_fund_distribution.user_id AND p.status!='CLOSED')";
  if(request.method==='DELETE'&&id){const x=await db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,id,uid,period).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
  const b=await request.json().catch(()=>null);
+ if(request.method==='PATCH'&&id==='bank'&&typeof b?.account_id==='string'&&Number.isSafeInteger(b.expected_amount)&&b.expected_amount>0){
+ const eligible="user_id=? AND account_id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open;
+ const x=await db.prepare("UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE "+eligible+" AND ?=(SELECT COALESCE(SUM(amount),0) FROM t_fund_distribution WHERE "+eligible+")").bind(uid,uid,b.account_id,uid,period,b.expected_amount,uid,b.account_id,uid,period).run();
+ return x.meta.changes?json({ok:true}):json({error:'Nominal berubah atau periode terkunci. Refresh dahulu.'},409);
+ }
  if(request.method==='PATCH'&&id&&b?.confirm===true){const x=await db.prepare("UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,uid,id,uid,period).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
  if(request.method!=='POST'||id||typeof b?.account_id!=='string'||(b.amount!=null&&(!Number.isSafeInteger(b.amount)||b.amount<=0))||(!b.detail_id&&!b.category_id))return json({error:'Distribusi tidak valid'},400);
  const filter=b.detail_id?'s.id=?':'(s.category_id=? OR s.parent_id=?)',args=b.detail_id?[b.detail_id]:[b.category_id,b.category_id];
