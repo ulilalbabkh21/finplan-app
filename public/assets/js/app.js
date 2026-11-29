@@ -22,6 +22,12 @@ let period = new Intl.DateTimeFormat("sv-SE", {
   }).format(new Date()),
   seq = 0;
 let debtTab="ALL";
+const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3 17 6-6 4 4 8-9m-6 0h6v6"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 5h6"/>',tx:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',chart:'<path d="M4 3v18h17M9 16v-5m5 5V6m5 10V9"/>',report:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>',refresh:'<path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/>',gold:'<path d="m5 8 14 0 3 11H2zM8 8l2-4h4l2 4"/>',logout:'<path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/>',plus:'<path d="M12 4v16M4 12h16"/>',minus:'<path d="M4 12h16"/>',chevron:'<path d="m9 5 7 7-7 7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
+Object.assign(paths,{back:'<path d="m12 5-7 7 7 7M5 12h15"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',print:'<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>'});
+const icon=n=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[n]+'</svg>';
+
+const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",realization:"tx",debts:"wallet",savings:"trend",reports:"chart",master:"database",settings:"settings"};
+const menuLink=(k,n,id)=>'<a href="#'+k+'" '+(k===id?'aria-current="page"':'')+'>'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></a>';
 const rp = (n) =>
   new Intl.NumberFormat("id-ID", {
     style: "currency",
@@ -1003,18 +1009,8 @@ async function show() {
     }
     if(id==="master")content='<section class="panel editorial-hero soft"><small>Pos anggaran</small><strong class="amount">'+cats.filter(c=>c.active&&!c.parent_id).length+' kategori</strong><p>Kelola pos dan subpos dinamis</p></section>'+content;
     if (ticket !== seq) return;
-    const nav = routes
-      .map(
-        ([k, n]) =>
-          '<a href="#' +
-          k +
-          '" ' +
-          (k === id ? 'aria-current="page"' : "") +
-          ">" +
-          n +
-          "</a>",
-      )
-      .join("");
+    const nav = routes.map(([k,n])=>menuLink(k,n,id)).join("");
+    const bottom = [["dashboard","Beranda"],["planning","Rencana"],["realization","Realisasi"],["reports","Rekap"]].map(([k,n])=>menuLink(k,n,id)).join("");
     root.innerHTML =
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
@@ -1024,9 +1020,7 @@ async function show() {
       period +
       '"></header>' +
       content +
-      '</div></main><div class="menu-sheet" id="menu-sheet" hidden>' +
-      nav +
-      '</div><div class="mobile-nav"><a href="#dashboard">Beranda</a><a href="#planning">Rencana</a><a href="#realization">Realisasi</a><a href="#reports">Rekap</a><button id="menu-toggle">Menu</button></div></div>';
+      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","realization","reports"].includes(id)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelector('[data-action="debt-tab-'+debtTab+'"]')?.setAttribute("aria-current","page");
     root.querySelector("#period").onchange = (e) => {
@@ -1035,10 +1029,11 @@ async function show() {
         show();
       } else e.target.value = period;
     };
-    root.querySelector("#menu-toggle").onclick = () => {
-      const m = root.querySelector("#menu-sheet");
-      m.hidden = !m.hidden;
-    };
+    const toggle=root.querySelector("#menu-toggle"),sheet=root.querySelector("#menu-sheet"),overlay=root.querySelector("#menu-overlay");
+    const setMenu=open=>{sheet.hidden=overlay.hidden=!open;toggle.setAttribute("aria-expanded",String(open));};
+    toggle.onclick=()=>setMenu(sheet.hidden);
+    overlay.onclick=root.querySelector("#menu-close").onclick=()=>setMenu(false);
+    sheet.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setMenu(false)));
     root
       .querySelectorAll("[data-action]")
       .forEach((b) => (b.onclick = () => actions[b.dataset.action]()));
