@@ -13,6 +13,34 @@ export async function onRequest({request,env,params}){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
  const [resource,id,...rest]=route.split('/');
+ if(!rest.length&&['plans','plan-details'].includes(resource)){
+ const db=env.DB,method=request.method;
+ if(method==='DELETE'){
+ if(!id)return json({error:'ID required'},400);
+ const sql=resource==='plans'?"DELETE FROM t_monthly_plan WHERE user_id=? AND id=? AND status='DRAFT' AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND carry_from_id=?)":"DELETE FROM t_monthly_plan_detail WHERE user_id=? AND id=? AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_monthly_plan_detail.user_id AND p.id=t_monthly_plan_detail.plan_id AND p.status='DRAFT') AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND plan_detail_id=?) AND NOT EXISTS(SELECT 1 FROM t_budget_reallocation WHERE user_id=? AND (from_detail_id=? OR to_detail_id=?))";
+ const args=resource==='plans'?[uid,id,uid,id,uid,id]:[uid,id,uid,id,uid,id,id];
+ const r=await db.prepare(sql).bind(...args).run();return r.meta.changes?json({ok:true}):json({error:'Not found or linked record'},409);
+ }
+ if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
+ let b;try{const raw=await request.text();if(raw.length>16000)return json({error:'Too large'},413);b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
+ if(!b||typeof b!=='object'||Array.isArray(b)||b.notes!=null&&(typeof b.notes!=='string'||b.notes.length>1000))return json({error:'Invalid body'},400);
+ if(method==='POST'&&id||method==='PATCH'&&!id)return json({error:'Invalid route'},400);
+ const key=id||crypto.randomUUID(),notes=b.notes??null;
+ if(resource==='plans'){
+ if(method==='POST'){
+ if(!Number.isInteger(b.year)||b.year<1900||b.year>9999||!Number.isInteger(b.month)||b.month<1||b.month>12)return json({error:'Invalid period'},400);
+ const r=await db.prepare("INSERT INTO t_monthly_plan(id,user_id,year,month,notes,created_by,changed_by) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,year,month) DO NOTHING").bind(key,uid,b.year,b.month,notes,uid,uid).run();
+ if(!r.meta.changes)return json({error:'Period already exists'},409);
+ }else{const r=await db.prepare("UPDATE t_monthly_plan SET notes=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND status!='CLOSED'").bind(notes,uid,uid,key).run();if(!r.meta.changes)return json({error:'Not found or closed'},409);}
+ }else{
+ const amount=b.planned_amount;if(!Number.isSafeInteger(amount)||amount<0)return json({error:'Invalid amount'},400);
+ if(method==='POST'){
+ if(typeof b.plan_id!=='string'||typeof b.category_id!=='string'||b.obligation_id!=null)return json({error:'Invalid detail or unsupported obligation'},400);
+ const r=await db.prepare("INSERT INTO t_monthly_plan_detail(id,user_id,plan_id,category_id,original_amount,planned_amount,notes,created_by,changed_by) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND id=? AND status!='CLOSED') AND EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=? AND category_id=? AND obligation_id IS NULL)").bind(key,uid,b.plan_id,b.category_id,amount,amount,notes,uid,uid,uid,b.plan_id,uid,b.category_id,uid,b.plan_id,b.category_id).run();if(!r.meta.changes)return json({error:'Invalid or duplicate detail'},409);
+ }else{const r=await db.prepare("UPDATE t_monthly_plan_detail SET planned_amount=?,notes=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_monthly_plan_detail.user_id AND p.id=t_monthly_plan_detail.plan_id AND p.status!='CLOSED') AND ?>=COALESCE((SELECT SUM(amount) FROM t_transaction WHERE user_id=? AND plan_detail_id=?),0)").bind(amount,notes,uid,uid,key,amount,uid,key).run();if(!r.meta.changes)return json({error:'Invalid detail or below realization'},409);}
+ }
+ return json({id:key},method==='POST'?201:200);
+ }
  if(rest.length||!['categories','accounts'].includes(resource))return json({error:'Not found'},404);
  const table=resource==='categories'?'m_category':'m_account';
  if(request.method==='DELETE'){
@@ -44,7 +72,7 @@ export async function onRequest({request,env,params}){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))return json({error:'Invalid period'},400);
  const [year,month]=period.split('-').map(Number);
  const end=year+'-'+String(month).padStart(2,'0')+'-31';
- const queries={plans:["SELECT id,year,month,status,carry_amount,notes FROM t_monthly_plan WHERE user_id=? AND year=? AND month=?",[uid,year,month]],categories:["SELECT id,parent_id,name,kind,active FROM m_category WHERE user_id=? ORDER BY name LIMIT 500",[uid]],accounts:["SELECT id,name,kind,opening_balance,target_amount,active FROM m_account WHERE user_id=? ORDER BY name LIMIT 500",[uid]],transactions:["SELECT id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,from_account_id,to_account_id,notes FROM t_transaction WHERE user_id=? AND transaction_date BETWEEN ? AND ? ORDER BY transaction_date DESC,id LIMIT 500",[uid,period+'-01',end]],obligations:["SELECT id,kind,name,principal,due_date,status FROM t_obligation WHERE user_id=? ORDER BY due_date LIMIT 500",[uid]]};
+ const queries={'plan-details':["SELECT d.id,d.plan_id,d.category_id,d.obligation_id,d.original_amount,d.planned_amount,d.notes FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND p.year=? AND p.month=? ORDER BY d.id LIMIT 500",[uid,year,month]],plans:["SELECT id,year,month,status,carry_amount,notes FROM t_monthly_plan WHERE user_id=? AND year=? AND month=?",[uid,year,month]],categories:["SELECT id,parent_id,name,kind,active FROM m_category WHERE user_id=? ORDER BY name LIMIT 500",[uid]],accounts:["SELECT id,name,kind,opening_balance,target_amount,active FROM m_account WHERE user_id=? ORDER BY name LIMIT 500",[uid]],transactions:["SELECT id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,from_account_id,to_account_id,notes FROM t_transaction WHERE user_id=? AND transaction_date BETWEEN ? AND ? ORDER BY transaction_date DESC,id LIMIT 500",[uid,period+'-01',end]],obligations:["SELECT id,kind,name,principal,due_date,status FROM t_obligation WHERE user_id=? ORDER BY due_date LIMIT 500",[uid]]};
  const q=Object.hasOwn(queries,route)?queries[route]:null;if(!q)return json({error:'Not found'},404);
  const result=await env.DB.prepare(q[0]).bind(...q[1]).all();return json({data:result.results});
  }catch{return json({error:'Request failed'},500)}
