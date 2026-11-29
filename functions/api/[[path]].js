@@ -183,7 +183,7 @@ export async function onRequest({request,env,params}){
  const parent=b.parent_id||null;
  if(parent){const p=await env.DB.prepare('SELECT id,parent_id,kind FROM m_category WHERE user_id=? AND id=? AND active=1').bind(uid,parent).first();if(!p||p.parent_id||p.kind!==b.kind||parent===key)return json({error:'Invalid parent'},400);}
  if(request.method==='POST')await env.DB.prepare('INSERT INTO m_category(id,user_id,name,kind,parent_id,created_by,changed_by) VALUES(?,?,?,?,?,?,?)').bind(key,uid,b.name.trim(),b.kind,parent,uid,uid).run();
- else {const r=await env.DB.prepare('UPDATE m_category SET name=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND parent_id IS ?').bind(b.name.trim(),uid,uid,key,b.kind,parent).run();if(!r.meta.changes)return json({error:'Not found or structural change prohibited'},409);}
+ else {if(b.active!==undefined&&![0,1].includes(b.active))return json({error:'Status tidak valid'},400);const r=await env.DB.prepare('UPDATE m_category SET name=?,active=COALESCE(?,active),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND parent_id IS ? AND (COALESCE(?,1)!=0 OR NOT EXISTS(SELECT 1 FROM m_category c WHERE c.user_id=m_category.user_id AND c.parent_id=m_category.id AND c.active=1))').bind(b.name.trim(),b.active??null,uid,uid,key,b.kind,parent,b.active??null).run();if(!r.meta.changes)return json({error:'Not found or structural change prohibited'},409);}
  }else{
  const opening=b.opening_balance??0,target=b.target_amount??null;
  if(!Number.isSafeInteger(opening)||target!==null&&(!Number.isSafeInteger(target)||target<0))return json({error:'Invalid amount'},400);
