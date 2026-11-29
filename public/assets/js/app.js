@@ -8,6 +8,7 @@ const root = document.querySelector("#app"),
     ["planning", "Rencana Bulanan"],
     ["mortgage", "KPR"],
     ["allocation", "Alokasi"],
+    ["distribution", "Distribusi Dana"],
     ["realization", "Realisasi"],
     ["debts", "Hutang & Piutang"],
     ["savings", "Tabungan & Investasi"],
@@ -42,7 +43,7 @@ function pickPeriod(){
  d.querySelector("[data-close]").onclick=()=>d.close();};
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
-const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",realization:"tx",debts:"wallet",savings:"trend",reports:"chart",master:"database",settings:"settings"};
+const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",distribution:"wallet",realization:"tx",debts:"wallet",savings:"trend",reports:"chart",master:"database",settings:"settings"};
 const menuLink=(k,n,id)=>'<a href="#'+k+'" '+(k===id?'aria-current="page"':'')+'>'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></a>';
 const rp = (n) =>
   new Intl.NumberFormat("id-ID", {
@@ -250,6 +251,28 @@ async function show() {
                 action("da" + x.id, "Nonaktifkan", () => del("accounts", x)),
             ),
         );
+
+    } else if(id==="distribution"){
+      const [plans,details,accounts,dist]=await Promise.all([get("plans"),get("plan-details"),get("accounts"),get("distributions")]);
+      const p=plans[0],eligible=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME");
+      const targets=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
+      const sum=xs=>xs.reduce((n,x)=>n+x.amount,0),budget=eligible.reduce((n,x)=>n+x.planned_amount,0),allocated=sum(dist),sent=sum(dist.filter(x=>x.transferred_on));
+      const endpoint="distributions?period="+encodeURIComponent(period),itemEndpoint=x=>"distributions/"+x.id+"?period="+encodeURIComponent(period);
+      const add=(d,c)=>dialog("Distribusi "+(d?catName(d.category_id):c.name),select("account_id","Rekening tujuan",targets)+(d?'<label>Nominal (kosong = seluruh sisa)<input name="amount" type="number" min="1" step="1"></label>':'<p>Seluruh sisa anggaran kategori dan subkategori akan dialokasikan.</p>'),v=>api(endpoint,"POST",{account_id:v.account_id,amount:v.amount?Number(v.amount):null,...(d?{detail_id:d.id}:{category_id:c.id})}));
+      const open=p&&p.status!=="CLOSED";
+      const groups=cats.filter(c=>!c.parent_id&&c.kind!=="INCOME").map(c=>{
+        const ds=eligible.filter(d=>d.category_id===c.id||cats.find(x=>x.id===d.category_id)?.parent_id===c.id).sort((a,b)=>cats.findIndex(x=>x.id===a.category_id)-cats.findIndex(x=>x.id===b.category_id));
+        if(!ds.length)return "";
+        return '<details class="category-group" open><summary><strong>'+esc(c.name)+'</strong>'+icon("chevron")+'</summary><div class="category-body">'+(open&&targets.length?action("all-"+c.id,"Distribusi seluruh kategori",()=>add(null,c)):"")+ds.map(d=>{
+          const xs=dist.filter(x=>x.plan_detail_id===d.id),left=d.planned_amount-sum(xs);
+          return '<div class="plan-line"><div><strong>'+esc(catName(d.category_id))+'</strong><small>Anggaran '+rp(d.planned_amount)+' · Sisa '+rp(left)+'</small>'+xs.map(x=>'<div class="distribution-entry"><span>'+esc(x.account_name)+' · '+rp(x.amount)+' · '+(x.transferred_on?'Sudah transfer':'Belum transfer')+'</span>'+(open&&!x.transferred_on?action("remove-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div>').join("")+'</div>'+(open&&left>0&&targets.length?action("add-dist-"+d.id,"+ Distribusi",()=>add(d,null)):"")+'</div>';
+        }).join("")+'</div></details>';
+      }).join("");
+      const recap=accounts.filter(a=>dist.some(x=>x.account_id===a.id)).map(a=>{
+        const xs=dist.filter(x=>x.account_id===a.id),pending=xs.filter(x=>!x.transferred_on);
+        return '<div class="distribution-recap"><strong>'+esc(a.name)+'</strong><p>Total '+rp(sum(xs))+' · Belum transfer '+rp(sum(pending))+'</p>'+pending.map(x=>'<div class="distribution-entry"><span>'+esc(catName(eligible.find(d=>d.id===x.plan_detail_id)?.category_id))+' · '+rp(x.amount)+'</span>'+(open?action("confirm-"+x.id,"Sudah transfer",()=>dialog("Konfirmasi transfer","<p>"+esc(a.name)+" · "+rp(x.amount)+"</p><p>Konfirmasi hanya pencatatan, bukan transfer bank otomatis.</p>",()=>api(itemEndpoint(x),"PATCH",{confirm:true}))):"")+'</div>').join("")+action("copy-"+a.id,"Salin nominal",()=>navigator.clipboard.writeText(String(sum(pending))))+'</div>';
+      }).join("");
+      content=panel("Ringkasan distribusi",'<p>Total anggaran <strong>'+rp(budget)+'</strong></p><p>Sudah dialokasikan <strong>'+rp(allocated)+'</strong></p><p>Sisa anggaran <strong>'+rp(budget-allocated)+'</strong></p><p>Sudah transfer <strong>'+rp(sent)+'</strong></p>')+panel("Distribusi per kategori",!p?'<p>Buat perencanaan terlebih dahulu.</p>':(!targets.length?'<p>Tambahkan rekening aktif di Master Data.</p>':'')+(groups||'<p>Belum ada anggaran.</p>'))+panel("Rekap transfer per rekening",recap||'<p>Belum ada distribusi.</p>');
     } else if (
       ["planning", "allocation", "realization", "dashboard"].includes(id)
     ) {
