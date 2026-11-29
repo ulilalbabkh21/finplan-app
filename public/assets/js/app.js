@@ -68,6 +68,8 @@ const rows = (items, render) =>
         )
         .join("")
     : "<p>Belum ada data.</p>";
+const summaryCards = items=>'<section class="metrics editorial-metrics">'+items.map(([label,value,note])=>'<div class="metric"><small>'+esc(label)+'</small><strong>'+rp(value)+'</strong><small>'+esc(note)+'</small></div>').join("")+'</section>';
+const heroCard=(label,value,note,tone)=>'<section class="panel editorial-hero '+tone+'"><small>'+esc(label)+'</small><strong class="amount">'+rp(value)+'</strong><p>'+esc(note)+'</p></section>';
 const opt = (arr) => arr.map((x) => ({ id: x.id, name: x.name }));
 const kinds = (arr) => arr.map((x) => ({ id: x, name: x }));
 const num = (v) => {
@@ -456,6 +458,12 @@ async function show() {
                 ),
               ),
         );
+      if (id === "planning") {
+        const available=planned("INCOME")+(p?.carry_amount||0);
+        const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
+        const used=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME").reduce((n,d)=>n+actual(d),0);
+        content=summaryCards([["Dana tersedia",available,"Pendapatan + dana bawaan"],["Total rencana",allocated,"Alokasi bulan ini"],["Belum dialokasikan",available-allocated,"Dana tersedia − rencana"],["Realisasi",used,"Aktual pos anggaran"]])+content;
+      }
       if (id === "planning" && p) {
         const eligible = cats.filter(
           (c) => c.active && c.kind === "OBLIGATION",
@@ -620,6 +628,11 @@ async function show() {
                   : ""),
             ),
         );
+      if(id==="realization"){
+        const used=sum(tx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)));
+        const budget=details.filter(d=>["EXPENSE","OBLIGATION"].includes(cats.find(c=>c.id===d.category_id)?.kind)).reduce((n,d)=>n+d.planned_amount,0);
+        content=heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian",rows(details.filter(d=>["EXPENSE","OBLIGATION"].includes(cats.find(c=>c.id===d.category_id)?.kind)),d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+'</small></div><strong>'+rp(actual(d))+'</strong>'))+content;
+      }
     } else if (["mortgage", "debts"].includes(id)) {
       const obs = (await get("obligations")).filter((x) =>
         id === "mortgage" ? x.kind === "KPR" : x.kind !== "KPR",
@@ -778,6 +791,13 @@ async function show() {
               ),
           ),
       );
+      if(id==="debts"){
+        const remaining=k=>obs.filter(o=>o.kind===k).reduce((n,o)=>n+o.principal-o.paid_amount,0);
+        content=summaryCards([["Sisa hutang",remaining("DEBT"),""],["Sisa piutang",remaining("RECEIVABLE"),""],["Tagihan kartu kredit bagian kamu",remaining("CREDIT_CARD"),""]])+content;
+      }else{
+        const total=obs.reduce((n,o)=>n+o.tenor,0),paid=obs.reduce((n,o)=>n+o.opening_paid_installments+(o.installment_amount>0?Math.floor(o.paid_amount/o.installment_amount):0),0);
+        content='<section class="panel mortgage-overview"><h2>Perjalanan menuju rumah lunas</h2><strong class="amount">'+(total?100*paid/total:0).toLocaleString("id-ID",{maximumFractionDigits:1})+'%</strong><p>angsuran selesai</p><div class="progress"><i style="width:'+Math.max(0,Math.min(100,total?100*paid/total:0))+'%"></i></div><p>'+paid+' dari '+total+' angsuran</p></section>'+content;
+      }
     } else if (id === "savings") {
       const positions = await get("plan-details");
       const accounts = (await get("accounts")).filter(
@@ -841,6 +861,7 @@ async function show() {
             ),
         ),
       );
+      content=heroCard("Dana yang sudah kamu simpan",accounts.reduce((n,a)=>n+a.balance,0),"Wujudkan target keuanganmu","mint")+content;
       const history = (await get("transactions")).filter(
         (t) => t.from_account_id || t.to_account_id,
       );
@@ -960,6 +981,7 @@ async function show() {
             }),
         );
     }
+    if(id==="master")content='<section class="panel editorial-hero soft"><small>Pos anggaran</small><strong class="amount">'+cats.filter(c=>c.active&&!c.parent_id).length+' kategori</strong><p>Kelola pos dan subpos dinamis</p></section>'+content;
     if (ticket !== seq) return;
     const nav = routes
       .map(
@@ -976,7 +998,7 @@ async function show() {
     root.innerHTML =
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
-      '</nav><main class="content"><div class="dash module"><header><div><h1>' +
+      '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
       (id === "dashboard" ? "Ringkasan keuangan" : routes.find((x) => x[0] === id)[1]) +
       '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><input class="period" aria-label="Periode" type="month" id="period" value="' +
       period +
