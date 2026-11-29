@@ -13,6 +13,31 @@ export async function onRequest({request,env,params}){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
  const [resource,id,...rest]=route.split('/');
+ if(!rest.length&&resource==='transactions'){
+ const db=env.DB,method=request.method;
+ if(method==='DELETE'){
+ if(!id)return json({error:'ID required'},400);
+ const r=await db.prepare("DELETE FROM t_transaction WHERE user_id=? AND id=? AND kind IN ('INCOME','EXPENSE') AND obligation_id IS NULL AND from_account_id IS NULL AND to_account_id IS NULL AND related_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM t_transaction x WHERE x.user_id=? AND x.related_transaction_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=t_transaction.user_id AND d.id=t_transaction.plan_detail_id AND p.status='CLOSED')").bind(uid,id,uid,id).run();
+ return r.meta.changes?json({ok:true}):json({error:'Not found or protected transaction'},409);
+ }
+ if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
+ let b;try{const raw=await request.text();if(raw.length>16000)return json({error:'Too large'},413);b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
+ if(!b||!['INCOME','EXPENSE'].includes(b.kind)||!Number.isSafeInteger(b.amount)||b.amount<=0||typeof b.transaction_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.transaction_date)||!Number.isFinite(Date.parse(b.transaction_date))||new Date(b.transaction_date).toISOString().slice(0,10)!==b.transaction_date||typeof b.category_id!=='string'||b.notes!=null&&(typeof b.notes!=='string'||b.notes.length>1000))return json({error:'Invalid transaction'},400);
+ if(method==='POST'&&id||method==='PATCH'&&!id)return json({error:'Invalid route'},400);
+ const detail=b.plan_detail_id??null,category=b.category_id,date=b.transaction_date,kind=b.kind,amount=b.amount,notes=b.notes??null;
+ const guard=" EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1 AND kind=?) AND (? IS NULL OR EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.id=? AND d.category_id=? AND d.obligation_id IS NULL AND p.status!='CLOSED' AND printf('%04d-%02d',p.year,p.month)=?)) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND year=? AND month=? AND status='CLOSED')";
+ const args=[uid,category,kind,detail,uid,detail,category,date.slice(0,7),uid,Number(date.slice(0,4)),Number(date.slice(5,7))];
+ if(method==='POST'){
+ if(typeof b.idempotency_key!=='string'||! /^[A-Za-z0-9_-]{16,128}$/.test(b.idempotency_key))return json({error:'Invalid idempotency key'},400);
+ const key=crypto.randomUUID();
+ const r=await db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,category_id,plan_detail_id,idempotency_key,notes,created_by,changed_by) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE "+guard+" ON CONFLICT(user_id,idempotency_key) DO NOTHING").bind(key,uid,date,kind,amount,category,detail,b.idempotency_key,notes,uid,uid,...args).run();
+ if(r.meta.changes)return json({id:key},201);
+ const old=await db.prepare("SELECT id,transaction_date,kind,amount,category_id,plan_detail_id,notes FROM t_transaction WHERE user_id=? AND idempotency_key=?").bind(uid,b.idempotency_key).first();
+ return old&&old.transaction_date===date&&old.kind===kind&&old.amount===amount&&old.category_id===category&&old.plan_detail_id===detail&&old.notes===notes?json({id:old.id}):json({error:'Invalid relation or conflicting key'},409);
+ }
+ const r=await db.prepare("UPDATE t_transaction SET transaction_date=?,kind=?,amount=?,category_id=?,plan_detail_id=?,notes=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind IN ('INCOME','EXPENSE') AND obligation_id IS NULL AND from_account_id IS NULL AND to_account_id IS NULL AND related_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM t_transaction x WHERE x.user_id=? AND x.related_transaction_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_transaction.user_id AND printf('%04d-%02d',p.year,p.month)=substr(t_transaction.transaction_date,1,7) AND p.status='CLOSED') AND "+guard).bind(date,kind,amount,category,detail,notes,uid,uid,id,uid,id,...args).run();
+ return r.meta.changes?json({id}):json({error:'Invalid or protected transaction'},409);
+ }
  if(!rest.length&&['plans','plan-details'].includes(resource)){
  const db=env.DB,method=request.method;
  if(method==='DELETE'){
