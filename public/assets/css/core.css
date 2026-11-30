@@ -106,3 +106,23 @@ dialog.fin-dialog.budget-calculator{box-sizing:border-box;width:min(360px,calc(1
 [data-module="distribution"] .distribution-recap button:first-of-type{background:#e4edfa;color:#173b70}
 [data-module="distribution"] header h1{color:#152f55}
 @media(max-width:760px){[data-module="distribution"] .panel{padding:18px!important}[data-module="distribution"] .panel:has(progress) .split strong{font-size:15px}[data-module="distribution"] .distribution-recap{margin:10px 0;padding:14px}[data-module="distribution"] .distribution-recap .split{font-size:13px}}
+
+
+/* Distribution setup and usable empty states */
+[data-module="distribution"] .dist-help{background:#eef4fc;border:1px solid #dae6f4;border-radius:14px;padding:16px;color:#17365e}
+[data-module="distribution"] .dist-help strong{font-size:16px;display:block}
+[data-module="distribution"] .dist-help p{color:#526780;margin:8px 0 2px;font-size:13px;line-height:1.6}
+[data-module="distribution"] .dist-link{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:11px 14px;border-radius:10px;background:#173b70;color:white;text-decoration:none;font-weight:600}
+[data-module="distribution"] .dist-link .ico{width:18px;height:18px}
+[data-module="distribution"] .dist-source-list{margin-top:15px;border:1px solid #dce5ef;border-radius:12px;overflow:hidden}
+[data-module="distribution"] .dist-source-list summary{display:flex;align-items:center;justify-content:space-between;padding:14px;cursor:pointer;font-size:14px;font-weight:650;background:#f8faff;color:#19375e}
+[data-module="distribution"] .dist-source-list[open] summary .ico{transform:rotate(90deg)}
+[data-module="distribution"] .dist-source-row{padding:12px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-top:1px solid #edf0f6}
+[data-module="distribution"] .dist-source-row>div{min-width:0}
+[data-module="distribution"] .dist-source-row strong{display:block;color:#1c3559;font-size:14px}
+[data-module="distribution"] .dist-source-row small{display:block;margin-top:5px;color:#65768b}
+[data-module="distribution"] .dist-source-row button{background:#183c6e;color:#fff;border-radius:9px}
+[data-module="distribution"] .dist-empty{padding:16px;border-radius:12px;border:1px dashed #cedcee;background:#f7faff}
+[data-module="distribution"] .dist-empty strong{font-size:14px;color:#183a65}
+[data-module="distribution"] .dist-empty p{font-size:13px;color:#617289;line-height:1.55}
+@media(max-width:480px){[data-module="distribution"] .dist-source-row button{width:100%}}
