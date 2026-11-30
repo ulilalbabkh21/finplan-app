@@ -27,6 +27,63 @@ export function mortgageModel(schedule, mortgage,period){
  const total=rows.reduce((n,x)=>n+x.amount,0),paid=rows.reduce((n,x)=>n+Math.min(x.paid,x.amount),0);
  return {rows,total,paid,remaining:Math.max(0,total-paid),percentage:total?paid/total*100:0,current:rows.find(x=>x.period===period)||null};
 }
+
+export function mortgageYearRanges(model){
+ const list=[];
+ for(let y=1;y<=Math.ceil(model.rows.length/12);y++){
+  const group=model.rows.slice((y-1)*12,y*12);
+  const distinct=[...new Set(group.map(x=>x.amount))];
+  const amount=distinct.length===1?distinct[0]:null;
+  if(amount!==null&&list.length&&list[list.length-1].monthly_amount===amount&&list[list.length-1].end_year===y-1)list[list.length-1].end_year=y;
+  else list.push({start_year:y,end_year:y,monthly_amount:amount});
+ }
+ return list;
+}
+function yearRangesEditor({mortgage,model,action,dialog,api,rp,esc}){
+ const yearCount=Math.ceil(mortgage.tenor/12);
+ const current=mortgageYearRanges(model);
+ const locked=model.rows.some(x=>x.paid>0)||mortgage.opening_paid_installments>0;
+ const mixed=current.some(x=>x.monthly_amount===null);
+ const open=()=> {
+  const initial=current.map(r=>({...r}));
+  const markup='<p class="muted">Tentukan nominal cicilan per rentang tahun. Contoh: tahun 1–3 Rp5.000.000, tahun 4–5 Rp6.000.000, tahun 6–10 Rp7.000.000. Tahun tidak boleh bertumpuk atau terlewat.</p>'+
+   '<div class="kpr-ranges-editor" data-range-rows></div>'+
+   '<button type="button" class="kpr-add-range" data-add-range>+ Tambah rentang tahun</button>'+
+   '<small class="muted">Nominal tahun pertama mengikuti cicilan awal. Semua tahun hingga akhir tenor harus terisi.</small>';
+  const d=dialog("Atur cicilan per rentang tahun · "+mortgage.name,markup,async()=>{
+   const ranges=[...d.querySelectorAll(".kpr-year-row")].map(r=>({
+    start_year:Number(r.querySelector("[data-start]").value),
+    end_year:Number(r.querySelector("[data-end]").value),
+    monthly_amount:money(r.querySelector("[data-nominal]").value)
+   })).sort((a,b)=>a.start_year-b.start_year);
+   if(ranges.some((r,i)=>!Number.isInteger(r.start_year)||!Number.isInteger(r.end_year)||r.end_year<r.start_year||!Number.isSafeInteger(r.monthly_amount)||r.monthly_amount<=0||
+    r.start_year!==(i===0?1:ranges[i-1].end_year+1))||
+    ranges.at(-1)?.end_year!==yearCount||ranges[0].monthly_amount!==mortgage.installment_amount)
+    throw Error("Rentang harus berurutan dari tahun 1 sampai tahun "+yearCount+" tanpa tumpang tindih. Nominal tahun pertama harus tetap "+rp(mortgage.installment_amount)+".");
+   return api("mortgage-rate-years","POST",{obligation_id:mortgage.id,ranges});
+  });
+  const area=d.querySelector("[data-range-rows]");
+  const addRow=(item,first=false)=>{
+   const row=document.createElement("div");
+   row.className="kpr-year-row";
+   row.innerHTML='<label>Dari tahun<input data-start type="number" min="1" max="'+yearCount+'" required value="'+esc(item.start_year)+'"></label>'+
+    '<label>Sampai tahun<input data-end type="number" min="1" max="'+yearCount+'" required value="'+esc(item.end_year)+'"></label>'+
+    '<label>Nominal per bulan (Rp)<input data-nominal type="text" inputmode="numeric" required value="'+esc(item.monthly_amount?.toLocaleString("id-ID")||"")+'"></label>'+
+    '<button type="button" class="kpr-remove-range" aria-label="Hapus rentang">×</button>';
+   row.querySelector(".kpr-remove-range").onclick=()=>row.remove();
+   area.append(row);
+  };
+  initial.forEach(x=>addRow(x));
+  d.querySelector("[data-add-range]").onclick=()=>{
+   const last=area.lastElementChild,from=last?Number(last.querySelector("[data-end]").value)+1:1;
+   addRow({start_year:Math.min(from,yearCount),end_year:yearCount,monthly_amount:mortgage.installment_amount});
+  };
+ };
+ if(locked)return '<p class="muted">Sebagian cicilan sudah dibayar. Jadwal historis dikunci; perubahan berikutnya tetap dapat dilakukan melalui tombol perubahan cicilan.</p>';
+ if(mixed)return '<p class="muted">Ada perubahan nominal di tengah tahun. Gunakan pengaturan per cicilan agar rincian bulan tetap akurat.</p>';
+ return action("kpr-year-ranges-"+mortgage.id,"Atur rentang tahun",open);
+}
+
 const defaultDate=p=>p+"-01";
 export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel}){
  const mortgages=schedule.mortgages||[];
@@ -52,11 +109,15 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
    '<p class="muted">Berlaku mulai nomor cicilan yang dipilih. Cicilan yang sudah dibayar tidak boleh diubah.</p>'+
    '<label>Mulai cicilan ke<input name="start_installment" type="number" min="2" max="'+m.tenor+'" required value="'+Math.max(2,Math.min(m.tenor,futureIndex))+'"></label>'+
    '<label>Nominal cicilan baru<input name="monthly_amount" data-amount type="text" required value="'+(next?.amount||m.installment_amount)+'"></label>',
-   v=>api("mortgage-rates","POST",{obligation_id:m.id,start_installment:Number(v.start_installment),monthly_amount:Number(v.monthly_amount)})));
+   v=>api("mortgage-rates","POST",{obligation_id:m.id,start_installment:Number(v.start_installment),monthly_amount:money(v.monthly_amount)})));
   const rates=(schedule.rates||[]).filter(r=>r.obligation_id===m.id);
+  const years=mortgageYearRanges(model);
+  const yearEditor=yearRangesEditor({mortgage:m,model,action,dialog,api,rp,esc});
+  const rangeRows=years.map(r=>'<div class="kpr-range-line"><span>Tahun '+r.start_year+(r.end_year===r.start_year?"":"–"+r.end_year)+'</span><strong>'+(r.monthly_amount===null?"Bervariasi":rp(r.monthly_amount)+"/bulan")+'</strong></div>').join("");
   const configuration='<section class="panel kpr-config"><h2>Pengaturan Cicilan</h2><div class="split"><span>Mulai cicilan</span><strong>'+esc(m.start_date||"Belum diisi")+'</strong></div>'+
    '<div class="split"><span>Tenor</span><strong>'+m.tenor+' bulan</strong></div>'+
    '<div class="split"><span>Cicilan awal</span><strong>'+rp(m.installment_amount)+'</strong></div>'+
+   '<div class="kpr-range-list"><h3>Cicilan berdasarkan rentang tahun</h3>'+rangeRows+'</div>'+yearEditor+
    '<small>'+rates.length+' perubahan nominal tersimpan. Nominal lama tetap berlaku untuk cicilan sebelumnya.</small>'+
    (m.status==="ACTIVE"&&m.tenor>=2?change:"")+'</section>';
   const groups=[];for(let i=0;i<model.rows.length;i+=12)groups.push(model.rows.slice(i,i+12));
