@@ -49,3 +49,80 @@ html[data-fin-theme=dark] .ui-dialog label,html[data-fin-theme=dark] .ui-brand s
 html[data-fin-theme=dark] .fin-toast{border-color:#40556e}
 @media(max-width:760px){.shell .content .module>header{flex-wrap:wrap}.shell .content .module>header .period-trigger{flex-shrink:0}.shell .content .module :is(.panel,.home-panel,.debt-record,.category-group,.metric){border-radius:16px}.module .mobile-subnav{scrollbar-width:thin}.module .mobile-subnav button{min-width:0}.ui-dialog .actions button{flex:1 1 110px}.ui-dialog{max-height:calc(100dvh - 24px)}.module .ui-action{max-width:100%}.module .debt-actions .ui-action{white-space:normal}.module .debt-section-head h2{min-width:0;overflow-wrap:anywhere}}
 @media(prefers-reduced-motion:reduce){.ui-action,.ui-confirm{transition:none}}
+
+/* LOCK: FinPlan V7.2 Navy Signature — visual theme only.
+   No layout, typography metrics, DOM, interaction or business logic changes.
+   The existing dark theme and print rules remain untouched. */
+@media screen {
+html:not([data-fin-theme="dark"]) {
+ --fp72-deep:#0f2747;
+ --fp72-navy:#173b70;
+ --fp72-royal:#2f5fa7;
+ --fp72-teal:#327b83;
+ --fp72-gold:#c9a66c;
+ --fp72-ink:#1b2b41;
+ --fp72-muted:#63738b;
+ --fp72-line:#dce5f0;
+ --fp72-soft:#eaf1fa;
+ --fp72-white:#fff;
+ --fp72-canvas:linear-gradient(135deg,#f5f7fb 0%,#edf2f9 55%,#f7f3eb 100%);
+ --fp72-primary:linear-gradient(135deg,var(--fp72-deep) 0%,var(--fp72-navy) 52%,var(--fp72-royal) 80%,var(--fp72-teal) 100%);
+ --fp72-sidebar:linear-gradient(165deg,var(--fp72-deep) 0%,var(--fp72-navy) 52%,#214b75 85%,#2c666d 100%);
+ --fp72-action:linear-gradient(135deg,var(--fp72-navy) 0%,var(--fp72-royal) 68%,#367b8a 100%);
+ --fp72-kpr:linear-gradient(135deg,var(--fp72-deep) 0%,var(--fp72-navy) 52%,#4b5364 78%,#806544 100%);
+ --fp72-debt:linear-gradient(135deg,var(--fp72-deep) 0%,var(--fp72-navy) 58%,#635a69 100%);
+ --fp72-asset:linear-gradient(135deg,var(--fp72-deep) 0%,var(--fp72-navy) 45%,#35776d 100%);
+ --fp72-dist:linear-gradient(135deg,var(--fp72-deep) 0%,#214b86 55%,#367d83 100%);
+ --fp72-report:linear-gradient(135deg,var(--fp72-deep) 0%,var(--fp72-navy) 58%,#536f91 100%);
+ --fp72-warm:linear-gradient(135deg,#fff,#faf3e6);
+ --fp72-sage:linear-gradient(135deg,#fff,#eaf2ec);
+ --fp72-stone:linear-gradient(135deg,#fff,#eaf1fa);
+ --fp72-shadow:0 4px 14px #0f274710;
+ --fp72-pattern:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22360%22%20height%3D%22240%22%20viewBox%3D%220%200%20360%20240%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.1%22%20opacity%3D%22.12%22%3E%3Ccircle%20cx%3D%22342%22%20cy%3D%2230%22%20r%3D%2284%22%2F%3E%3Ccircle%20cx%3D%22342%22%20cy%3D%2230%22%20r%3D%22108%22%2F%3E%3Ccircle%20cx%3D%22342%22%20cy%3D%2230%22%20r%3D%22132%22%2F%3E%3Ccircle%20cx%3D%22342%22%20cy%3D%2230%22%20r%3D%22156%22%2F%3E%3Cpath%20d%3D%22M-10%20230C80%20185%20135%20251%20216%20175S302%2096%20390%20109M-10%20214C80%20169%20135%20235%20216%20159S302%2080%20390%2093%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M99%20236C166%20209%20209%20220%20258%20167S323%20111%20364%20119%22%20stroke%3D%22%23C9A66C%22%20stroke-width%3D%221.5%22%20fill%3D%22none%22%20opacity%3D%22.42%22%2F%3E%3Ccircle%20cx%3D%22258%22%20cy%3D%22167%22%20r%3D%223.5%22%20fill%3D%22%23C9A66C%22%20opacity%3D%22.55%22%2F%3E%3Cg%20fill%3D%22%23fff%22%20opacity%3D%22.15%22%3E%3Ccircle%20cx%3D%22248%22%20cy%3D%22171%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22265%22%20cy%3D%22171%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22282%22%20cy%3D%22171%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22299%22%20cy%3D%22171%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22316%22%20cy%3D%22171%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22333%22%20cy%3D%22171%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22248%22%20cy%3D%22188%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22265%22%20cy%3D%22188%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22282%22%20cy%3D%22188%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22299%22%20cy%3D%22188%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22316%22%20cy%3D%22188%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22333%22%20cy%3D%22188%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22248%22%20cy%3D%22205%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22265%22%20cy%3D%22205%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22282%22%20cy%3D%22205%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22299%22%20cy%3D%22205%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22316%22%20cy%3D%22205%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22333%22%20cy%3D%22205%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22248%22%20cy%3D%22222%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22265%22%20cy%3D%22222%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22282%22%20cy%3D%22222%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22299%22%20cy%3D%22222%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22316%22%20cy%3D%22222%22%20r%3D%221.5%22%2F%3E%3Ccircle%20cx%3D%22333%22%20cy%3D%22222%22%20r%3D%221.5%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+ --cream:#f5f7fb;--ink:var(--fp72-ink);--muted:var(--fp72-muted);--line:var(--fp72-line);
+ --navy-deep:var(--fp72-deep);--navy:var(--fp72-navy);--royal:var(--fp72-royal);--navy-gradient:var(--fp72-primary);
+ --ui-navy:var(--fp72-navy);--ui-royal:var(--fp72-royal);--ui-deep:var(--fp72-deep);--ui-text:var(--fp72-ink);--ui-muted:var(--fp72-muted);--ui-bg:#f5f7fb;--ui-line:var(--fp72-line);--ui-gradient:var(--fp72-action);
+}
+html:not([data-fin-theme="dark"]) :is(body,.shell .content,.fin-startup,.maintenance:not(.fin-maintenance)){background-image:var(--fp72-canvas);background-color:#f5f7fb}
+html:not([data-fin-theme="dark"]) .shell>nav{background-image:var(--fp72-pattern),var(--fp72-sidebar);background-color:var(--fp72-deep);background-repeat:no-repeat;background-position:right bottom,center;background-size:min(100%,224px) auto,cover;color:#fff;border-color:#173b70}
+html:not([data-fin-theme="dark"]) .shell>nav :is(.brand,.brand small,.nav-label){color:#e3edfc}
+html:not([data-fin-theme="dark"]) .shell>nav a{background:transparent;color:#f1f6ff}
+html:not([data-fin-theme="dark"]) .shell>nav a:is([aria-current="page"],:hover){background-image:var(--fp72-action);background-color:var(--fp72-navy);color:#fff;box-shadow:inset 3px 0 var(--fp72-gold)}
+html:not([data-fin-theme="dark"]) :is(.mobile-nav,.menu-sheet:not([hidden])){background:var(--fp72-white);color:var(--fp72-ink);border-color:var(--fp72-line);box-shadow:0 -4px 18px #0f274714}
+html:not([data-fin-theme="dark"]) :is(.mobile-nav a,.mobile-nav button,.menu-sheet a){color:var(--fp72-muted);background:transparent}
+html:not([data-fin-theme="dark"]) :is(.mobile-nav [aria-current="page"],.menu-sheet a[aria-current="page"],.menu-sheet a:hover){background:var(--fp72-soft);color:var(--fp72-navy)}
+html:not([data-fin-theme="dark"]) .shell .content .module :is(.home-hero,.balance,.kpr-hero,.debt-hero,.asset-hero,.dist-hero,.report-hero,.settings-hero),
+html:not([data-fin-theme="dark"]) .fin-maintenance {
+ --fp72-hero:var(--fp72-primary);
+ background-image:var(--fp72-pattern),var(--fp72-hero);
+ background-color:var(--fp72-deep);
+ background-repeat:no-repeat;background-position:right bottom,center;background-size:min(52%,360px) auto,cover;color:#fff
+}
+html:not([data-fin-theme="dark"]) .shell .content [data-module="mortgage"] .kpr-hero{--fp72-hero:var(--fp72-kpr)}
+html:not([data-fin-theme="dark"]) .shell .content :is([data-module="debts"],[data-module="credit-cards"]) .debt-hero{--fp72-hero:var(--fp72-debt)}
+html:not([data-fin-theme="dark"]) .shell .content [data-module="savings"] .asset-hero{--fp72-hero:var(--fp72-asset)}
+html:not([data-fin-theme="dark"]) .shell .content [data-module="distribution"] .dist-hero{--fp72-hero:var(--fp72-dist)}
+html:not([data-fin-theme="dark"]) .shell .content [data-module="reports"] .report-hero{--fp72-hero:var(--fp72-report)}
+html:not([data-fin-theme="dark"]) .shell .content .module :is(.home-hero,.balance,.kpr-hero,.debt-hero,.asset-hero,.dist-hero,.report-hero,.settings-hero) small{color:#e3edfc}
+html:not([data-fin-theme="dark"]) .shell .content .module :is(.panel,.home-panel,.category-group,.settings-list,.dist-manage){border-color:var(--fp72-line);box-shadow:var(--fp72-shadow)}
+html:not([data-fin-theme="dark"]) .home-tiles .home-tile{background-image:var(--fp72-warm);border-color:var(--fp72-line)}
+html:not([data-fin-theme="dark"]) .home-tiles .home-tile.green{background-image:var(--fp72-sage)}
+html:not([data-fin-theme="dark"]) .home-position .home-tile{background-image:var(--fp72-stone);border-color:var(--fp72-line)}
+html:not([data-fin-theme="dark"]) .home-tile .home-glyph{background-color:#eaf1fa;color:var(--fp72-navy)}
+html:not([data-fin-theme="dark"]) .home-tile.green .home-glyph{background-color:#e3f0e8;color:#267664}
+html:not([data-fin-theme="dark"]) .home-progress i{background-color:#429e89}
+html:not([data-fin-theme="dark"]) .home-hero .home-progress i{background-color:#9cc6e6}
+html:not([data-fin-theme="dark"]) .shell .module button.ui-primary:not(.ui-danger),html:not([data-fin-theme="dark"]) .ui-dialog button.ui-confirm:not(.ui-danger){background-image:var(--fp72-action);color:#fff}
+html:not([data-fin-theme="dark"]) .shell .module button.ui-secondary{border-color:var(--fp72-line);color:var(--fp72-navy)}
+html:not([data-fin-theme="dark"]) .shell .module .mobile-subnav button[aria-current="page"]{background-color:var(--fp72-soft);color:var(--fp72-navy)}
+html:not([data-fin-theme="dark"]) :is(.fin-dialog,.ui-dialog,.fin-toast){border-color:var(--fp72-line);box-shadow:0 8px 28px #0f27471c}
+html:not([data-fin-theme="dark"]) :is(.fin-dialog,.ui-dialog) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){border-color:var(--fp72-line)}
+html:not([data-fin-theme="dark"]) .auth.auth-v6{background-image:var(--fp72-canvas);background-color:#f5f7fb;color:var(--fp72-ink)}
+html:not([data-fin-theme="dark"]) .auth-v6 :is(.auth-hero,.auth-mobile-hero){background-image:var(--fp72-pattern),var(--fp72-primary);background-color:var(--fp72-deep);background-repeat:no-repeat;background-position:right bottom,center;background-size:min(52%,360px) auto,cover;color:#fff}
+html:not([data-fin-theme="dark"]) .auth-v6 .auth-mobile-hero :is(h2,p){color:#fff}
+html:not([data-fin-theme="dark"]) .auth-v6 #auth-form .auth-submit,html:not([data-fin-theme="dark"]) .fin-maintenance button:not(.maint-admin){background-image:var(--fp72-action);color:#fff}
+html:not([data-fin-theme="dark"]) .auth-v6 :is(input,select){border-color:var(--fp72-line)}
+/* Chart bars and legend keys share the same palette; data-generated SVG colors stay intact. */
+html:not([data-fin-theme="dark"]) :is(.report-bar-pair i,.report-key span:before){background-color:var(--fp72-navy)}
+html:not([data-fin-theme="dark"]) :is(.report-bar-pair i+i,.report-key span+span:before){background-color:#429e89}
+}
