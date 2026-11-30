@@ -4,17 +4,20 @@ import { allocation } from '../../server/allocation.js';
 import { debtPay } from '../../server/debt-pay.js';
 import { assetDeposit } from '../../server/asset-deposit.js';
 import { reportData } from '../../server/report-data.js';
+import {readSystem,maintenanceResponse,settingsRoute} from '../../server/settings.js';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function onRequest({request,env,params}){
  if(!env.DB)return json({error:'Unavailable'},503);
- const cookie=request.headers.get('Cookie')||'',token=cookie.match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
- if(!token)return json({error:'Authentication required'},401);
+ const route=Array.isArray(params.path)?params.path.join('/'):(params.path||''),url=new URL(request.url);
  try{
+ if(route==='system-status'&&request.method==='GET'){const s=await readSystem(env.DB);return json({data:{enabled:!!s.maintenance_enabled,message:s.maintenance_message}});}
+ const cookie=request.headers.get('Cookie')||'',token=cookie.match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
+ if(!token){const s=await readSystem(env.DB);return s.maintenance_enabled?maintenanceResponse(json,s):json({error:'Authentication required'},401);}
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('');
- const session=await env.DB.prepare("SELECT t.user_id FROM s_auth_token t JOIN m_user u ON u.id=t.user_id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(hash).first();
- if(!session)return json({error:'Authentication required'},401);
-
- const uid=session.user_id,route=Array.isArray(params.path)?params.path.join('/'):(params.path||''),url=new URL(request.url);
+ const session=await env.DB.prepare("SELECT t.user_id,u.role,s.maintenance_enabled,s.maintenance_message,s.changed_on FROM s_auth_token t JOIN m_user u ON u.id=t.user_id CROSS JOIN s_system_setting s WHERE s.id=1 AND t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(hash).first();
+ if(!session){const s=await readSystem(env.DB);return s.maintenance_enabled?maintenanceResponse(json,s):json({error:'Authentication required'},401);}
+ if(session.maintenance_enabled&&session.role!=='ADMIN')return maintenanceResponse(json,session);
+ const uid=session.user_id;
  if(request.method!=='GET'){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
@@ -22,6 +25,7 @@ export async function onRequest({request,env,params}){
 
 
 
+ if(route==='settings'||route.startsWith('settings/'))return await settingsRoute({request,db:env.DB,uid,role:session.role,hash,route,json,system:{maintenance_enabled:session.maintenance_enabled,maintenance_message:session.maintenance_message,changed_on:session.changed_on}});
  if(/^portfolios(?:\/[^/]+)?$/.test(route))return await portfolios({request,env,uid,json,route});
  if(route==='report-data')return await reportData({request,env,uid,json});
  if(route==='asset-deposit')return await assetDeposit({request,env,uid,json});
