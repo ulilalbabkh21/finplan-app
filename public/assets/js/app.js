@@ -26,12 +26,14 @@ let period = new Intl.DateTimeFormat("sv-SE", {
   }).format(new Date()),
   seq = 0;
 let debtTab="ALL",cardTab="ALL";
+let bankFilter="ALL",bankSort="DESC";
 const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3 17 6-6 4 4 8-9m-6 0h6v6"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 5h6"/>',tx:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',chart:'<path d="M4 3v18h17M9 16v-5m5 5V6m5 10V9"/>',report:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>',refresh:'<path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/>',gold:'<path d="m5 8 14 0 3 11H2zM8 8l2-4h4l2 4"/>',logout:'<path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/>',plus:'<path d="M12 4v16M4 12h16"/>',minus:'<path d="M4 12h16"/>',chevron:'<path d="m9 5 7 7-7 7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
 Object.assign(paths,{back:'<path d="m12 5-7 7 7 7M5 12h15"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',print:'<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>'});
 const icon=n=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[n]+'</svg>';
 
 Object.assign(paths,{calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',power:'<path d="M12 2v10M6 5a9 9 0 1 0 12 0"/>',restore:'<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'});
 Object.assign(paths,{credit:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',history:'<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7M12 7v5l3 2"/>',person:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',calculator:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 10h1m3 0h1m3 0h.1M8 14h1m3 0h1m3 0h.1M8 18h1m3 0h1m3 0h.1"/>',check:'<path d="m5 12 4 4L19 6"/>'});
+Object.assign(paths,{filter:'<path d="M3 5h18l-7 8v5l-4 2v-7z"/>',sort:'<path d="M8 3v18m-4-4 4 4 4-4M16 21V3m-4 4 4-4 4 4"/>',bank:'<path d="m3 9 9-6 9 6M4 10h16M6 11v7m6-7v7m6-7v7M3 21h18"/>',cash:'<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 12h1m12 0h1"/>'});
 const monthNames=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const monthLabelFor=p=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(p+"-01T00:00:00Z"));
 const currentPeriod=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date());
@@ -311,7 +313,7 @@ async function show() {
         '</div></div>'+
         '<div class="dist-chart-footer"><div><small>Total anggaran</small><strong>'+rp(budget)+'</strong></div><div><small>Sudah dialokasikan</small><strong>'+rp(allocated)+'</strong></div><div><small>Belum dialokasikan</small><strong>'+rp(Math.max(0,budget-allocated))+'</strong></div></div>'
       );
-      const recap=bankModel.rows.map(bank=>{
+      const legacyRecap=bankModel.rows.map(bank=>{
         const stat=bank.pending===0?"Sudah transfer":bank.transferred>0?"Sebagian transfer":"Belum transfer";
         return '<div class="dist-bank-card"><div class="dist-bank-top"><div class="dist-bank-name"><span class="dist-bank-icon">'+icon("wallet")+'</span><div><strong>'+esc(bank.name)+'</strong><small>'+percentLabel(bank.percentage)+' dari dana dialokasikan</small></div></div><span class="dist-bank-status '+(bank.pending===0?"done":bank.transferred>0?"partial":"pending")+'">'+stat+'</span></div>'+
           '<div class="dist-bank-amount"><small>Total alokasi</small><strong>'+rp(bank.total)+'</strong></div>'+
@@ -320,6 +322,22 @@ async function show() {
           '<div class="dist-bank-actions">'+action("bank-detail-"+bank.id,"Lihat detail",()=>showBankDetail(bank.id))+
           (mode==="transfer"&&open&&bank.pending>0?action("confirm-bank-"+bank.id,"Konfirmasi transfer",()=>confirmBank(bank)):"")+'</div></div>';
       }).join("");
+      const bankIconAction=(key,label,glyph,fn,extra="")=>{actions[key]=fn;return '<button type="button" class="bank-ui-icon '+extra+'" data-action="'+esc(key)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon(glyph)+'</button>';};
+      const filterOptions=[{id:"ALL",name:"Semua rekening"},{id:"DONE",name:"Sudah transfer"},{id:"PARTIAL",name:"Sebagian transfer"},{id:"PENDING",name:"Belum transfer"}];
+      const sortOptions=[{id:"DESC",name:"Nominal terbesar"},{id:"ASC",name:"Nominal terkecil"},{id:"NAME",name:"Nama A–Z"}];
+      const filterButton=bankIconAction("bank-filter","Filter status transfer","filter",()=>dialog("Filter rekening",select("filter","Status transfer",filterOptions,bankFilter),v=>{bankFilter=v.filter;}),bankFilter!=="ALL"?"selected":"");
+      const sortButton=bankIconAction("bank-sort","Urutkan rekening","sort",()=>dialog("Urutkan rekening",select("sort","Urutan",sortOptions,bankSort),v=>{bankSort=v.sort;}),bankSort!=="DESC"?"selected":"");
+      const displayedBanks=bankSegments.filter(b=>bankFilter==="ALL"||bankFilter==="DONE"&&b.pending===0||bankFilter==="PARTIAL"&&b.pending>0&&b.transferred>0||bankFilter==="PENDING"&&b.transferred===0).sort((a,b)=>bankSort==="NAME"?a.name.localeCompare(b.name,"id"):bankSort==="ASC"?a.total-b.total:b.total-a.total);
+      const compactRows=displayedBanks.map(bank=>{
+        const stat=bank.pending===0?"Sudah transfer":bank.transferred>0?"Sebagian transfer":"Belum transfer";
+        const tone=bank.pending===0?"done":bank.transferred>0?"partial":"pending";
+        const account=accounts.find(a=>a.id===bank.id);
+        const glyph=account?.kind==="BANK"?"bank":account?.kind==="CASH"?"cash":"wallet";
+        const detail=bankIconAction("bank-ui-detail-"+bank.id,"Detail "+bank.name,"chevron",()=>showBankDetail(bank.id));
+        const confirm=open&&bank.pending>0?bankIconAction("bank-ui-confirm-"+bank.id,"Konfirmasi transfer "+bank.name,"check",()=>confirmBank(bank),"confirm"):"";
+        return '<article class="bank-ui-row"><div class="bank-ui-main"><span class="bank-ui-mark" style="--bank-color:'+bank.color+'">'+icon(glyph)+'</span><div class="bank-ui-name"><strong>'+esc(bank.name)+'</strong><small>'+bank.entries.length+' alokasi</small></div><div class="bank-ui-amount"><strong>'+rp(bank.total)+'</strong><small>'+percentLabel(bank.percentage)+'</small></div>'+detail+'</div><div class="bank-ui-share" role="progressbar" aria-label="Porsi alokasi '+esc(bank.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+bank.percentage.toFixed(2)+'"><span style="width:'+bank.percentage.toFixed(2)+'%;background:'+bank.color+'"></span></div><div class="bank-ui-statusline"><span class="bank-ui-status '+tone+'">'+stat+'</span><small>Transfer '+rp(bank.transferred)+' / '+rp(bank.total)+'</small>'+confirm+'</div></article>';
+      }).join("");
+      const bankingNew='<section class="panel bank-ui"><div class="bank-ui-heading"><div><h2>Ringkasan Perbankan</h2><small>Alokasi dana per rekening</small></div><div class="bank-ui-tools">'+filterButton+sortButton+'</div></div><div class="bank-ui-metrics"><div><small>Total alokasi</small><strong>'+rp(allocated)+'</strong></div><div><small>Rekening dialokasikan</small><strong>'+bankModel.rows.length+'</strong></div><div><small>Dari anggaran</small><strong>'+percentLabel(bankModel.allocationPercentage)+'</strong></div></div><div class="bank-ui-chart"><div class="dist-donut-wrap">'+donut+'</div><div class="bank-ui-legend">'+bankSegments.map(b=>'<div><i style="background:'+b.color+'"></i><span>'+esc(b.name)+'</span><strong>'+percentLabel(b.percentage)+'</strong></div>').join("")+'</div></div><div class="bank-ui-list-heading"><strong>Daftar rekening</strong><small>'+displayedBanks.length+' / '+bankModel.rows.length+' rekening</small></div>'+(bankFilter!=="ALL"?'<p class="bank-ui-filter-note">Filter: '+esc(filterOptions.find(x=>x.id===bankFilter)?.name||"")+'</p>':"")+(compactRows||'<div class="dist-empty"><strong>'+(bankModel.rows.length?"Tidak ada rekening sesuai filter.":"Belum ada distribusi.")+'</strong><p>'+(bankModel.rows.length?"Ubah filter untuk melihat rekening lainnya.":"Atur alokasi melalui Rencana Bulanan.")+'</p></div>')+'</section>';
       const detailBlocks=mode==="detail"?bankModel.rows.filter(bank=>encodeURIComponent(bank.id)===detailBankId).map(bank=>{
         const items=bank.entries.map(x=>{
           const c=cats.find(v=>v.id===eligible.find(d=>d.id===x.plan_detail_id)?.category_id);
@@ -353,8 +371,8 @@ async function show() {
        (!open?'<p class="muted">Periode sudah ditutup; distribusi baru tidak dapat dibuat.</p>':'')+
        (waiting.length&&open&&defaults.some(x=>targets.some(a=>a.id===x.account_id))?action("dist-auto","Gunakan rekening default",()=>dialog("Terapkan rekening default","<p>Alokasikan sisa anggaran ke rekening default yang aktif. Alokasi sebelumnya tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):"")
       );
-      const banking=panel("Ringkasan Perbankan",recap||'<div class="dist-empty"><strong>Belum ada distribusi.</strong><p>Gunakan bagian Atur Distribusi ke Rekening untuk membagi anggaran berdasarkan subkategori.</p></div>');
-      return mode==="transfer"?chart+banking+(waiting.length?setup:""):overview+allocation+banking;
+      const banking=panel("Ringkasan Perbankan",legacyRecap||'<div class="dist-empty"><strong>Belum ada distribusi.</strong><p>Gunakan bagian Atur Distribusi ke Rekening untuk membagi anggaran berdasarkan subkategori.</p></div>');
+      return mode==="transfer"?bankingNew+(waiting.length?setup:""):overview+allocation+banking;
 
     }
     if (id === "master") {
