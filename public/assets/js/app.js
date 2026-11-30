@@ -223,8 +223,8 @@ async function show() {
         '<p>Batalkan konfirmasi '+rp(x.amount)+' pada '+esc(bank.name)+'?</p><p class="muted">Riwayat koreksi tetap disimpan. Jika uang benar-benar sudah ditransfer, catat koreksi saldo secara terpisah.</p>',
         ()=>api(itemEndpoint(x),"PATCH",{cancel_transfer:true,expected_transferred_on:x.transferred_on}));
       const chartRows=bankSegments.map(bank=>
-        '<div class="dist-chart-legend">'+action("chart-bank-"+bank.id,
-        '<span class="dist-swatch" style="background:'+bank.color+'"></span>'+bank.name,
+        '<div class="dist-chart-legend"><span class="dist-swatch" style="background:'+bank.color+'"></span>'+action("chart-bank-"+bank.id,
+        bank.name,
         ()=>showBankDetail(bank.id))+
         '<div class="dist-legend-value"><strong>'+rp(bank.total)+'</strong><small>'+percentLabel(bank.percentage)+'</small></div></div>'
       ).join("");
