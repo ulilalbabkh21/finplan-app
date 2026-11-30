@@ -770,3 +770,37 @@ test("internal validation messages preserve required, email, range and custom er
   assert.doesNotMatch(readFileSync(path,"utf8"),/\b(?:alert|confirm|prompt|reportValidity)\s*\(/);
  }
 });
+
+test("query audit P1: import 24 KPR history rows atomically, reject duplicates and closed month",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"Audit KPR",email:"query-kpr@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie);
+ const m=await post("mortgage-schedule",{name:"Bulk KPR",start_date:"2023-01-01",tenor:48,monthly_amount:1000});assert.equal(m.status,201);const id=(await m.json()).id;
+ const rows=Array.from({length:24},(_,i)=>({installment_no:i+1,transaction_date:(2023+Math.floor(i/12))+"-"+String(i%12+1).padStart(2,"0")+"-10",amount:1000}));
+ const p=await post("plans",{year:2023,month:12});assert.equal(p.status,201);const pid=(await p.json()).id;
+ db.prepare("UPDATE t_monthly_plan SET status='CLOSED' WHERE id=?").run(pid);
+ assert.equal((await post("mortgage-history",{obligation_id:id,rows})).status,409);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM t_transaction WHERE obligation_id=?").get(id).n,0);
+ db.prepare("UPDATE t_monthly_plan SET status='DRAFT' WHERE id=?").run(pid);
+ const ok=await post("mortgage-history",{obligation_id:id,rows});assert.equal(ok.status,201,await ok.clone().text());assert.equal((await ok.json()).inserted,24);
+ assert.equal((await post("mortgage-history",{obligation_id:id,rows})).status,409);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM t_transaction WHERE obligation_id=?").get(id).n,24);
+});
+test("query audit P7: budget and bank rows save together or roll back",async()=>{
+ const call=fixture(),u={name:"Audit Budget",email:"query-budget@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),patch=(r,b)=>call(r,b,cookie,"PATCH"),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const c=await create("categories",{name:"Food audit",kind:"EXPENSE"}),p=await create("plans",{year:2026,month:11}),a=await create("accounts",{name:"Bank A",kind:"BANK"}),b=await create("accounts",{name:"Bank B",kind:"BANK"});
+ const body={plan_id:p,category_id:c,planned_amount:1000};
+ assert.equal((await post("plan-details",{...body,distributions:[{account_id:a,amount:400},{account_id:"missing",amount:300}]})).status,409);
+ assert.equal((await read("plan-details?period=2026-11")).length,0);
+ const d=await create("plan-details",{...body,distributions:[{account_id:a,amount:400},{account_id:b,amount:300}]});
+ assert.equal((await read("distributions?period=2026-11")).reduce((n,x)=>n+x.amount,0),700);
+ assert.equal((await patch("plan-details/"+d,{planned_amount:1200,distributions:[{account_id:a,amount:600}]})).status,409);
+ assert.equal((await read("plan-details?period=2026-11"))[0].planned_amount,1000);
+ assert.equal((await read("distributions?period=2026-11")).reduce((n,x)=>n+x.amount,0),700);
+ assert.equal((await patch("plan-details/"+d,{planned_amount:1200,distributions:[{account_id:a,amount:500}]})).status,200);
+ assert.equal((await read("plan-details?period=2026-11"))[0].planned_amount,1200);
+ assert.equal((await read("distributions?period=2026-11")).reduce((n,x)=>n+x.amount,0),1200);
+});
