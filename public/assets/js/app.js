@@ -388,11 +388,11 @@ async function show() {
         const remaining=available-allocated,old=x?.planned_amount||0,sign=c.kind==="INCOME"?1:-1;
         const d=dialog((x?"Edit rencana ":"Rencana ")+c.name,
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
-          '<label>Nominal anggaran (Rp)<input required name="planned_amount" type="number" min="0" step="1" inputmode="numeric" placeholder="Masukkan nominal"></label>'+
-          '<div class="plan-remaining"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div>',
-          v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount)}));
+          '<label>Nominal anggaran (Rp)<input required name="planned_amount" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9.]+" placeholder="Masukkan nominal"></label>'+
+          '<div class="plan-remaining"><div class="plan-balance-row"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong></div><div class="plan-balance-row plan-balance-result"><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div></div>',
+          v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount.replace(/\./g,""))}));
         const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
-        input.addEventListener("input",()=>{const n=input.value===""?old:Number(input.value);out.textContent=rp(remaining+sign*(n-old));out.classList.toggle("negative",remaining+sign*(n-old)<0);});
+        input.addEventListener("input",()=>{const digits=input.value.replace(/[^0-9]/g,"");input.value=digits.replace(/\B(?=(\d{3})+(?!\d))/g,".");const n=digits===""?old:Number(digits);out.textContent=rp(remaining+sign*(n-old));out.classList.toggle("negative",remaining+sign*(n-old)<0);});
         input.focus();
         return d;
       };
