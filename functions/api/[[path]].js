@@ -40,6 +40,51 @@ export async function onRequest({request,env,params}){
     .bind(id,uid,b.name.trim(),0,b.start_date,b.monthly_amount,b.tenor,uid,uid).run();
   return r.meta.changes?json({id},201):json({error:'Gagal membuat jadwal KPR'},409);
  }
+
+ if(route==='mortgage-pay'){
+  if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
+  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON diperlukan'},415);
+  const b=await request.json().catch(()=>null);
+  const date=b?.transaction_date,amount=b?.amount,inst=b?.installment_no,token=b?.idempotency_key;
+  if(typeof b?.obligation_id!=='string'||typeof b?.category_id!=='string'||
+   !Number.isSafeInteger(inst)||inst<1||!Number.isSafeInteger(amount)||amount<=0||
+   typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||
+   new Date(date).toISOString().slice(0,10)!==date||date>new Date().toISOString().slice(0,10)||
+   typeof token!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(token))
+   return json({error:'Nomor cicilan, nominal, tanggal, atau token tidak valid'},400);
+  const db=env.DB,year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
+  const existing=await db.prepare("SELECT id,obligation_id,amount,installment_no,transaction_date,plan_detail_id FROM t_transaction WHERE user_id=? AND idempotency_key=?").bind(uid,token).first();
+  if(existing)return existing.obligation_id===b.obligation_id&&existing.amount===amount&&existing.installment_no===inst&&existing.transaction_date===date&&existing.plan_detail_id?json({id:existing.id,already_saved:true}):json({error:'Token pembayaran sudah digunakan'},409);
+  const o=await db.prepare("SELECT id,kind,status,start_date,tenor,opening_paid_installments,installment_amount FROM t_obligation WHERE user_id=? AND id=?").bind(uid,b.obligation_id).first();
+  if(!o||o.kind!=='KPR'||o.status!=='ACTIVE'||!o.start_date||date<o.start_date||inst<=o.opening_paid_installments||inst>o.tenor)return json({error:'KPR atau nomor cicilan tidak valid'},409);
+  const category=await db.prepare("SELECT id FROM m_category WHERE user_id=? AND id=? AND kind='OBLIGATION' AND active=1").bind(uid,b.category_id).first();
+  if(!category)return json({error:'Pilih subkategori kewajiban KPR yang aktif di Master Kategori'},409);
+  const plan=await db.prepare("SELECT id,status FROM t_monthly_plan WHERE user_id=? AND year=? AND month=?").bind(uid,year,month).first();
+  if(plan?.status==='CLOSED')return json({error:'Rencana Bulanan periode pembayaran sudah ditutup'},409);
+  const oldDetail=plan?await db.prepare("SELECT id,category_id FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=? AND obligation_id=?").bind(uid,plan.id,o.id).first():null;
+  if(oldDetail&&oldDetail.category_id!==b.category_id)return json({error:'Pos KPR bulan tersebut sudah terhubung ke subkategori lain; gunakan subkategori yang sama'},409);
+  const rate=await db.prepare("SELECT monthly_amount FROM t_mortgage_rate WHERE user_id=? AND obligation_id=? AND start_installment<=? ORDER BY start_installment DESC LIMIT 1").bind(uid,o.id,inst).first();
+  const due=rate?.monthly_amount??o.installment_amount;
+  const already=await db.prepare("SELECT COALESCE(SUM(amount),0) AS n FROM t_transaction WHERE user_id=? AND obligation_id=? AND kind='KPR_PAYMENT' AND installment_no=?").bind(uid,o.id,inst).first();
+  if(amount>due-already.n)return json({error:'Nominal pembayaran melebihi sisa cicilan ke-'+inst},409);
+  const planId=plan?.id??crypto.randomUUID(),detailId=oldDetail?.id??crypto.randomUUID(),transactionId=crypto.randomUUID();
+  const statements=[];
+  const planGuard="NOT EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=? AND p.year=? AND p.month=? AND p.status='CLOSED')";
+  statements.push(db.prepare("INSERT INTO t_monthly_plan(id,user_id,year,month,created_by,changed_by) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,year,month) DO NOTHING").bind(planId,uid,year,month,uid,uid));
+  // Protect against two simultaneous first-time payments using the same month/obligation.
+  statements.push(db.prepare("INSERT INTO t_monthly_plan_detail(id,user_id,plan_id,category_id,obligation_id,original_amount,planned_amount,notes,created_by,changed_by) SELECT ?,?,p.id,?,?,?,?,?,?,? FROM t_monthly_plan p WHERE p.user_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail d WHERE d.user_id=p.user_id AND d.plan_id=p.id AND d.obligation_id=?) ON CONFLICT DO NOTHING")
+    .bind(detailId,uid,b.category_id,o.id,due,due,'Cicilan KPR · otomatis dari pembayaran',uid,uid,uid,year,month,o.id));
+  // Existing budget may be lower than the newly confirmed payment, but never lower than its committed distributions.
+  statements.push(db.prepare("UPDATE t_monthly_plan_detail SET planned_amount=MAX(planned_amount,?,COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=t_monthly_plan_detail.user_id AND t.plan_detail_id=t_monthly_plan_detail.id),0)+?),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND obligation_id=? AND plan_id=(SELECT id FROM t_monthly_plan WHERE user_id=? AND year=? AND month=? AND status!='CLOSED') AND category_id=?")
+   .bind(due,amount,uid,uid,o.id,uid,year,month,b.category_id));
+  const guard="EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.kind='KPR' AND o.status='ACTIVE' AND o.start_date<=? AND o.opening_paid_installments<? AND o.tenor>=? AND ?>0 AND ?<=COALESCE((SELECT r.monthly_amount FROM t_mortgage_rate r WHERE r.user_id=o.user_id AND r.obligation_id=o.id AND r.start_installment<=? ORDER BY r.start_installment DESC LIMIT 1),o.installment_amount)-COALESCE((SELECT SUM(z.amount) FROM t_transaction z WHERE z.user_id=o.user_id AND z.obligation_id=o.id AND z.kind='KPR_PAYMENT' AND z.installment_no=?),0)) AND "+planGuard+" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND d.category_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND d.planned_amount>=COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=d.user_id AND t.plan_detail_id=d.id),0)+?) AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND idempotency_key=?)";
+  // A failed guard yields NULL id: NOT NULL aborts the batch, so no orphan plan/detail or duplicate payment remains.
+  statements.push(db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,installment_no,idempotency_key,notes,created_by,changed_by) SELECT CASE WHEN "+guard+" THEN ? ELSE NULL END,?,?,'KPR_PAYMENT',?,?,(SELECT d.id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=? LIMIT 1),?,?,?,'Pembayaran KPR dari menu KPR',?,?")
+   .bind(uid,o.id,date,inst,inst,amount,amount,inst,inst,uid,year,month,uid,o.id,b.category_id,year,month,amount,uid,token,
+    transactionId,uid,date,amount,b.category_id,uid,o.id,year,month,o.id,inst,token,uid,uid));
+  try{await db.batch(statements)}catch{return json({error:'Pembayaran tidak tersimpan. Periksa saldo cicilan, subkategori, dan status periode; tidak ada perubahan parsial.'},409)}
+  return json({id:transactionId,period:date.slice(0,7),plan_id:planId},201);
+ }
  if(route==='mortgage-history'){
   if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
   const b=await request.json().catch(()=>null);
