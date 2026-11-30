@@ -38,6 +38,28 @@ export async function onRequest({request,env,params}){
     .bind(id,uid,b.name.trim(),0,b.start_date,b.monthly_amount,b.tenor,uid,uid).run();
   return r.meta.changes?json({id},201):json({error:'Gagal membuat jadwal KPR'},409);
  }
+ if(route==='mortgage-rate-years'){
+  if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
+  const b=await request.json().catch(()=>null);
+  if(typeof b?.obligation_id!=='string'||!Array.isArray(b.ranges)||b.ranges.length<1||b.ranges.length>50||
+     b.ranges.some(r=>!Number.isSafeInteger(r.start_year)||r.start_year<1||!Number.isSafeInteger(r.end_year)||r.end_year<r.start_year||!Number.isSafeInteger(r.monthly_amount)||r.monthly_amount<=0))
+   return json({error:'Rentang tahun dan nominal cicilan tidak valid'},400);
+  const mortgage=await env.DB.prepare("SELECT id,tenor,opening_paid_installments,installment_amount FROM t_obligation WHERE user_id=? AND id=? AND kind='KPR' AND status='ACTIVE'").bind(uid,b.obligation_id).first();
+  if(!mortgage)return json({error:'KPR tidak ditemukan atau tidak aktif'},404);
+  const ordered=[...b.ranges].sort((a,z)=>a.start_year-z.start_year);
+  if(ordered[0].start_year!==1||ordered[0].monthly_amount!==mortgage.installment_amount||
+     ordered.some((r,i)=>r.start_year!==(i===0?1:ordered[i-1].end_year+1)||r.start_year*12-11>mortgage.tenor||
+       r.end_year*12-11>mortgage.tenor+11)||ordered[ordered.length-1].end_year!==Math.ceil(mortgage.tenor/12))
+   return json({error:'Rentang tahun harus berurutan dari tahun 1 hingga akhir tenor, tanpa tumpang tindih. Nominal tahun pertama mengikuti cicilan awal.'},400);
+  const hasPaid=await env.DB.prepare("SELECT 1 AS found FROM t_transaction WHERE user_id=? AND obligation_id=? AND kind='KPR_PAYMENT' LIMIT 1").bind(uid,mortgage.id).first();
+  if(hasPaid||mortgage.opening_paid_installments>0)return json({error:'Jadwal penuh tidak dapat diubah setelah pembayaran atau histori awal tercatat. Gunakan perubahan cicilan berikutnya.'},409);
+  const base="SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.kind='KPR' AND o.status='ACTIVE' AND o.opening_paid_installments=0 AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=o.user_id AND t.obligation_id=o.id AND t.kind='KPR_PAYMENT')";
+  const guard=[uid,mortgage.id];
+  const statements=[env.DB.prepare("DELETE FROM t_mortgage_rate WHERE user_id=? AND obligation_id=? AND EXISTS("+base+")").bind(uid,mortgage.id,...guard)];
+  for(const r of ordered.slice(1))statements.push(env.DB.prepare("INSERT INTO t_mortgage_rate(id,user_id,obligation_id,start_installment,monthly_amount,created_by,changed_by) SELECT ?,?,?,?,?,?,? WHERE EXISTS("+base+")").bind(crypto.randomUUID(),uid,mortgage.id,(r.start_year-1)*12+1,r.monthly_amount,uid,uid,...guard));
+  try{await env.DB.batch(statements)}catch{return json({error:'Gagal menyimpan jadwal; tidak ada perubahan diterapkan'},409)}
+  return json({ok:true,years:ordered.length});
+ }
  if(route==='mortgage-rates'){
   if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
   const b=await request.json().catch(()=>null);
