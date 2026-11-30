@@ -317,3 +317,36 @@ test("KPR counts fully paid installments and supports guarded correction",async(
  assert.equal((await read("mortgage-installments")).length,1);
  assert.equal((await read("annual-distributions?period=2026-11")).length,0);
 });
+
+
+test("KPR schedule rate changes and monthly-plan payments use one ledger",async()=>{
+ const call=fixture(),u={name:"KPR QA",email:"kpr-schedule@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const post=(route,body)=>call(route,body,cookie);
+ const read=async route=>(await (await call(route,null,cookie)).json()).data;
+ const created=await post("mortgage-schedule",{name:"Rumah QA",start_date:"2026-09-01",tenor:12,monthly_amount:1000});
+ assert.equal(created.status,201,await created.clone().text());
+ const id=(await created.json()).id;
+ assert.ok(id);
+ const initial=await read("mortgage-schedule");
+ assert.equal(initial.mortgages.length,1);
+ assert.equal(initial.mortgages[0].principal,0);
+ assert.equal(initial.rates.length,0);
+ assert.equal((await post("mortgage-rates",{obligation_id:id,start_installment:4,monthly_amount:1500})).status,201);
+ assert.equal((await post("mortgage-rates",{obligation_id:id,start_installment:4,monthly_amount:1700})).status,409);
+ const payment={obligation_id:id,installment_no:1,amount:600,transaction_date:"2026-09-15",idempotency_key:crypto.randomUUID()};
+ let p=await post("obligation-payments",payment);assert.equal(p.status,201,await p.text());
+ assert.equal((await post("obligation-payments",payment)).status,200);
+ assert.equal((await post("obligation-payments",{...payment,amount:401,idempotency_key:crypto.randomUUID()})).status,409);
+ assert.equal((await post("obligation-payments",{...payment,amount:400,idempotency_key:crypto.randomUUID()})).status,201);
+ assert.equal((await post("obligation-payments",{...payment,amount:1,idempotency_key:crypto.randomUUID()})).status,409);
+ assert.equal((await post("obligation-payments",{obligation_id:id,installment_no:4,amount:1500,transaction_date:"2026-12-01",idempotency_key:crypto.randomUUID()})).status,201);
+ assert.equal((await post("mortgage-rates",{obligation_id:id,start_installment:4,monthly_amount:1800})).status,409);
+ const m=await read("mortgage-schedule");
+ assert.equal(m.payments.find(x=>x.installment_no===1).paid_amount,1000);
+ assert.equal(m.payments.find(x=>x.installment_no===4).paid_amount,1500);
+ assert.equal(m.rates[0].monthly_amount,1500);
+ assert.equal((await read("transactions?period=2026-09")).filter(x=>x.kind==="KPR_PAYMENT").reduce((n,x)=>n+x.amount,0),1000);
+ assert.equal((await read("transactions?period=2026-12")).filter(x=>x.kind==="KPR_PAYMENT").reduce((n,x)=>n+x.amount,0),1500);
+});
