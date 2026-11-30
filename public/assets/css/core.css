@@ -149,3 +149,75 @@ dialog.fin-dialog.budget-calculator{box-sizing:border-box;width:min(360px,calc(1
 .fin-dialog .plan-bank-existing .split{font-size:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:7px 0}
 .fin-dialog .plan-bank-existing .split strong{font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:420px){.fin-dialog .plan-bank-row{grid-template-columns:minmax(0,1fr) 38px}.fin-dialog .plan-bank-row label:first-child{grid-column:1/3}.fin-dialog .plan-bank-row label:nth-child(2){grid-column:1}.fin-dialog .plan-bank-row [data-remove-bank]{grid-column:2}}
+
+
+/* Distribution v3 — clear per-bank allocation visualization and interactive details */
+[data-module="distribution"] .panel{margin-bottom:16px}
+[data-module="distribution"] .panel h2{font-size:18px;color:#152f55}
+[data-module="distribution"] .dist-chart-intro{font-size:13px;line-height:1.55;color:#61748d;margin:0 0 14px}
+[data-module="distribution"] .dist-chart-layout{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:20px;align-items:center}
+[data-module="distribution"] .dist-donut-wrap{width:100%;min-width:0;display:flex;justify-content:center}
+[data-module="distribution"] .dist-donut{display:block;width:100%;max-width:220px;height:auto;overflow:visible}
+[data-module="distribution"] .dist-donut-caption{font-size:11px;fill:#60748c}
+[data-module="distribution"] .dist-donut-total{font-size:17px;font-weight:750;fill:#13385f}
+[data-module="distribution"] .dist-donut-sub{font-size:10px;fill:#62768e}
+[data-module="distribution"] .dist-chart-empty{width:210px;max-width:100%;aspect-ratio:1;border:24px solid #e5ebf4;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;text-align:center;gap:6px}
+[data-module="distribution"] .dist-chart-empty strong{font-size:29px;color:#193f71}
+[data-module="distribution"] .dist-chart-empty small{font-size:11px;color:#73839a;max-width:120px}
+[data-module="distribution"] .dist-chart-legends{display:flex;flex-direction:column;gap:4px;min-width:0}
+[data-module="distribution"] .dist-chart-legend{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #eef1f6}
+[data-module="distribution"] .dist-swatch{width:10px;height:10px;border-radius:4px;flex-shrink:0}
+[data-module="distribution"] .dist-chart-legend button{padding:0!important;border:0!important;background:transparent!important;color:#1a3a63!important;font-weight:650!important;text-align:left;flex:1;min-width:0;min-height:35px!important;overflow-wrap:anywhere}
+[data-module="distribution"] .dist-legend-value{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0}
+[data-module="distribution"] .dist-legend-value strong{font-size:13px;color:#1e416a;white-space:nowrap;font-variant-numeric:tabular-nums}
+[data-module="distribution"] .dist-legend-value small{font-size:12px;color:#697d92}
+[data-module="distribution"] .dist-chart-footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid #e8edf5}
+[data-module="distribution"] .dist-chart-footer>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+[data-module="distribution"] .dist-chart-footer small{color:#657b94;font-size:11px;line-height:1.3}
+[data-module="distribution"] .dist-chart-footer strong{color:#193d69;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-module="distribution"] .dist-bank-card{border:1px solid #dce5f1;border-radius:15px;background:#fcfdff;padding:16px;margin:12px 0;box-shadow:0 2px 8px rgba(25,53,92,.035)}
+[data-module="distribution"] .dist-bank-top{display:flex;justify-content:space-between;align-items:center;gap:9px}
+[data-module="distribution"] .dist-bank-name{display:flex;align-items:center;gap:9px;min-width:0}
+[data-module="distribution"] .dist-bank-icon{display:flex;align-items:center;justify-content:center;background:#e8eff9;width:38px;height:38px;border-radius:10px;color:#183d70;flex-shrink:0}
+[data-module="distribution"] .dist-bank-icon .ico{width:20px;height:20px}
+[data-module="distribution"] .dist-bank-name strong{display:block;color:#183a65;font-size:16px;overflow-wrap:anywhere}
+[data-module="distribution"] .dist-bank-name small{display:block;color:#6a7b90;font-size:11px;margin-top:3px}
+[data-module="distribution"] .dist-bank-status{border-radius:99px;font-size:11px;font-weight:650;padding:6px 9px;white-space:nowrap;background:#fff5e8;color:#926016}
+[data-module="distribution"] .dist-bank-status.done{background:#e5f6ec;color:#176c40}
+[data-module="distribution"] .dist-bank-status.partial{background:#e9effb;color:#265888}
+[data-module="distribution"] .dist-bank-amount{display:flex;align-items:end;justify-content:space-between;gap:8px;padding-top:17px}
+[data-module="distribution"] .dist-bank-amount small{font-size:12px;color:#697b91}
+[data-module="distribution"] .dist-bank-amount strong{font-size:21px;line-height:1.2;color:#173a69;font-variant-numeric:tabular-nums;text-align:right}
+[data-module="distribution"] .dist-bank-progress{height:7px;background:#e8edf5;border-radius:99px;margin:13px 0;overflow:hidden}
+[data-module="distribution"] .dist-bank-progress span{display:block;height:100%;background:#28669c;border-radius:99px}
+[data-module="distribution"] .dist-bank-values{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+[data-module="distribution"] .dist-bank-values>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+[data-module="distribution"] .dist-bank-values small{font-size:11px;color:#65788d}
+[data-module="distribution"] .dist-bank-values strong{font-size:14px;color:#1d406d;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-module="distribution"] .dist-bank-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+[data-module="distribution"] .dist-bank-actions button{border-radius:10px!important;padding:10px 13px!important;min-height:43px!important;font-size:12px!important;background:#1b4478;color:#fff}
+[data-module="distribution"] .dist-bank-actions button:first-child:not(:last-child){background:#e5edf9!important;color:#173b70!important}
+[data-module="distribution"] .dist-bank-detail{border:1px solid #dce5f2;border-radius:13px;margin:11px 0;overflow:hidden;scroll-margin-top:18px}
+[data-module="distribution"] .dist-bank-detail>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;padding:14px;background:#f8faff;color:#183a67;gap:8px}
+[data-module="distribution"] .dist-bank-detail>summary::-webkit-details-marker{display:none}
+[data-module="distribution"] .dist-bank-detail>summary>span{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap}
+[data-module="distribution"] .dist-bank-detail>summary>span small{font-size:11px;color:#6a7891}
+[data-module="distribution"] .dist-bank-detail[open]>summary>.ico{transform:rotate(90deg)}
+[data-module="distribution"] .dist-detail-content{padding:14px;background:white}
+[data-module="distribution"] .dist-detail-amount{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:10px}
+[data-module="distribution"] .dist-detail-amount small{color:#60758c}
+[data-module="distribution"] .dist-detail-amount strong{font-size:18px;color:#173b70;font-variant-numeric:tabular-nums}
+[data-module="distribution"] .dist-detail-content h3{font-size:14px;color:#193a60;margin:17px 0 6px}
+[data-module="distribution"] .dist-detail-row{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #edf1f6;padding:11px 0;align-items:start}
+[data-module="distribution"] .dist-detail-row>div:first-child{flex:1;min-width:0}
+[data-module="distribution"] .dist-detail-row>div:last-child{display:flex;align-items:flex-end;flex-direction:column;gap:5px}
+[data-module="distribution"] .dist-detail-row strong{display:block;font-size:12px;color:#243f63;overflow-wrap:anywhere}
+[data-module="distribution"] .dist-detail-row small{display:block;color:#61778e;font-size:11px;margin-top:4px}
+[data-module="distribution"] .dist-detail-row button{font-size:11px;min-height:36px;background:#fdf0ec;color:#8e382e}
+[data-module="distribution"] .dist-audit{margin-top:12px;border-top:1px solid #e8eef5;padding:10px 0}
+[data-module="distribution"] .dist-audit summary{cursor:pointer;font-size:13px;font-weight:650;color:#20466c}
+[data-module="distribution"] .dist-audit-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #edf1f6;padding:10px 0;font-size:11px}
+[data-module="distribution"] .dist-audit-row span{color:#687c91}
+[data-module="distribution"] .dist-audit-row strong{color:#193a64;font-variant-numeric:tabular-nums}
+@media(max-width:760px){[data-module="distribution"] .dist-chart-layout{grid-template-columns:1fr;gap:12px}[data-module="distribution"] .dist-donut{max-width:215px}[data-module="distribution"] .dist-chart-legends{width:100%}[data-module="distribution"] .dist-chart-footer strong{font-size:12px}[data-module="distribution"] .dist-bank-amount strong{font-size:19px}}
+@media(max-width:380px){[data-module="distribution"] .dist-chart-footer{grid-template-columns:1fr 1fr}[data-module="distribution"] .dist-bank-top{flex-wrap:wrap}[data-module="distribution"] .dist-bank-actions button{flex:1}}
