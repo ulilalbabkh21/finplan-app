@@ -731,3 +731,44 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 }
 @media(min-width:580px) and (max-width:760px){.report-swipe-hint{display:none}}
 @media print{.report-swipe-hint{display:none!important}}
+
+/* FinPlan settings — navy, responsive, accessible */
+[data-module="settings"] #period{display:none!important}
+.settings-page{display:grid;gap:18px;max-width:900px;margin:0 auto;width:100%}
+.settings-hero{display:flex;align-items:center;gap:18px;padding:24px;border-radius:18px;background:linear-gradient(120deg,#122644,#244b78);color:white;overflow:hidden}
+.settings-hero h2,.settings-hero p{color:white;margin:4px 0;overflow-wrap:anywhere}.settings-hero small{color:#cbd8e9;letter-spacing:.08em}
+.settings-avatar{flex:none;width:76px;height:76px;display:grid;place-items:center;border-radius:50%;background:#ffffff20;overflow:hidden}
+.settings-avatar .ico{width:38px;height:38px}.settings-avatar img{width:100%;height:100%;object-fit:cover}
+.settings-group{display:grid;gap:8px;min-width:0}.settings-group h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#61718a;padding-left:3px}
+.settings-list{background:#fff;border:1px solid #dce5ef;border-radius:16px;overflow:hidden}
+button.settings-row{display:flex!important;align-items:center;gap:12px;min-height:66px;width:100%;text-align:left;background:transparent;color:#172b4d;border:0;border-radius:0;padding:12px 16px;box-shadow:none;white-space:normal}
+.settings-row+.settings-row,.settings-admin-status+.settings-row{border-top:1px solid #e4ebf3}
+.settings-row:hover{background:#f3f7fc}.settings-row:focus-visible{outline:2px solid #4377b6;outline-offset:-2px}
+.settings-icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:12px;background:#e8eff9;color:#23476f}.settings-icon .ico,.settings-row>.ico{width:20px;height:20px}
+.settings-copy{flex:1;min-width:0;display:grid;gap:3px}.settings-copy strong{font-size:15px}.settings-copy small{font-size:12px;color:#5b6b80;overflow-wrap:anywhere}
+.settings-row.danger strong,.settings-row.danger .settings-icon,.settings-danger-text{color:#a62828}.settings-row.danger .settings-icon{background:#fff0f0}
+.settings-status{display:inline-flex;font-size:12px;font-weight:650;border-radius:999px;padding:5px 10px;background:#fff3d6;color:#855314}.settings-status.on{background:#e5f5eb;color:#155e38}.settings-hero .settings-status{margin-top:5px}
+.settings-admin-status{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:650}
+.settings-switch{width:46px;height:26px;background:#a0a9b6;border-radius:999px;position:relative;flex:none}.settings-switch:after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:white;left:3px;top:3px;box-shadow:0 1px 3px #0002}.settings-switch.on{background:#28558a}.settings-switch.on:after{left:23px}
+.settings-brand,.settings-about{display:grid;gap:5px;text-align:center;color:#64748b;padding:18px;font-size:12px}.settings-brand strong,.settings-about strong{color:#18365d;letter-spacing:.07em}
+.settings-check{display:flex!important;align-items:center;gap:9px;line-height:1.4;padding:8px 0}.settings-check input[type="checkbox"]{width:18px!important;height:18px!important;flex:none;margin:0;accent-color:#244b78}
+.settings-session{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid #dce5ef;overflow-wrap:anywhere}.settings-session small{font-size:12px;color:#64748b}
+.settings-admin-users{max-height:250px;overflow:auto}.settings-pager{display:flex;justify-content:space-between;gap:8px}
+.settings-reminders{display:grid;gap:8px}.settings-reminders h2{display:flex;align-items:center;gap:8px}.settings-reminder{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #e2e8f0;padding:10px 0;gap:8px}.settings-reminder span{display:grid;gap:4px}.settings-reminder small{color:#61718a}
+.fin-maintenance{min-height:100dvh!important;background:radial-gradient(ellipse at top,#294c77,#102442 70%);color:#fff;justify-content:space-between;padding:32px 18px;gap:32px}
+.fin-maintenance .brand,.fin-maintenance .brand small,.fin-maintenance h1,.fin-maintenance p,.fin-maintenance footer{color:#fff}
+.fin-maintenance section{max-width:560px;display:grid;justify-items:center;gap:16px}.fin-maintenance section>small,.fin-maintenance footer{color:#b9cce5}.fin-maintenance h1{font-size:clamp(24px,4vw,36px)}.fin-maintenance p{line-height:1.6;color:#d7e3f3;white-space:pre-wrap;overflow-wrap:anywhere}.maint-symbol{width:104px;height:104px;display:grid;place-items:center;border-radius:28px;background:#ffffff13;color:#e6c182}.maint-symbol .ico{width:56px;height:56px}.fin-maintenance button{display:flex;gap:8px;align-items:center;justify-content:center;color:white;background:#315a88;min-height:44px}.fin-maintenance button.maint-admin{background:transparent;border:1px solid #92aac8;color:#fff}.fin-maintenance footer{line-height:1.7}
+html[data-fin-theme="dark"]{color-scheme:dark;--cream:#111b2b;--ink:#e6eef8;--muted:#a9bad1}
+html[data-fin-theme="dark"] body,html[data-fin-theme="dark"] .shell,html[data-fin-theme="dark"] .content{background:#111b2b!important;color:#e6eef8!important}
+html[data-fin-theme="dark"] .panel,html[data-fin-theme="dark"] .settings-list,html[data-fin-theme="dark"] dialog,html[data-fin-theme="dark"] .menu-sheet,html[data-fin-theme="dark"] .category-group,html[data-fin-theme="dark"] .metric,html[data-fin-theme="dark"] .plan-line,html[data-fin-theme="dark"] .dist-manage,html[data-fin-theme="dark"] .bank-ui-card{background:#192a40!important;color:#e6eef8!important;border-color:#364962!important}
+html[data-fin-theme="dark"] .settings-row{background:#192a40!important;color:#e6eef8!important;border-color:#364962!important}
+html[data-fin-theme="dark"] .settings-row:hover{background:#233b56!important}html[data-fin-theme="dark"] .settings-copy small,html[data-fin-theme="dark"] .settings-group h2,html[data-fin-theme="dark"] .muted,html[data-fin-theme="dark"] .settings-brand,html[data-fin-theme="dark"] .settings-brand strong,html[data-fin-theme="dark"] .settings-session small,html[data-fin-theme="dark"] .settings-reminder small{color:#b5c7dd!important}
+html[data-fin-theme="dark"] .settings-icon{background:#28405e;color:#d5e5f7}html[data-fin-theme="dark"] .settings-row.danger strong,html[data-fin-theme="dark"] .settings-danger-text{color:#ffb3b3}
+html[data-fin-theme="dark"] input,html[data-fin-theme="dark"] select,html[data-fin-theme="dark"] textarea{background:#14243a!important;color:#e6eef8!important;border-color:#40556e!important}
+@media(max-width:600px){.settings-page{gap:14px}.settings-hero{padding:18px;gap:12px}.settings-avatar{width:60px;height:60px}.settings-hero h2{font-size:18px}.settings-hero p{font-size:12px}.settings-group h2{font-size:11px}button.settings-row{padding:11px 12px;min-height:64px}.settings-icon{width:38px;height:38px}.settings-copy strong{font-size:14px}}
+
+html[data-fin-theme="dark"] .home-v2,html[data-fin-theme="dark"] .home-panel,html[data-fin-theme="dark"] .home-tile,html[data-fin-theme="dark"] .home-line,html[data-fin-theme="dark"] .home-due{background:#192a40!important;color:#e6eef8!important;border-color:#364962!important}
+html[data-fin-theme="dark"] .home-v2{background:transparent!important}
+html[data-fin-theme="dark"] .home-v2 h2,html[data-fin-theme="dark"] .home-v2 .home-link,html[data-fin-theme="dark"] .home-v2 small,html[data-fin-theme="dark"] .home-v2 .home-note,html[data-fin-theme="dark"] .home-v2 .home-footer,html[data-fin-theme="dark"] .home-v2 strong{color:#cdddf0!important}
+html[data-fin-theme="dark"] .report-toolbar button,html[data-fin-theme="dark"] .report-tabs button,html[data-fin-theme="dark"] .report-metrics>div,html[data-fin-theme="dark"] .report-ratios>div{background:#192a40!important;color:#e6eef8!important;border-color:#364962!important}
+html[data-fin-theme="dark"] .report-tabs button[aria-current="page"]{background:#315d8a!important}
