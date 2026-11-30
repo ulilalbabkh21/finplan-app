@@ -74,6 +74,7 @@ function pickPeriod(){
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
 Object.assign(paths,{
+ menuGrid:'<circle cx="6" cy="6" r="1.8"/><circle cx="12" cy="6" r="1.8"/><circle cx="18" cy="6" r="1.8"/><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/><circle cx="6" cy="18" r="1.8"/><circle cx="12" cy="18" r="1.8"/><circle cx="18" cy="18" r="1.8"/>',
  dashboardNav:'<rect x="3" y="3" width="10" height="10" rx="2"/><rect x="16" y="3" width="5" height="10" rx="1.5"/><rect x="3" y="16" width="5" height="5" rx="1.5"/><rect x="11" y="16" width="10" height="5" rx="1.5"/>',
  planNav:'<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M8 10h8m-8 4h8m-8 4h5"/>',
  mortgageNav:'<path d="m2 11 10-8 10 8M5 10v11h14V10"/><circle cx="12" cy="14" r="2.2"/><path d="M12 16.2V21"/>',
@@ -1065,7 +1066,11 @@ async function show() {
       content=subnav+content;
     }
     const nav = mainMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
-    const bottom = [["dashboard","Beranda"],["planning","Rencana"],["mortgage","KPR"],["reports","Report"]].map(([k,n])=>menuLink(k,n,activeMenu)).join("");
+    const bottomMenu=[["dashboard","Beranda"],["planning","Rencana"],["distribution","Distribusi"],["reports","Report"]];
+    const bottomIds=new Set(bottomMenu.map(([k])=>k));
+    const bottom=bottomMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
+    const sheetGroup=(label,keys)=>'<section class="mobile-menu-group"><h3>'+esc(label)+'</h3><div class="mobile-menu-grid">'+mainMenu.filter(([k])=>keys.includes(k)).map(([k,n])=>menuLink(k,n,activeMenu)).join("")+'</div></section>';
+    const sheetNav=sheetGroup("Keuangan",["mortgage","debts","credit-cards","savings"])+sheetGroup("Sistem",["master","settings"]);
     root.innerHTML =
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
@@ -1073,7 +1078,7 @@ async function show() {
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Beranda" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
       '</h1><p class="muted">'+(id === 'dashboard' ? 'Rencanakan hari ini, wujudkan masa depan.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
-      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(activeMenu)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
+      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet mobile-menu-sheet" id="menu-sheet" role="dialog" aria-label="Menu lainnya" hidden><div class="mobile-menu-handle" aria-hidden="true"></div><div class="menu-sheet-heading"><div><strong>Menu lainnya</strong><small>Kelola keuanganmu</small></div><button type="button" id="menu-close" aria-label="Tutup menu">×</button></div>' + sheetNav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button type="button" id="menu-toggle" aria-label="Buka menu lainnya" aria-controls="menu-sheet" aria-expanded="false" '+(!bottomIds.has(activeMenu)?'aria-current="page"':'')+'>'+icon("menuGrid")+'<span>Menu</span></button></div></div>';
     if(window.matchMedia("(max-width:760px)").matches)root.querySelectorAll(".mobile-subnav").forEach(nav=>{const active=nav.querySelector('[aria-current="page"]');if(active&&nav.scrollWidth>nav.clientWidth){nav.scrollLeft=Math.max(0,active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2);}});
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelectorAll("[data-home-eye]").forEach(el=>el.onclick=()=>{dashboardVisible=!dashboardVisible;el.innerHTML=icon(dashboardVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(dashboardVisible));el.setAttribute("aria-label",(dashboardVisible?"Sembunyikan":"Tampilkan")+" nominal Beranda");root.querySelectorAll("[data-home-money]").forEach(x=>x.textContent=dashboardVisible?x.dataset.homeMoney:"Rp ••••••");});
@@ -1089,7 +1094,8 @@ async function show() {
     root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
     if(detailBankId){root.querySelector("#period").disabled=true;root.querySelector("#period").title="Ubah periode melalui halaman ringkasan";}
     const toggle=root.querySelector("#menu-toggle"),sheet=root.querySelector("#menu-sheet"),overlay=root.querySelector("#menu-overlay");
-    const setMenu=open=>{sheet.hidden=overlay.hidden=!open;toggle.setAttribute("aria-expanded",String(open));};
+    const setMenu=open=>{sheet.hidden=overlay.hidden=!open;toggle.setAttribute("aria-expanded",String(open));toggle.setAttribute("aria-label",open?"Tutup menu lainnya":"Buka menu lainnya");if(open)sheet.querySelector("#menu-close").focus({preventScroll:true});else if(document.activeElement&&sheet.contains(document.activeElement))toggle.focus({preventScroll:true});};
+    sheet.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();setMenu(false);}});
     toggle.onclick=()=>setMenu(sheet.hidden);
     overlay.onclick=root.querySelector("#menu-close").onclick=()=>setMenu(false);
     sheet.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setMenu(false)));

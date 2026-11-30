@@ -731,3 +731,26 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 }
 @media(min-width:580px) and (max-width:760px){.report-swipe-hint{display:none}}
 @media print{.report-swipe-hint{display:none!important}}
+
+/* Compact mobile bottom navigation and grouped menu sheet */
+@media(max-width:760px){
+ .mobile-nav{gap:2px;padding-inline:6px;background:#fff;box-shadow:0 -3px 18px #17365e0a}
+ .mobile-nav a,.mobile-nav button{min-width:0;min-height:54px;padding:5px 2px;gap:5px;border-radius:10px;font-size:10px;line-height:1.15;white-space:nowrap}
+ .mobile-nav [aria-current="page"]{background:#e7effb;color:#173b70}
+ .mobile-nav .ico{width:22px;height:22px}
+ .menu-sheet.mobile-menu-sheet:not([hidden]){gap:14px;left:8px;right:8px;bottom:calc(74px + env(safe-area-inset-bottom));max-height:calc(100dvh - 100px - env(safe-area-inset-bottom));padding:8px 14px 16px;border-radius:22px 22px 16px 16px;box-shadow:0 -8px 36px #0b19382b;background:#fff}
+ .mobile-menu-handle{width:36px;height:4px;background:#d2dce8;border-radius:4px;margin:0 auto}
+ .mobile-menu-sheet .menu-sheet-heading{padding:0 2px;gap:8px}
+ .mobile-menu-sheet .menu-sheet-heading>div{display:grid;gap:3px}
+ .mobile-menu-sheet .menu-sheet-heading strong{font-size:18px;color:#17365e}
+ .mobile-menu-sheet .menu-sheet-heading small{font-size:11px;color:#64748b}
+ .mobile-menu-sheet #menu-close{min-width:44px;min-height:44px;border-radius:12px;background:#f2f5f9;font-size:23px;color:#17365e}
+ .mobile-menu-group{display:grid;gap:8px}
+ .mobile-menu-group h3{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#64748b;font-weight:600;margin:0 2px}
+ .mobile-menu-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .mobile-menu-sheet .mobile-menu-grid a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:90px;padding:10px 5px;text-align:center;background:#f5f7fb;border:1px solid #e5eaf1;border-radius:13px;color:#17365e;font-size:11px;font-weight:500;line-height:1.25}
+ .mobile-menu-sheet .mobile-menu-grid a .ico{width:25px;height:25px;color:#173b70}
+ .mobile-menu-sheet .mobile-menu-grid a[aria-current="page"]{background:#e7effb;border-color:#b8cdec;color:#173b70;font-weight:700}
+ .mobile-menu-sheet .mobile-menu-grid a:focus-visible{outline:2px solid #3267b5;outline-offset:1px}
+}
+@media(max-width:340px){.mobile-menu-sheet .mobile-menu-grid a{font-size:10px;min-height:84px}.mobile-nav a,.mobile-nav button{font-size:9px}}
