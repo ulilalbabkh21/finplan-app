@@ -1,3 +1,4 @@
+import {inlineMessage,notify} from "./notifications.js?v=20261130-notify-v1";
 export function mountRecovery(root, api, login) {
   const form = root.querySelector("#auth-form"),
     forgot = root.querySelector("#forgot-password");
@@ -31,12 +32,11 @@ export function mountRecovery(root, api, login) {
             : { email: form.elements.email.value },
         );
         form.reset();
-        msg.textContent = token
-          ? "Password berhasil diganti. Silakan login."
-          : "Jika email terdaftar, periksa kotak masuk Anda.";
+        const message=token?"Password berhasil diganti. Silakan login.":"Jika email terdaftar, periksa kotak masuk Anda.";
+        inlineMessage(msg,message,"success");notify(message,"success");
         if (token) btn.hidden = true;
       } catch (e) {
-        msg.textContent = e.message;
+        inlineMessage(msg,e.message);
       } finally {
         btn.disabled = false;
       }

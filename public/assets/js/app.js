@@ -1,13 +1,16 @@
+import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-notify-v1";
 import {renderDashboard} from "./dashboard-view.js?v=20261130-reconcile-v2";
 let dashboardVisible=true;
-import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261130-settings-v2";
-import { mountRecovery } from "./recovery.js";
+import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261130-notify-v1";
+import { mountRecovery } from "./recovery.js?v=20261130-notify-v1";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-reconcile-v2";
 import { allocationPanel } from "./planning-tools.js";
 import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v2";
-import { default as auth, mount as authMount } from "/modules/auth/index.js";
+import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261130-notify-v1";
 import { esc, field, select } from "./demo-store.js";
+installNotifications();
+let successfulMutations=0;
 const root = document.querySelector("#app"),
   routes = [
     ["dashboard", "Beranda"],
@@ -69,7 +72,7 @@ const monthLabelFor=p=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numer
 function pickPeriod(){
  const d=document.createElement("dialog");d.className="period-dialog";let y=Number(period.slice(0,4)),m=Number(period.slice(5));
  const draw=()=>{d.innerHTML='<h2>Pilih periode</h2><div class="period-year"><button type="button" data-prev aria-label="Tahun sebelumnya">'+icon("back")+'</button><input aria-label="Tahun" type="number" min="1900" max="9999" value="'+y+'"><button type="button" data-next aria-label="Tahun berikutnya">'+icon("chevron")+'</button></div><div class="period-grid">'+monthNames.map((n,i)=>'<button type="button" data-month="'+(i+1)+'" aria-pressed="'+(m===i+1)+'">'+n+'</button>').join("")+'</div><div class="period-footer"><button type="button" data-now>Bulan ini</button><button type="button" data-apply>Terapkan</button></div><button type="button" data-close>Batal</button>';
- const input=d.querySelector("input");const sync=()=>{if(!input.checkValidity()||!input.value){input.reportValidity();return false}y=Number(input.value);return true};
+ const input=d.querySelector("input");const sync=()=>{if(!input.validity.valid||!input.value){showFieldError(input,"Masukkan tahun antara 1900 dan 9999.");return false}y=Number(input.value);return true};
  d.querySelector("[data-prev]").onclick=()=>{if(sync()){y=Math.max(1900,y-1);draw()}};
  d.querySelector("[data-next]").onclick=()=>{if(sync()){y=Math.min(9999,y+1);draw()}};
  d.querySelectorAll("[data-month]").forEach(b=>b.onclick=()=>{if(sync()){m=Number(b.dataset.month);draw()}});
@@ -129,6 +132,7 @@ async function api(path, method = "GET", body) {
     if(j.code==="MAINTENANCE")displayMaintenance(j.error);
     throw e;
   }
+  if(method!=="GET"&&method!=="HEAD")successfulMutations++;
   return j.data ?? j;
 }
 const get = (p) => api(p + "?period=" + encodeURIComponent(period));
@@ -209,7 +213,7 @@ function dialog(title, fields, submit) {
     esc(title) +
     "</h2>" +
     fields +
-    '<p role="alert"></p><div class="actions"><button type="button" data-cancel>Batal</button><button>Simpan</button></div></form>';
+    '<p role="alert" data-dialog-error></p><div class="actions"><button type="button" data-cancel>Batal</button><button>Simpan</button></div></form>';
   document.body.append(d);
   const scanMoney=()=>d.querySelectorAll("input").forEach(el=>{if(moneyNames.has(el.name)||el.hasAttribute("data-amount"))mountMoney(el)});
   scanMoney();const observer=new MutationObserver(scanMoney);observer.observe(d,{childList:true,subtree:true});
@@ -220,13 +224,16 @@ function dialog(title, fields, submit) {
     const b = e.target.querySelector("button:not([type])");
     if (b.disabled) return;
     b.disabled = true;
+    const before=successfulMutations;
+    inlineMessage(d.querySelector("[data-dialog-error]"),"");
     try {
       const values=Object.fromEntries(new FormData(e.target));for(const k of moneyNames)if(k in values)values[k]=moneyRaw(values[k]);
       await submit(values);
       await show();
       d.close();
+      if(successfulMutations>before)notify("Perubahan berhasil disimpan.","success");
     } catch (err) {
-      d.querySelector("[role=alert]").textContent = err.message;
+      inlineMessage(d.querySelector("[data-dialog-error]"),err.message);
     } finally {
       b.disabled = false;
     }
@@ -1058,7 +1065,7 @@ async function show() {
       function sumLocal(xs,k){return xs.reduce((n,x)=>n+(x[k]||0),0);}
       content=nav+body+'<p class="muted report-footnote">Saldo historis memakai tanggal efektif saldo awal (pembuatan master atau mutasi pertama jika lebih awal) dan transaksi bertanggal. Perubahan master di masa lalu tidak direkonstruksi. Sisa tahunan hanya memakai dana dibawa Januari agar carry-over antarbulan tidak dihitung ganda. Data bulan mendatang dapat mencakup transaksi yang sudah dicatat untuk masa depan.</p>';
     } else {
-      content=await renderSettings({settings,api,actions,dialog,field,select,esc,icon});
+      content=await renderSettings({settings,api,actions,dialog,field,select,esc,icon,notify});
     }
     if(id==="master")content='<section class="panel editorial-hero soft"><small>Pos anggaran</small><strong class="amount">'+cats.filter(c=>c.active&&!c.parent_id).length+' kategori</strong><p>Kelola pos dan subpos dinamis</p></section>'+content;
     if (ticket !== seq) return;
@@ -1093,7 +1100,7 @@ async function show() {
     bindMobileMenu();
     root
       .querySelectorAll("[data-action]")
-      .forEach((b) => (b.onclick = () => actions[b.dataset.action]()));
+      .forEach((b) => (b.onclick = async () => {try{await actions[b.dataset.action]?.();}catch(err){notify(err.message||"Permintaan gagal.","error");}}));
   } catch (e) {
     if (ticket !== seq) return;
     finishPending();delete root.dataset.renderedKey;
@@ -1103,11 +1110,7 @@ async function show() {
     }
     if(e.code==="MAINTENANCE"){displayMaintenance(e.message);return;}
     if(e.status===503){root.innerHTML='<main class="maintenance"><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div><section><small>SEDANG MAINTENANCE</small><h1>Kami segera kembali!</h1><p>Kami sedang meningkatkan layanan finplan.</p><p>Silakan coba kembali beberapa saat lagi.</p><button id="retry-maintenance">Coba lagi</button><small>Terima kasih sudah menunggu.</small></section><footer>ALBAB APPS · © '+new Date().getFullYear()+' Albab Apps. All rights reserved.</footer></main>';root.querySelector("#retry-maintenance").onclick=show;return;}
-    root.textContent = "Gagal memuat data: " + e.message;
-    const b = document.createElement("button");
-    b.textContent = "Coba lagi";
-    b.onclick = show;
-    root.append(b);
+    const box=document.createElement("section");box.className="panel fin-page-error";const heading=document.createElement("h2");heading.textContent="Data belum dapat ditampilkan";const message=document.createElement("p");message.textContent=e.message||"Periksa koneksi internet.";const b=document.createElement("button");b.textContent="Coba lagi";b.onclick=show;box.append(heading,message,b);const module=root.querySelector(".dash.module");if(module){module.replaceChildren(box);}else root.replaceChildren(box);
   }
 }
 window.addEventListener("hashchange", e=>{resetVisibility();if(location.hash.startsWith("#distribution/bank/")||e.oldURL.includes("#distribution/bank/"))window.scrollTo(0,0);show();});

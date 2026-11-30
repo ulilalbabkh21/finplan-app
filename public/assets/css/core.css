@@ -817,3 +817,20 @@ html[data-fin-theme="dark"] .home-v2 .home-panel,html[data-fin-theme="dark"] .ho
 #auth-form button[type="submit"]:disabled:after{content:"";display:inline-block;vertical-align:middle;margin-left:10px;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:fin-spin .7s linear infinite}
 @keyframes fin-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.fin-startup-bar:after,#app.fin-pending:before,#auth-form button[type="submit"]:disabled:after{animation:none}}
+
+/* FinPlan notification and validation design system */
+#fin-notifications{position:fixed;z-index:1000;right:20px;top:18px;width:min(390px,calc(100vw - 32px));pointer-events:none}
+.fin-toast{display:flex;align-items:flex-start;gap:12px;padding:14px;background:var(--surface,#fff);color:var(--ink,#172b4d);border:1px solid #dce5f0;border-radius:15px;box-shadow:0 8px 28px #102e5626;pointer-events:auto}
+.fin-toast-mark{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;font-weight:750;border-radius:50%;background:#e7f6ed;color:#187744}
+.fin-toast-error .fin-toast-mark{background:#fce8e8;color:#b42318}.fin-toast-warning .fin-toast-mark{background:#fff1d9;color:#946200}.fin-toast-info .fin-toast-mark{background:#e8f0fb;color:#173b70}
+.fin-toast-body{flex:1;min-width:0;display:grid;gap:4px}.fin-toast-body strong{font-size:14px}.fin-toast-body p{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.fin-toast-close{color:var(--muted,#526176);background:transparent!important;padding:0!important;width:32px;height:32px;min-width:32px;min-height:32px;font-size:23px;line-height:1;box-shadow:none!important}
+[data-fin-message]:empty{display:none!important}
+[data-fin-message]:not(:empty){padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+[data-fin-message="error"]:not(:empty){background:#fce8e8;color:#9f2219}
+[data-fin-message="success"]:not(:empty){background:#e7f6ed;color:#187744}
+[data-fin-invalid]{outline:2px solid #c4372e!important;outline-offset:1px}
+.fin-validation{margin:6px 0}
+.fin-page-error{display:grid;gap:12px;max-width:640px;margin:24px auto;padding:20px}
+.fin-page-error button{justify-self:start}
+@media(max-width:760px){#fin-notifications{top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;width:auto}.fin-toast{padding:12px}}

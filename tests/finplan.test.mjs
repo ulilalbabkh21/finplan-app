@@ -756,3 +756,17 @@ test("page shell returns actual markup before loading data",()=>{
  assert.match(markup,/id="menu-sheet"/);
  assert.match(markup,/id="period"/);
 });
+
+test("internal validation messages preserve required, email, range and custom error checks",async()=>{
+ const source=readFileSync("public/assets/js/notifications.js","utf8");
+ const mod=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+ const el=(validity,extra={})=>({validity,getAttribute:()=> "Nominal",...extra});
+ assert.match(mod.validationMessage(el({valueMissing:true})),/wajib diisi/);
+ assert.match(mod.validationMessage(el({valueMissing:true},{type:"checkbox"})),/Centang/);
+ assert.match(mod.validationMessage(el({typeMismatch:true},{type:"email"})),/email yang valid/);
+ assert.match(mod.validationMessage(el({rangeOverflow:true},{max:"31"})),/31/);
+ assert.equal(mod.validationMessage(el({customError:true},{validationMessage:"Gunakan nominal bulat."})),"Gunakan nominal bulat.");
+ for(const path of ["public/assets/js/app.js","public/assets/js/settings-view.js","public/assets/js/recovery.js","public/modules/auth/index.js"]){
+  assert.doesNotMatch(readFileSync(path,"utf8"),/\b(?:alert|confirm|prompt|reportValidity)\s*\(/);
+ }
+});
