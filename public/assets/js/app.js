@@ -188,6 +188,33 @@ async function show() {
       );
     let content = "";
     const catName = (id) => cats.find((c) => c.id === id)?.name || "—";
+    async function distributionPanels(mode){
+      const [plans,details,accounts,dist,defaults]=await Promise.all([get("plans"),get("plan-details"),get("accounts"),get("distributions"),get("distribution-defaults")]);
+      const p=plans[0],eligible=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME");
+      const targets=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
+      const sum=xs=>xs.reduce((n,x)=>n+x.amount,0),budget=eligible.reduce((n,x)=>n+x.planned_amount,0),allocated=sum(dist),sent=sum(dist.filter(x=>x.transferred_on));
+      const endpoint="distributions?period="+encodeURIComponent(period),itemEndpoint=x=>"distributions/"+x.id+"?period="+encodeURIComponent(period);
+      const defaultFor=c=>{const keys=[defaults.find(x=>x.category_id===c?.id)?.account_id,defaults.find(x=>x.category_id===c?.parent_id)?.account_id];return keys.find(key=>targets.some(a=>a.id===key))||"";};
+      const setDefault=c=>dialog("Rekening default · "+c.name,select("account_id","Rekening tujuan",[{id:"",name:"Tanpa default"},...targets],defaults.find(x=>x.category_id===c.id)?.account_id||""),v=>api("distribution-defaults","POST",{category_id:c.id,account_id:v.account_id}));
+      const add=(d,c)=>dialog("Distribusi "+(d?catName(d.category_id):c.name),select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],defaultFor(d?cats.find(x=>x.id===d.category_id):c))+(d?'<label>Nominal (kosong = seluruh sisa)<input name="amount" type="number" min="1" step="1"></label>':'<p>Seluruh sisa anggaran kategori dan subkategori akan dialokasikan.</p>'),v=>api(endpoint,"POST",{account_id:v.account_id,amount:v.amount?Number(v.amount):null,...(d?{detail_id:d.id}:{category_id:c.id})}));
+      const open=p&&p.status!=="CLOSED";
+      const editDist=x=>dialog("Edit distribusi",select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],x.account_id)+field("amount","Nominal","number",x.amount),v=>api(itemEndpoint(x),"PATCH",{account_id:v.account_id,amount:num(v.amount),expected_account_id:x.account_id,expected_amount:x.amount}));
+      const groups=cats.filter(c=>!c.parent_id&&c.kind!=="INCOME").map(c=>{
+        const ds=eligible.filter(d=>d.category_id===c.id||cats.find(x=>x.id===d.category_id)?.parent_id===c.id).sort((a,b)=>cats.findIndex(x=>x.id===a.category_id)-cats.findIndex(x=>x.id===b.category_id));
+        if(!ds.length)return "";
+        return '<details class="category-group" open><summary><strong>'+esc(c.name)+'</strong>'+icon("chevron")+'</summary><div class="category-body">'+(targets.length?action("default-"+c.id,"Rekening default",()=>setDefault(c)):"")+(open&&targets.length?action("all-"+c.id,"Distribusi seluruh kategori",()=>add(null,c)):"")+ds.map(d=>{
+          const xs=dist.filter(x=>x.plan_detail_id===d.id),left=d.planned_amount-sum(xs);
+          return '<div class="plan-line"><div><strong>'+esc(catName(d.category_id))+'</strong><small>Anggaran '+rp(d.planned_amount)+' · Sisa '+rp(left)+'</small>'+(left<0?'<p role="alert">Distribusi melebihi anggaran sebesar '+rp(-left)+'. Histori transfer tetap tersimpan.</p>':'')+(targets.length?action('default-detail-'+d.id,'Rekening default',()=>setDefault(cats.find(x=>x.id===d.category_id))):'')+xs.map(x=>'<div class="distribution-entry"><span>'+esc(x.account_name)+' · '+rp(x.amount)+' · '+(x.transferred_on?'Sudah transfer':'Belum transfer')+'</span>'+(open&&!x.transferred_on?(targets.length?action("edit-dist-"+x.id,"Edit",()=>editDist(x)):"")+action("remove-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div>').join("")+'</div>'+(open&&left>0&&targets.length?action("add-dist-"+d.id,"+ Distribusi",()=>add(d,null)):"")+'</div>';
+        }).join("")+'</div></details>';
+      }).join("");
+      const recap=accounts.filter(a=>dist.some(x=>x.account_id===a.id)).map(a=>{
+        const xs=dist.filter(x=>x.account_id===a.id),pending=xs.filter(x=>!x.transferred_on),paid=sum(xs)-sum(pending);
+        const detail=()=>dialog("Detail distribusi · "+a.name,'<p>'+esc(monthLabelFor(period))+'</p><p>Total '+rp(sum(xs))+' · Sudah transfer '+rp(paid)+' · Belum transfer '+rp(sum(pending))+'</p>'+xs.map(x=>{const c=cats.find(c=>c.id===eligible.find(d=>d.id===x.plan_detail_id)?.category_id);return '<div class="distribution-entry"><span>'+esc(c?.parent_id?catName(c.parent_id)+" / "+c.name:c?.name||"Pos anggaran")+' · '+(x.transferred_on?'Sudah transfer':'Belum transfer')+'</span><strong>'+rp(x.amount)+'</strong></div>'}).join(""),()=>Promise.resolve());
+        return '<div class="distribution-recap"><strong>'+esc(a.name)+'</strong><p>Total '+rp(sum(xs))+' · Sudah transfer '+rp(paid)+' · Belum transfer '+rp(sum(pending))+'</p>'+action("bank-detail-"+a.id,"Lihat detail",detail)+(mode==="transfer"&&open&&pending.length?action("confirm-bank-"+a.id,"Konfirmasi transfer",()=>dialog("Konfirmasi transfer "+a.name,"<p>Total "+rp(sum(pending))+"</p><p>Pastikan transfer telah dilakukan.</p>",()=>api("distributions/bank?period="+encodeURIComponent(period),"PATCH",{account_id:a.id,expected_amount:sum(pending)}))):"")+(pending.length?action("copy-"+a.id,"Salin nominal",()=>navigator.clipboard.writeText(String(sum(pending)))):"")+'</div>';
+      }).join("");
+      const overview=panel("Ringkasan distribusi",'<p>Total anggaran <strong>'+rp(budget)+'</strong></p><p>Sudah dialokasikan <strong>'+rp(allocated)+'</strong></p><p>Sisa anggaran <strong>'+rp(budget-allocated)+'</strong></p><p>Sudah transfer <strong>'+rp(sent)+'</strong></p><p>Belum transfer <strong>'+rp(allocated-sent)+'</strong></p>'+(open&&eligible.some(d=>d.planned_amount>sum(dist.filter(x=>x.plan_detail_id===d.id))&&defaultFor(cats.find(c=>c.id===d.category_id)))?action("apply-default-distributions","Terapkan rekening default",()=>dialog("Distribusi sesuai default","<p>Seluruh sisa anggaran yang memiliki rekening default aktif akan dialokasikan. Distribusi lama tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):""));const allocation=panel("Distribusi Dana",!p?'<p>Buat perencanaan terlebih dahulu.</p>':(!targets.length?'<p>Tambahkan rekening aktif di Master Rekening.</p>':'')+(groups||'<p>Belum ada anggaran.</p>'));const banking=panel("Ringkasan Perbankan",recap||'<p>Belum ada distribusi.</p>');return mode==="transfer"?overview+banking:overview+allocation+banking;
+
+    }
     if (id === "master") {
       const labels = {
         INCOME: "Pendapatan",
@@ -225,29 +252,7 @@ async function show() {
       content=panel("Master Rekening",action("acc","Tambah rekening",()=>accEdit())+
         (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Edit",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
     } else if(id==="distribution"){
-      const [plans,details,accounts,dist,defaults]=await Promise.all([get("plans"),get("plan-details"),get("accounts"),get("distributions"),get("distribution-defaults")]);
-      const p=plans[0],eligible=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME");
-      const targets=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
-      const sum=xs=>xs.reduce((n,x)=>n+x.amount,0),budget=eligible.reduce((n,x)=>n+x.planned_amount,0),allocated=sum(dist),sent=sum(dist.filter(x=>x.transferred_on));
-      const endpoint="distributions?period="+encodeURIComponent(period),itemEndpoint=x=>"distributions/"+x.id+"?period="+encodeURIComponent(period);
-      const defaultFor=c=>{const keys=[defaults.find(x=>x.category_id===c?.id)?.account_id,defaults.find(x=>x.category_id===c?.parent_id)?.account_id];return keys.find(key=>targets.some(a=>a.id===key))||"";};
-      const setDefault=c=>dialog("Rekening default · "+c.name,select("account_id","Rekening tujuan",[{id:"",name:"Tanpa default"},...targets],defaults.find(x=>x.category_id===c.id)?.account_id||""),v=>api("distribution-defaults","POST",{category_id:c.id,account_id:v.account_id}));
-      const add=(d,c)=>dialog("Distribusi "+(d?catName(d.category_id):c.name),select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],defaultFor(d?cats.find(x=>x.id===d.category_id):c))+(d?'<label>Nominal (kosong = seluruh sisa)<input name="amount" type="number" min="1" step="1"></label>':'<p>Seluruh sisa anggaran kategori dan subkategori akan dialokasikan.</p>'),v=>api(endpoint,"POST",{account_id:v.account_id,amount:v.amount?Number(v.amount):null,...(d?{detail_id:d.id}:{category_id:c.id})}));
-      const open=p&&p.status!=="CLOSED";
-      const editDist=x=>dialog("Edit distribusi",select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],x.account_id)+field("amount","Nominal","number",x.amount),v=>api(itemEndpoint(x),"PATCH",{account_id:v.account_id,amount:num(v.amount),expected_account_id:x.account_id,expected_amount:x.amount}));
-      const groups=cats.filter(c=>!c.parent_id&&c.kind!=="INCOME").map(c=>{
-        const ds=eligible.filter(d=>d.category_id===c.id||cats.find(x=>x.id===d.category_id)?.parent_id===c.id).sort((a,b)=>cats.findIndex(x=>x.id===a.category_id)-cats.findIndex(x=>x.id===b.category_id));
-        if(!ds.length)return "";
-        return '<details class="category-group" open><summary><strong>'+esc(c.name)+'</strong>'+icon("chevron")+'</summary><div class="category-body">'+(targets.length?action("default-"+c.id,"Rekening default",()=>setDefault(c)):"")+(open&&targets.length?action("all-"+c.id,"Distribusi seluruh kategori",()=>add(null,c)):"")+ds.map(d=>{
-          const xs=dist.filter(x=>x.plan_detail_id===d.id),left=d.planned_amount-sum(xs);
-          return '<div class="plan-line"><div><strong>'+esc(catName(d.category_id))+'</strong><small>Anggaran '+rp(d.planned_amount)+' · Sisa '+rp(left)+'</small>'+(left<0?'<p role="alert">Distribusi melebihi anggaran sebesar '+rp(-left)+'. Histori transfer tetap tersimpan.</p>':'')+(targets.length?action('default-detail-'+d.id,'Rekening default',()=>setDefault(cats.find(x=>x.id===d.category_id))):'')+xs.map(x=>'<div class="distribution-entry"><span>'+esc(x.account_name)+' · '+rp(x.amount)+' · '+(x.transferred_on?'Sudah transfer':'Belum transfer')+'</span>'+(open&&!x.transferred_on?(targets.length?action("edit-dist-"+x.id,"Edit",()=>editDist(x)):"")+action("remove-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div>').join("")+'</div>'+(open&&left>0&&targets.length?action("add-dist-"+d.id,"+ Distribusi",()=>add(d,null)):"")+'</div>';
-        }).join("")+'</div></details>';
-      }).join("");
-      const recap=accounts.filter(a=>dist.some(x=>x.account_id===a.id)).map(a=>{
-        const xs=dist.filter(x=>x.account_id===a.id),pending=xs.filter(x=>!x.transferred_on);
-        return '<div class="distribution-recap"><strong>'+esc(a.name)+'</strong><p>Total '+rp(sum(xs))+' · Belum transfer '+rp(sum(pending))+'</p>'+pending.map(x=>'<div class="distribution-entry"><span>'+esc(catName(eligible.find(d=>d.id===x.plan_detail_id)?.category_id))+' · '+rp(x.amount)+'</span>'+(open?action("confirm-"+x.id,"Sudah transfer",()=>dialog("Konfirmasi transfer","<p>"+esc(a.name)+" · "+rp(x.amount)+"</p><p>Konfirmasi hanya pencatatan, bukan transfer bank otomatis.</p>",()=>api(itemEndpoint(x),"PATCH",{confirm:true,expected_amount:x.amount,expected_account_id:x.account_id}))):"")+'</div>').join("")+(open&&pending.length?action("confirm-bank-"+a.id,"Konfirmasi semua transfer",()=>dialog("Konfirmasi transfer "+a.name,"<p>Total "+rp(sum(pending))+"</p><p>Pastikan transfer telah dilakukan.</p>",()=>api("distributions/bank?period="+encodeURIComponent(period),"PATCH",{account_id:a.id,expected_amount:sum(pending)}))):"")+action("copy-"+a.id,"Salin nominal",()=>navigator.clipboard.writeText(String(sum(pending))))+'</div>';
-      }).join("");
-      content=panel("Ringkasan distribusi",'<p>Total anggaran <strong>'+rp(budget)+'</strong></p><p>Sudah dialokasikan <strong>'+rp(allocated)+'</strong></p><p>Sisa anggaran <strong>'+rp(budget-allocated)+'</strong></p><p>Sudah transfer <strong>'+rp(sent)+'</strong></p><p>Belum transfer <strong>'+rp(allocated-sent)+'</strong></p>'+(open&&eligible.some(d=>d.planned_amount>sum(dist.filter(x=>x.plan_detail_id===d.id))&&defaultFor(cats.find(c=>c.id===d.category_id)))?action("apply-default-distributions","Terapkan rekening default",()=>dialog("Distribusi sesuai default","<p>Seluruh sisa anggaran yang memiliki rekening default aktif akan dialokasikan. Distribusi lama tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):""))+panel("Distribusi per kategori",!p?'<p>Buat perencanaan terlebih dahulu.</p>':(!targets.length?'<p>Tambahkan rekening aktif di Master Data.</p>':'')+(groups||'<p>Belum ada anggaran.</p>'))+panel("Rekap transfer per rekening",recap||'<p>Belum ada distribusi.</p>');
+      content=await distributionPanels("transfer");
     } else if (
       ["planning", "allocation", "realization", "dashboard"].includes(id)
     ) {
@@ -520,6 +525,7 @@ function budgetCalculator(input){
               : "<p>Belum ada sisa dana yang dapat dibawa.</p>",
         );
       }
+      if(id==="planning"&&p)content+=await distributionPanels("planning");
       if (id === "allocation") {
         const moveOptions = details
           .filter(
