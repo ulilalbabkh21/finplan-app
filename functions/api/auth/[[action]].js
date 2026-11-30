@@ -11,9 +11,9 @@ export async function onRequest({request,env,params,waitUntil}){
  if(request.method==='GET'&&actionName==='me'){
  try{const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!t)return json({error:'Silakan login.'},401);
- const u=await env.DB.prepare("SELECT u.id,u.name,u.email,u.role,u.email_verified_on FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
- const s=await readSystem(env.DB);if(s.maintenance_enabled&&u?.role!=='ADMIN')return maintenanceResponse(json,s);
- return u?json({user:u}):json({error:'Silakan login.'},401);}catch{return json({error:'Layanan tidak tersedia.'},503);}
+ const u=await env.DB.prepare("SELECT u.id,u.name,u.email,u.role,u.email_verified_on,s.maintenance_enabled,s.maintenance_message,s.changed_on FROM m_user u JOIN s_auth_token t ON t.user_id=u.id CROSS JOIN s_system_setting s WHERE s.id=1 AND t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
+ const s=u||await readSystem(env.DB);if(s.maintenance_enabled&&u?.role!=='ADMIN')return maintenanceResponse(json,s);
+ if(!u)return json({error:'Silakan login.'},401);const {maintenance_enabled,maintenance_message,changed_on,...user}=u;return json({user});}catch{return json({error:'Layanan tidak tersedia.'},503);}
  }
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
  if(request.headers.get('Origin')!==new URL(request.url).origin)return json({error:'Invalid origin'},403);
@@ -30,7 +30,7 @@ export async function onRequest({request,env,params,waitUntil}){
  const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!t)return json({error:'Authentication required'},401);
  if(!b||typeof b.current_password!=='string'||b.current_password.length>128||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Invalid password'},400);
- const u=await db.prepare("SELECT u.id,u.password_hash,u.role FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
+ const u=await db.prepare("SELECT u.id,u.password_hash,u.role FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
  if(!u)return json({error:'Authentication required'},401);
  if(system.maintenance_enabled&&u.role!=='ADMIN')return maintenanceResponse(json,system);
  const [salt,expected]=u.password_hash.split(':');const actual=await derive(b.current_password,salt);let diff=actual.length^expected.length;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^(expected.charCodeAt(i)||0);

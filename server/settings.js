@@ -56,7 +56,7 @@ export async function settingsRoute({request,db,uid,role,hash,route,json,system}
   return json({ok:true});
  }
  if(route==='settings/sessions'&&method==='GET'){
-  const rows=await db.prepare("SELECT id,created_on,expires_on,CASE WHEN token_hash=? THEN 1 ELSE 0 END AS current FROM s_auth_token WHERE user_id=? AND kind='SESSION' AND revoked_on IS NULL AND datetime(expires_on)>CURRENT_TIMESTAMP ORDER BY created_on DESC LIMIT 100").bind(hash,uid).all();
+  const rows=await db.prepare("SELECT id,created_on,expires_on,CASE WHEN token_hash=? THEN 1 ELSE 0 END AS current FROM s_auth_token WHERE user_id=? AND kind='SESSION' AND revoked_on IS NULL AND expires_on>CURRENT_TIMESTAMP ORDER BY created_on DESC LIMIT 100").bind(hash,uid).all();
   return json({data:rows.results});
  }
  if(route==='settings/logout-all'&&method==='POST'){

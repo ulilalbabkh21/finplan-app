@@ -11,6 +11,9 @@ import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20
 import { esc, field, select } from "./demo-store.js";
 installNotifications();
 let successfulMutations=0;
+const readCache=new Map();let cacheEpoch=0;
+function clearReadCache(){readCache.clear();cacheEpoch++;}
+function cachedRead(key,ttl,load){const now=Date.now(),hit=readCache.get(key);if(hit&&hit.expires>now)return hit.promise;const epoch=cacheEpoch,entry={expires:now+ttl,promise:null};entry.promise=Promise.resolve().then(load).catch(e=>{if(readCache.get(key)===entry)readCache.delete(key);throw e});if(epoch===cacheEpoch){if(readCache.size>=24)readCache.delete(readCache.keys().next().value);readCache.set(key,entry)}return entry.promise;}
 const root = document.querySelector("#app"),
   routes = [
     ["dashboard", "Beranda"],
@@ -50,7 +53,7 @@ function currentPeriod(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/
 function loadPeriod(){try{const saved=sessionStorage.getItem(PERIOD_KEY);if(validPeriod(saved))return saved;}catch{}return currentPeriod();}
 let period=loadPeriod(),seq=0;
 let currentSettings=null;
-function displayMaintenance(message){++seq;finishPending();delete root.dataset.renderedKey;maintenancePage(root,message,show,login,esc,icon);}
+function displayMaintenance(message){clearReadCache();++seq;finishPending();delete root.dataset.renderedKey;maintenancePage(root,message,show,login,esc,icon);}
 
 function setPeriod(value){if(!validPeriod(value))return;period=value;try{sessionStorage.setItem(PERIOD_KEY,value);}catch{}}
 function resetPeriod(){period=currentPeriod();try{sessionStorage.removeItem(PERIOD_KEY);}catch{}}
@@ -109,6 +112,7 @@ const rp = (n) =>
     maximumFractionDigits: 0,
   }).format(n || 0);
 async function api(path, method = "GET", body) {
+  if(method!=="GET"&&method!=="HEAD")clearReadCache();
   const r = await fetch("/api/" + path, {
     method,
     credentials: "same-origin",
@@ -132,10 +136,11 @@ async function api(path, method = "GET", body) {
     if(j.code==="MAINTENANCE")displayMaintenance(j.error);
     throw e;
   }
-  if(method!=="GET"&&method!=="HEAD")successfulMutations++;
+  if(method!=="GET"&&method!=="HEAD"){clearReadCache();successfulMutations++;}
   return j.data ?? j;
 }
-const get = (p) => api(p + "?period=" + encodeURIComponent(period));
+const get = (p) => {const path=p+"?period="+encodeURIComponent(period);return p==='categories'?cachedRead('categories',30000,()=>api(path)):p==='report-data'?cachedRead(path,10000,()=>api(path)):api(path);};
+async function loadSettings(fresh){const hit=readCache.get('settings');if(fresh||!hit||hit.expires<=Date.now()){if(fresh)readCache.delete('settings');return cachedRead('settings',30000,()=>api('settings'));}const prior=await hit.promise;const live=await api('auth/me');if(live.user?.email!==prior.profile.email||live.user?.role!==prior.profile.role){clearReadCache();return cachedRead('settings',30000,()=>api('settings'));}return prior;}
 const panel = (title, body) =>
   '<section class="panel"><h2>' + esc(title) + "</h2>" + body + "</section>";
 const btn = (id, label) =>
@@ -282,7 +287,7 @@ function beginPending(id,detailBankId,renderKey){
  root.classList.add("fin-pending");root.setAttribute("aria-busy","true");
 }
 function login() {
-  ++seq;finishPending();delete root.dataset.renderedKey;
+  clearReadCache();++seq;finishPending();delete root.dataset.renderedKey;
   currentSettings=null;applyTheme("LIGHT");
   resetPeriod();
   root.innerHTML = auth();
@@ -309,7 +314,9 @@ async function show() {
     }
     const renderKey=id+"|"+period+"|"+(detailBankId||"");
     beginPending(id,detailBankId,renderKey);
-    const [cats,settings,reportData] = await Promise.all([id==="dashboard"?Promise.resolve([]):get("categories"),api("settings"),["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
+    const settings=await loadSettings(id==="settings");
+    if(ticket!==seq)return;
+    const [cats,reportData] = await Promise.all([["dashboard","reports","settings"].includes(id)?Promise.resolve([]):get("categories"),["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
     if (ticket !== seq) return;
     currentSettings=settings;applyTheme(settings.preferences.theme);
     const actions = {};
@@ -657,7 +664,7 @@ async function show() {
         const committed=current.reduce((n,t)=>n+t.amount,0);
         const validAccounts=planningAccounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
         const accountDefault=[c.id,c.parent_id].map(id=>planningDefaults.find(d=>d.category_id===id)?.account_id).find(id=>validAccounts.some(a=>a.id===id))||"";
-        let savedDetailId=x?.id||null;const savedPortions=[];
+        const savedDetailId=x?.id||null;
         const bankSection=c.kind==="INCOME"?"":'<section class="plan-bank-box"><div class="plan-bank-heading"><strong>Distribusi ke rekening</strong><small>Opsional · Tetapkan rekening tujuan bersama anggaran</small></div>'+
           (current.length?'<div class="plan-bank-existing"><small>Distribusi yang sudah tersimpan (ubah melalui rincian distribusi):</small>'+current.map(t=>'<div class="split"><span>'+esc(t.account_name)+(t.account_number?' · '+esc(t.account_number):'')+' '+(t.transferred_on?'· Sudah transfer':'· Belum transfer')+'</span><strong>'+rp(t.amount)+'</strong></div>').join("")+'</div>':'')+
           (validAccounts.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(accountDefault&&!x?'checked':'')+'> Tentukan rekening tujuan sekarang</label><div class="plan-bank-controls" hidden><div class="plan-bank-rows"></div><button type="button" data-add-bank>Pecah ke rekening lain</button><div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Nominal dapat dibagi ke beberapa rekening, maksimal sejumlah sisa anggaran. Konfirmasi transfer dilakukan nanti per rekening.</small></div>':
@@ -680,19 +687,8 @@ async function show() {
               if(new Set(portions.map(z=>z.account_id)).size!==portions.length)throw Error("Satu rekening cukup ditambahkan sekali untuk subkategori ini.");
               if(portions.reduce((n,z)=>n+z.amount,0)+committed>newAmount)throw Error("Total distribusi tidak boleh melebihi anggaran.");
             }
-            const payload={plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:newAmount};
-            const result=await api("plan-details"+(savedDetailId?"/"+savedDetailId:""),savedDetailId?"PATCH":"POST",payload);
-            savedDetailId=savedDetailId||result.id;
-            try {
-              for(const portion of portions){
-                if(savedPortions.some(z=>z.account_id===portion.account_id&&z.amount===portion.amount))continue;
-                await api("distributions?period="+encodeURIComponent(period),"POST",{detail_id:savedDetailId,...portion});
-                savedPortions.push(portion);
-              }
-            }catch(err){
-              // The budget and earlier rows may already be committed; never silently retry them.
-              throw Error("Anggaran tersimpan, tetapi sebagian distribusi belum berhasil: "+err.message+". Tutup form dan periksa Distribusi Dana sebelum mencoba lagi.");
-            }
+            const payload={plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:newAmount,distributions:portions};
+            await api("plan-details"+(savedDetailId?"/"+savedDetailId:""),savedDetailId?"PATCH":"POST",payload);
           });
         const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
         const toggle=d.querySelector('[name="assign_account"]'),bankControls=d.querySelector(".plan-bank-controls"),bankRows=d.querySelector(".plan-bank-rows");
@@ -1114,9 +1110,9 @@ async function show() {
   }
 }
 window.addEventListener("hashchange", e=>{resetVisibility();if(location.hash.startsWith("#distribution/bank/")||e.oldURL.includes("#distribution/bank/"))window.scrollTo(0,0);show();});
-window.addEventListener("finplan-refresh", show);
+window.addEventListener("finplan-refresh", ()=>{clearReadCache();show();});
 window.addEventListener("finplan-maintenance",e=>displayMaintenance(e.detail));
 let maintenanceCheckRunning=false;
 async function checkMaintenance(){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;maintenanceCheckRunning=true;try{const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch{}finally{maintenanceCheckRunning=false;}}
-document.addEventListener("visibilitychange",checkMaintenance);setInterval(checkMaintenance,60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)clearReadCache();checkMaintenance();});setInterval(checkMaintenance,60000);
 show();
