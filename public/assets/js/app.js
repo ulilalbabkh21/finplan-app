@@ -12,6 +12,7 @@ const root = document.querySelector("#app"),
     ["allocation", "Alokasi"],
     ["distribution", "Distribusi Dana"],
     ["debts", "Hutang & Piutang"],
+    ["credit-cards", "Kartu Kredit"],
     ["savings", "Tabungan & Investasi"],
     ["reports", "Rekap Tahunan"],
     ["master", "Master Kategori"],
@@ -24,12 +25,13 @@ let period = new Intl.DateTimeFormat("sv-SE", {
     month: "2-digit",
   }).format(new Date()),
   seq = 0;
-let debtTab="ALL";
+let debtTab="ALL",cardTab="ALL";
 const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3 17 6-6 4 4 8-9m-6 0h6v6"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 5h6"/>',tx:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',chart:'<path d="M4 3v18h17M9 16v-5m5 5V6m5 10V9"/>',report:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>',refresh:'<path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/>',gold:'<path d="m5 8 14 0 3 11H2zM8 8l2-4h4l2 4"/>',logout:'<path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/>',plus:'<path d="M12 4v16M4 12h16"/>',minus:'<path d="M4 12h16"/>',chevron:'<path d="m9 5 7 7-7 7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
 Object.assign(paths,{back:'<path d="m12 5-7 7 7 7M5 12h15"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',print:'<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>'});
 const icon=n=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[n]+'</svg>';
 
 Object.assign(paths,{calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',power:'<path d="M12 2v10M6 5a9 9 0 1 0 12 0"/>',restore:'<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'});
+Object.assign(paths,{credit:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',history:'<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7M12 7v5l3 2"/>',person:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',calculator:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 10h1m3 0h1m3 0h.1M8 14h1m3 0h1m3 0h.1M8 18h1m3 0h1m3 0h.1"/>',check:'<path d="m5 12 4 4L19 6"/>'});
 const monthNames=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const monthLabelFor=p=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(p+"-01T00:00:00Z"));
 const currentPeriod=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date());
@@ -45,7 +47,7 @@ function pickPeriod(){
  d.querySelector("[data-close]").onclick=()=>d.close();};
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
-const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",distribution:"wallet",realization:"tx",debts:"wallet",savings:"trend",reports:"chart",master:"database",accounts:"wallet",settings:"settings"};
+const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",distribution:"wallet",realization:"tx",debts:"wallet","credit-cards":"credit",savings:"trend",reports:"chart",master:"database",accounts:"wallet",settings:"settings"};
 const menuLink=(k,n,id)=>'<a href="#'+k+'" '+(k===id?'aria-current="page"':'')+'>'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></a>';
 const rp = (n) =>
   new Intl.NumberFormat("id-ID", {
@@ -145,7 +147,7 @@ function debtCalculator(input){
  if(!input||input.dataset.debtCalc)return;
  input.dataset.debtCalc="1";mountMoney(input);
  const wrap=document.createElement("div");wrap.className="budget-input";input.before(wrap);wrap.append(input);
- const b=document.createElement("button");b.type="button";b.textContent="▦";b.title="Kalkulator";b.setAttribute("aria-label","Kalkulator");wrap.append(b);b.onclick=()=>budgetCalculator(input);
+ const b=document.createElement("button");b.type="button";b.innerHTML=icon("calculator");b.title="Kalkulator";b.setAttribute("aria-label","Kalkulator");wrap.append(b);b.onclick=()=>budgetCalculator(input);
 }
 function dialog(title, fields, submit) {
   const d = document.createElement("dialog");
@@ -799,26 +801,19 @@ async function show() {
       }
     } else if(id==="mortgage"){
       content=renderMortgagePage({schedule:await api("mortgage-schedule"),period,action,dialog,api,rp,esc,panel});
-    } else if(id==="debts") {
-      const obs = (await get("obligations")).filter((x) =>
-        id === "mortgage" ? x.kind === "KPR" : x.kind !== "KPR",
-      );
-      const positions = await get("plan-details");
-      const debtPlan=(await get("plans"))[0];
-      const installments=id==="mortgage"?await get("mortgage-installments"):[];
-      const paidInstallments=x=>installments.filter(t=>t.obligation_id===x.id&&t.paid_amount>=x.installment_amount).length+x.opening_paid_installments;
-      const nextInstallment=x=>{const done=new Set(installments.filter(t=>t.obligation_id===x.id&&t.paid_amount>=x.installment_amount).map(t=>t.installment_no));let n=x.opening_paid_installments+1;while(n<=x.tenor&&done.has(n))n++;return n<=x.tenor?n:null;};
-      const installmentLeft=(x,n)=>Math.max(0,x.installment_amount-(installments.find(t=>t.obligation_id===x.id&&t.installment_no===n)?.paid_amount||0));
-      const splits=id==="debts"?await get("obligation-splits"):[];
-      const billItems=id==="debts"?await get("bill-items"):[];
-      const debtRemaining=remainingDebt;
+    } else if(id==="debts"||id==="credit-cards") {
+      const isCard=id==="credit-cards";
+      const [allObs,positions,plans,splits,billItems]=await Promise.all([get("obligations"),get("plan-details"),get("plans"),get("obligation-splits"),get("bill-items")]);
+      const obs=allObs.filter(x=>isCard?x.kind==="CREDIT_CARD":["DEBT","RECEIVABLE"].includes(x.kind));
+      const debtPlan=plans[0],debtRemaining=remainingDebt;
+      const iconAction=(key,label,glyph,fn,tone="")=>{actions[key]=fn;return '<button type="button" class="debt-icon '+tone+'" data-action="'+esc(key)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon(glyph)+'</button>';};
       const form = (x, preset) => {
-        if(id==="debts"){
+        {
           const labels={DEBT:"Hutang",CREDIT_CARD:"Kartu kredit",RECEIVABLE:"Piutang"};
-          const kind=x?.kind||preset||"DEBT";
+          const kind=x?.kind||(isCard?"CREDIT_CARD":preset||"DEBT");
           const existing=billItems.filter(r=>r.obligation_id===x?.id);
           const el=dialog(x?"Edit "+labels[kind]:"Tambah "+labels[kind],
-            (x||preset?'<p class="muted">'+esc(labels[kind])+'</p>':select("kind","Jenis",Object.entries(labels).map(([id,name])=>({id,name})),kind))+
+            (x||preset||isCard?'':select("kind","Jenis",Object.entries(labels).filter(([k])=>k!=="CREDIT_CARD").map(([id,name])=>({id,name})),kind))+
             field("name","Nama","text",x?.name||"")+
             field("principal","Total cicilan / tagihan (Rp)","number",x?.principal??"")+
             field("tenor","Tenor (bulan, 0 = bayar sekaligus)","number",x?.tenor??0)+
@@ -826,14 +821,15 @@ async function show() {
             '<label>Jatuh tempo / cicilan pertama<input required type="date" name="due_date" value="'+esc(x?.due_date||(!x?period+"-01":""))+'"></label>'+
             '<details><summary>Informasi tambahan</summary>'+field("opening_paid_installments","Cicilan awal terbayar","number",x?.opening_paid_installments??0)+'</details>'+
             '<label>Keterangan<textarea name="notes" maxlength="1000">'+esc(x?.notes||"")+'</textarea></label>'+
-            (!x?'<fieldset data-bill hidden><legend>Split bill (opsional)</legend><small>Rincian dalam satu tagihan, tidak otomatis menjadi piutang.</small><div data-bill-rows></div><button type="button" data-bill-add>+ Tambah rincian</button><p data-bill-total></p><button type="button" data-use-total>Gunakan total rincian</button></fieldset>':splitSummary(existing,x.principal)),
+            (!x&&isCard?'<fieldset data-bill><legend>Split bill (opsional)</legend><div class="bill-toolbar"><small>Rincian belanja per orang</small><button type="button" class="debt-icon" data-bill-add aria-label="Tambah rincian" title="Tambah rincian">'+icon("plus")+'</button></div><div data-bill-rows></div><div class="bill-total"><p data-bill-total></p><button type="button" class="debt-icon" data-use-total aria-label="Gunakan total rincian" title="Gunakan total rincian">'+icon("check")+'</button></div></fieldset>':x?splitSummary(existing,x.principal):""),
             v=>{
-              const k=x?.kind||preset||v.kind||kind,tenor=num(v.tenor),total=num(v.principal),monthly=tenor?num(v.installment_amount):null,opening=tenor?num(v.opening_paid_installments):0;
+              const k=x?.kind||(isCard?"CREDIT_CARD":preset||v.kind||kind),tenor=num(v.tenor),total=num(v.principal),monthly=tenor?num(v.installment_amount):null,opening=tenor?num(v.opening_paid_installments):0;
               if(total<=0||tenor>600||tenor&&(!monthly||monthly*(tenor-1)>=total||!v.due_date||opening>tenor))throw Error("Periksa total, tenor, cicilan, dan jatuh tempo.");
               const items=!x&&k==="CREDIT_CARD"?Array.from(el.querySelectorAll("[data-bill-row]"),r=>({description:r.querySelector("[data-desc]").value.trim(),name:r.querySelector("[data-person]").value.trim(),amount:num(moneyRaw(r.querySelector("[data-amount]").value))})):[];
               if(items.length&&items.reduce((n,r)=>n+r.amount,0)!==total)throw Error("Total rincian harus sama dengan total tagihan.");
               return api("obligations"+(x?"/"+x.id:""),x?"PATCH":"POST",{kind:k,name:v.name,principal:total,tenor:tenor||null,installment_amount:monthly,opening_paid_installments:opening,start_date:x?.start_date??null,due_date:v.due_date||null,notes:v.notes||"",...(!x&&k==="CREDIT_CARD"?{bill_items:items}:{})});
             });
+          el.classList.add("debt-form");
           const principal=el.querySelector("[name=principal]"),tenor=el.querySelector("[name=tenor]"),monthly=el.querySelector("[name=installment_amount]"),opening=el.querySelector("[name=opening_paid_installments]"),bill=el.querySelector("[data-bill]"),kindField=el.querySelector("[name=kind]");
           let manual=!!x;const value=i=>Number(moneyRaw(i.value))||0;
           const sync=()=>{const t=Number(tenor.value)||0,total=value(principal);const active=t>0;el.querySelector("[data-monthly]").hidden=!active;monthly.disabled=!active;monthly.required=active;opening.disabled=!active;opening.required=active;
@@ -845,188 +841,41 @@ async function show() {
           debtCalculator(principal);debtCalculator(monthly);
           if(x){principal.readOnly=true;tenor.readOnly=true;monthly.readOnly=true;opening.readOnly=true;principal.closest(".budget-input")?.querySelector("button")?.remove();monthly.closest(".budget-input")?.querySelector("button")?.remove();}
           if(bill){
-            bill.querySelector("[data-bill-add]").onclick=()=>{const row=document.createElement("div");row.dataset.billRow="";row.className="plan-bank-row";row.innerHTML='<label>Rincian<input data-desc maxlength="200" required placeholder="Contoh: belanja A"></label><label>Nama orang<input data-person maxlength="100" required placeholder="Contoh: Ulil"></label><label>Nominal<input data-amount required inputmode="text"></label><button type="button" aria-label="Hapus rincian">Hapus</button>';bill.querySelector("[data-bill-rows]").append(row);const amt=row.querySelector("[data-amount]");debtCalculator(amt);amt.addEventListener("input",sync);row.querySelector("button[aria-label='Hapus rincian']").onclick=()=>{row.remove();sync();};sync();};
+            bill.querySelector("[data-bill-add]").onclick=()=>{const row=document.createElement("div");row.dataset.billRow="";row.className="bill-item";row.innerHTML='<div class="bill-item-head"><strong>Rincian belanja</strong><button type="button" class="debt-icon danger" aria-label="Hapus rincian" title="Hapus rincian">'+icon("trash")+'</button></div><label>Rincian<input data-desc maxlength="200" required placeholder="Contoh: belanja A"></label><label>Nama orang<input data-person maxlength="100" required placeholder="Contoh: Ulil"></label><label>Nominal (Rp)<input data-amount required inputmode="text"></label>';bill.querySelector("[data-bill-rows]").append(row);const amt=row.querySelector("[data-amount]");debtCalculator(amt);amt.addEventListener("input",sync);row.querySelector("button[aria-label='Hapus rincian']").onclick=()=>{row.remove();sync();};sync();};
             bill.querySelector("[data-use-total]").onclick=()=>{principal.value=String([...bill.querySelectorAll("[data-amount]")].reduce((n,i)=>n+value(i),0));formatMoneyInput(principal);manual=false;sync();};
           }
           sync();return el;
         }
-        const el = edit(
-          "obligations",
-          x,
-          field("name", "Nama", "text", x?.name || "") +
-            select(
-              "kind",
-              "Jenis",
-              kinds(
-                id === "mortgage"
-                  ? ["KPR"]
-                  : ["DEBT", "RECEIVABLE", "CREDIT_CARD"],
-              ),
-              x?.kind || preset,
-            ) +
-            field(
-              "principal",
-              id === "mortgage" ? "Pokok" : "Nominal / bagian sendiri",
-              "number",
-              x?.principal ?? "",
-            ) +
-            (!x && id === "debts"
-              ? '<fieldset hidden data-participants><legend>Bagian pihak lain</legend><div data-rows></div><button type="button" data-add>Tambah peserta</button></fieldset>'
-              : "") +
-            '<label>Tanggal mulai<input type="date" name="start_date" value="' +
-            esc(x?.start_date || "") +
-            '"></label><label>Jatuh tempo<input type="date" name="due_date" value="' +
-            esc(x?.due_date || "") +
-            '"></label>' +
-            (id === "mortgage"
-              ? field(
-                  "installment_amount",
-                  "Cicilan",
-                  "number",
-                  x?.installment_amount ?? "",
-                ) +
-                field("tenor", "Tenor", "number", x?.tenor ?? "") +
-                field(
-                  "opening_paid_installments",
-                  "Cicilan awal terbayar",
-                  "number",
-                  x?.opening_paid_installments ?? 0,
-                )
-              : '<fieldset data-debt-schedule><legend>Metode pembayaran</legend>'+select("payment_method","Metode",[{id:"ONCE",name:"Sekaligus / fleksibel"},{id:"INSTALLMENT",name:"Cicilan berkala"}],x?.installment_amount?"INSTALLMENT":"ONCE")+'<div data-installment-fields>'+field("installment_amount","Cicilan per bulan","number",x?.installment_amount??"")+field("tenor","Tenor (bulan)","number",x?.tenor??"")+field("opening_paid_installments","Cicilan awal terbayar","number",x?.opening_paid_installments??0)+'</div><small>Untuk cicilan, nominal total = tenor × nominal cicilan. Jatuh tempo = cicilan pertama.</small></fieldset>'),
-           (v) => ({
-            ...v,
-            principal: num(v.principal),
-            participants:
-              v.kind === "CREDIT_CARD"
-                ? Array.from(
-                    el.querySelectorAll("[data-participant]"),
-                    (r) => ({
-                      name: r.querySelector("[data-name]").value.trim(),
-                      amount: num(moneyRaw(r.querySelector("[data-amount]").value)),
-                    }),
-                  )
-                : [],
-            start_date: v.start_date || null,
-            due_date: v.due_date || null,
-            ...(id === "mortgage"
-              ? {
-                  installment_amount: num(v.installment_amount),
-                  tenor: num(v.tenor),
-                  opening_paid_installments: num(v.opening_paid_installments),
-                }
-              : v.payment_method==="INSTALLMENT"?{installment_amount:num(v.installment_amount),tenor:num(v.tenor),opening_paid_installments:num(v.opening_paid_installments)}:{installment_amount:null,tenor:null,opening_paid_installments:0}),
-           }),
-         );
-         const schedule=el.querySelector("[data-debt-schedule]");
-         if(schedule){
-           const method=schedule.querySelector("[name=payment_method]"),fields=schedule.querySelector("[data-installment-fields]");
-           const sync=()=>{fields.hidden=method.value!=="INSTALLMENT";fields.querySelectorAll("input").forEach(i=>{i.disabled=fields.hidden;i.required=!fields.hidden;});};
-           method.addEventListener("change",sync);sync();
-         }
-         const fs = el.querySelector("[data-participants]");
-        if (fs) {
-          const kind = el.querySelector("[name=kind]");
-          const toggle = () => {
-            fs.hidden = fs.disabled = kind.value !== "CREDIT_CARD";
-          };
-          kind.onchange = toggle;
-          toggle();
-          fs.querySelector("[data-add]").onclick = () => {
-            const row = document.createElement("div");
-            row.dataset.participant = "";
-            row.innerHTML =
-              '<label>Nama peserta<input data-name required maxlength="100"></label><label>Bagian tagihan<input type="number" data-amount required min="1" step="1"></label><button type="button">Hapus peserta</button>';
-            row.querySelector("button").onclick = () => row.remove();
-            fs.querySelector("[data-rows]").append(row);
-          };
-        }
       };
-      content = panel(
-        "Daftar kewajiban",
-        action("ob", "Tambah", () => form(undefined, ["DEBT","RECEIVABLE","CREDIT_CARD"].includes(debtTab)?debtTab:undefined)) +
-          rows(
-            id==="debts" && ["DEBT","RECEIVABLE","CREDIT_CARD"].includes(debtTab)?obs.filter(x=>x.kind===debtTab):obs,
-            (x) =>
-              esc(x.name) +
-              " · " +
-              rp(x.principal) +
-              " · Dibayar " +
-              rp(x.paid_amount+(x.installment_amount||0)*(x.opening_paid_installments||0)) +
-              " · Sisa " +
-              rp(
-                x.kind === "KPR"
-                  ? x.installment_amount *
-                      (x.tenor - x.opening_paid_installments) -
-                      x.paid_amount
-                  : debtRemaining(x),
-              ) +
-              (id==="debts"&&x.installment_amount?' · Cicilan '+rp(x.installment_amount)+' / bulan · '+Math.min(x.tenor,x.opening_paid_installments+Math.floor(x.paid_amount/x.installment_amount))+' dari '+x.tenor:'') +
-               (x.notes?'<small>'+esc(x.notes)+'</small>':"")+splitSummary(billItems.filter(r=>r.obligation_id===x.id),x.principal)+action("o" + x.id, "Edit", () => form(x)) +
-              (!x.has_links?action("do" + x.id, "Hapus", () => del("obligations", x)):"") +
-              (x.kind === "CREDIT_CARD"
-                ? " · Bagian pihak lain " +
-                  rp(x.other_amount) +
-                  " · Total tagihan " +
-                  rp(x.other_amount + x.principal)
-                : "") +
-              ((x.kind==="KPR"?nextInstallment(x)===null:debtRemaining(x)===0)||x.status!=="ACTIVE"||debtPlan?.status==="CLOSED"?((x.kind==="KPR"?nextInstallment(x)===null:debtRemaining(x)===0)?" · Lunas":" · Terkunci"):action("pay" + x.id, x.kind==="RECEIVABLE"?"Catat pengembalian":"Catat pembayaran", () =>
-                id==="debts"?payDebt(x,positions,debtPlan):dialog(
-                  "Pembayaran",
-                  (x.kind === "RECEIVABLE"
-                    ? ""
-                    : select("plan_detail_id", "Pos anggaran", [
-                        { id: "", name: "Tanpa alokasi" },
-                        ...positions
-                          .filter((d) => d.obligation_id === x.id)
-                          .map((d) => ({
-                            id: d.id,
-                            name: catName(d.category_id),
-                          })),
-                      ])) +
-                    field("amount", "Nominal", "number",id==="debts"?debtRemaining(x):installmentLeft(x,nextInstallment(x))) +
-                    field(
-                      "transaction_date",
-                      "Tanggal",
-                      "date",
-                      period + "-01",
-                    ) +
-                    (x.kind === "KPR"
-                      ? field("installment_no", "Cicilan ke", "number",nextInstallment(x))
-                      : ""),
-                  (v) =>
-                    api("obligation-payments", "POST", {
-                      ...v,
-                      amount: num(v.amount),
-                      obligation_id: x.id,
-                      plan_detail_id: v.plan_detail_id || null,
-                      idempotency_key:
-                        document.querySelector("dialog").dataset.requestId,
-                      ...(x.kind === "KPR"
-                        ? { installment_no: num(v.installment_no) }
-                        : {}),
-                    }),
-                ),
-              )),
-          ),
-      );
-      if(id==="debts"){
-        const tabs=[["ALL","Ringkasan"],["CREDIT_CARD","Kartu kredit"],["DEBT","Hutang"],["RECEIVABLE","Piutang"],["HISTORY","Riwayat"]];
-        const tabbar='<div class="debt-tabs">'+tabs.map(([k,label])=>action("debt-tab-"+k,label,()=>{debtTab=k;show()})).join("")+'</div>';
-        if(debtTab==="HISTORY"){
-          const history=(await get("transactions")).filter(t=>["DEBT_PAYMENT","CREDIT_CARD_PAYMENT","RECEIVABLE_PAYMENT","RECEIVABLE_RECEIPT"].includes(t.kind));
-          content=panel("Catatan pembayaran dan pelunasan",rows(history,t=>'<div><strong>'+esc(obs.find(o=>o.id===t.obligation_id)?.name||"Kewajiban")+' · '+rp(t.amount)+'</strong><small>'+esc(t.transaction_date)+' · '+(t.kind==="RECEIVABLE_PAYMENT"?"Pengembalian piutang":"Pembayaran")+'</small></div>'+(debtPlan?.status!=="CLOSED"&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.from_account_id&&!t.to_account_id?action("edit-pay-"+t.id,"Edit",()=>dialog("Koreksi nominal pembayaran",field("amount","Nominal","number",t.amount),v=>api("obligation-payments/"+t.id,"PATCH",{amount:num(v.amount),expected_amount:t.amount})))+action("undo-pay-"+t.id,"Hapus",()=>dialog("Koreksi pembayaran","<p>Hapus pencatatan pembayaran ini? Sisa kewajiban akan dihitung ulang.</p>",()=>api("obligation-payments/"+t.id,"DELETE"))):"")));
-        }
-        if(debtTab==="CREDIT_CARD"){
-          const cards=obs.filter(o=>o.kind==="CREDIT_CARD");
-          const own=cards.reduce((n,o)=>n+o.principal,0),other=cards.reduce((n,o)=>n+(o.other_amount||0),0);
-          content=summaryCards([["Total tagihan",own+other,""],["Bagian kamu",own,""],["Bagian orang lain",other,""]])+content+panel("Bagi tagihan",action("split-new","Tambah pembagian",()=>form(undefined,"CREDIT_CARD"))+rows(splits,s=>'<div><strong>'+esc(s.participant_name)+' · '+esc(cards.find(c=>c.id===s.obligation_id)?.name||"Kartu kredit")+'</strong><small>Bagian '+rp(s.amount)+' · Dikembalikan '+rp(s.paid_amount)+'</small></div><strong>'+rp(Math.max(0,s.amount-s.paid_amount))+'</strong>'));
-        }
-        const remaining=k=>obs.filter(o=>o.kind===k).reduce((n,o)=>n+remainingDebt(o),0);
-        content=summaryCards([["Sisa hutang",remaining("DEBT"),""],["Sisa piutang",remaining("RECEIVABLE"),""],["Tagihan kartu kredit bagian kamu",remaining("CREDIT_CARD"),""]])+tabbar+content;
+      const tab=isCard?cardTab:debtTab;
+      const tabs=isCard?[["ALL","Ringkasan","chart"],["BILLS","Tagihan","credit"],["SPLIT","Split bill","person"],["HISTORY","Riwayat","history"]]:[["ALL","Ringkasan","chart"],["DEBT","Hutang","wallet"],["RECEIVABLE","Piutang","person"],["HISTORY","Riwayat","history"]];
+      const tabbar='<div class="debt-nav">'+tabs.map(([k,label,glyph])=>{const key="debt-tab-"+k;actions[key]=()=>{if(isCard)cardTab=k;else debtTab=k;show();};return '<button type="button" data-action="'+key+'" aria-current="'+(tab===k?"page":"false")+'">'+icon(glyph)+'<span>'+label+'</span></button>';}).join("")+'</div>';
+      const sum=xs=>xs.reduce((n,o)=>n+remainingDebt(o),0);
+      const due=obs.filter(o=>o.kind!=="RECEIVABLE"&&o.status==="ACTIVE"&&remainingDebt(o)>0&&o.due_date&&(o.installment_amount?o.due_date.slice(0,7)<=period:o.due_date.slice(0,7)===period)).reduce((n,o)=>n+debtInstallment(o),0);
+      const hero='<section class="debt-hero"><small>'+(isCard?"Sisa tagihan kartu kredit":"Sisa hutang")+'</small><strong>'+rp(sum(obs.filter(o=>o.kind!=="RECEIVABLE")))+'</strong><div><span><small>'+(isCard?"Tagihan bulan ini":"Sisa piutang")+'</small><b>'+rp(isCard?due:sum(obs.filter(o=>o.kind==="RECEIVABLE")))+'</b></span><span><small>'+(isCard?"Bagian pihak lain (split lama)":"Jatuh tempo bulan ini")+'</small><b>'+rp(isCard?obs.reduce((n,o)=>n+(o.other_amount||0),0):due)+'</b></span></div></section>';
+      const add=iconAction("debt-add","Tambah "+(isCard?"tagihan":tab==="RECEIVABLE"?"piutang":"hutang"),"plus",()=>form(undefined,isCard?"CREDIT_CARD":tab==="DEBT"||tab==="RECEIVABLE"?tab:undefined),"primary");
+      const head=(title,buttons="")=>'<div class="debt-section-head"><h2>'+esc(title)+'</h2><div>'+buttons+'</div></div>';
+      const empty=message=>'<div class="debt-empty">'+icon(isCard?"credit":"wallet")+'<strong>'+esc(message)+'</strong><small>Gunakan ikon + untuk menambahkan data.</small></div>';
+      const card=o=>{
+        const left=remainingDebt(o),paid=Math.max(0,o.principal-left),pct=o.principal?Math.min(100,100*paid/o.principal):0,receipt=o.kind==="RECEIVABLE",canPay=left>0&&o.status==="ACTIVE"&&debtPlan?.status!=="CLOSED";
+        const detail=iconAction("view-"+o.id,"Lihat detail","chevron",()=>{const d=dialog("Detail · "+o.name,'<div class="debt-detail-info"><small>Sisa '+(receipt?"piutang":"kewajiban")+'</small><strong>'+rp(left)+'</strong><p>Total '+rp(o.principal)+' · Dibayar '+rp(paid)+'</p><p>'+esc(o.notes||"Tidak ada keterangan")+'</p>'+splitSummary(billItems.filter(r=>r.obligation_id===o.id),o.principal)+'</div>',async()=>{});d.classList.add("debt-form");d.querySelector(".actions button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";});
+        const pay=canPay?iconAction("pay-"+o.id,receipt?"Catat pengembalian":"Catat pembayaran","wallet",()=>payDebt(o,positions,debtPlan),"primary"):"";
+        const editBtn=iconAction("edit-"+o.id,"Edit","edit",()=>form(o));
+        const remove=!o.has_links?iconAction("delete-"+o.id,"Hapus","trash",()=>del("obligations",o),"danger"):"";
+        const progress=o.installment_amount&&o.tenor?'<div class="debt-progress"><span style="width:'+pct.toFixed(2)+'%"></span></div><small>'+Math.min(o.tenor,Math.floor(paid/o.installment_amount))+' dari '+o.tenor+' bulan · '+Math.round(pct)+'%</small>':'<small>Bayar sekaligus / fleksibel</small>';
+        return '<article class="debt-record"><div class="debt-record-head"><span class="debt-record-icon">'+icon(isCard?"credit":receipt?"person":"wallet")+'</span><div class="debt-record-name"><strong>'+esc(o.name)+'</strong><small>'+ (receipt?"Sisa piutang":"Sisa kewajiban")+'</small><b>'+rp(left)+'</b></div><span class="debt-status '+(left===0?"done":"active")+'">'+(left===0?"Lunas":o.status==="ACTIVE"?"Berjalan":"Nonaktif")+'</span></div>'+progress+'<div class="debt-record-foot"><div><small>'+esc(o.due_date||"Tanpa jatuh tempo")+'</small><b>'+rp(debtInstallment(o))+'</b></div><div class="debt-actions">'+detail+editBtn+remove+pay+'</div></div></article>';
+      };
+      if(tab==="HISTORY"){
+        const history=(await get("transactions")).filter(t=>isCard?t.kind==="CREDIT_CARD_PAYMENT":["DEBT_PAYMENT","RECEIVABLE_PAYMENT","RECEIVABLE_RECEIPT"].includes(t.kind));
+        content='<section class="panel debt-panel">'+head("Riwayat pembayaran")+(history.length?history.map(t=>'<div class="debt-history"><div><strong>'+esc(allObs.find(o=>o.id===t.obligation_id)?.name||"Kewajiban")+'</strong><small>'+esc(t.transaction_date)+'</small><b>'+rp(t.amount)+'</b></div><div class="debt-actions">'+(debtPlan?.status!=="CLOSED"&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.from_account_id&&!t.to_account_id?iconAction("edit-pay-"+t.id,"Koreksi","edit",()=>dialog("Koreksi nominal",field("amount","Nominal","number",t.amount),v=>api("obligation-payments/"+t.id,"PATCH",{amount:num(v.amount),expected_amount:t.amount})))+iconAction("undo-pay-"+t.id,"Hapus","trash",()=>dialog("Koreksi pembayaran","<p>Hapus pembayaran ini?</p>",()=>api("obligation-payments/"+t.id,"DELETE")),"danger"):"")+'</div></div>').join(""):empty("Belum ada riwayat"))+'</section>';
+      }else if(isCard&&tab==="SPLIT"){
+        const cards=obs.filter(o=>billItems.some(x=>x.obligation_id===o.id));
+        content='<section class="panel debt-panel">'+head("Rincian split bill",add)+(cards.length?cards.map(o=>'<article class="debt-record"><strong>'+esc(o.name)+'</strong>'+splitSummary(billItems.filter(x=>x.obligation_id===o.id),o.principal)+'</article>').join(""):empty("Belum ada split bill"))+(splits.length?'<h3>Pembagian piutang lama</h3>'+splits.map(x=>'<div class="debt-history"><span>'+esc(x.participant_name)+'</span><b>'+rp(x.amount)+'</b></div>').join(""):"")+'</section>';
       }else{
-        const total=obs.reduce((n,o)=>n+o.tenor,0),paid=obs.reduce((n,o)=>n+paidInstallments(o),0);
-        content='<section class="panel mortgage-overview"><h2>Perjalanan menuju rumah lunas</h2><strong class="amount">'+(total?100*paid/total:0).toLocaleString("id-ID",{maximumFractionDigits:1})+'%</strong><p>angsuran selesai</p><div class="progress"><i style="width:'+Math.max(0,Math.min(100,total?100*paid/total:0))+'%"></i></div><p>'+paid+' dari '+total+' angsuran</p></section>'+content+panel("Status angsuran",rows(obs,x=>'<div><strong>'+esc(x.name)+'</strong><small>'+paidInstallments(x)+' / '+x.tenor+' lunas · Sisa '+rp(Math.max(0,x.installment_amount*(x.tenor-x.opening_paid_installments)-x.paid_amount))+'</small></div><strong>'+(nextInstallment(x)===null?"Lunas":"Cicilan ke "+nextInstallment(x)+" · "+rp(installmentLeft(x,nextInstallment(x))))+'</strong>'))+panel("Riwayat KPR periode ini",rows((await get("transactions")).filter(t=>t.kind==="KPR_PAYMENT"),t=>'<div><strong>'+esc(obs.find(x=>x.id===t.obligation_id)?.name||"KPR")+' · Cicilan ke '+esc(t.installment_no)+'</strong><small>'+esc(t.transaction_date)+' · '+rp(t.amount)+'</small></div>'+(debtPlan?.status!=="CLOSED"&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.from_account_id&&!t.to_account_id?action("edit-kpr-"+t.id,"Edit",()=>dialog("Koreksi cicilan",field("amount","Nominal","number",t.amount),v=>api("obligation-payments/"+t.id,"PATCH",{amount:num(v.amount),expected_amount:t.amount})))+action("delete-kpr-"+t.id,"Hapus",()=>dialog("Hapus pembayaran KPR","<p>Sisa cicilan akan dihitung ulang.</p>",()=>api("obligation-payments/"+t.id,"DELETE"))):"")));
+        const groups=isCard?[["Daftar tagihan",obs]]:tab==="ALL"?[["Hutang",obs.filter(o=>o.kind==="DEBT")],["Piutang",obs.filter(o=>o.kind==="RECEIVABLE")]]:[[tab==="DEBT"?"Hutang":"Piutang",obs.filter(o=>o.kind===tab)]];
+        content='<section class="panel debt-panel">'+head(isCard?"Tagihan kartu kredit":"Daftar kewajiban",add)+groups.map(([label,items])=>'<h3 class="debt-group-label">'+esc(label)+' <span>'+items.length+'</span></h3>'+(items.length?items.map(card).join(""):empty("Belum ada "+label.toLowerCase()))).join("")+'</section>';
       }
+      content=hero+tabbar+content;
     } else if (id === "savings") {
       const [positions,allAccounts,tx,plans]=await Promise.all([get("plan-details"),get("accounts"),get("transactions"),get("plans")]);
       const accounts=allAccounts.filter(a=>["SAVING","INVESTMENT"].includes(a.kind)),open=plans[0]?.status!=="CLOSED";
