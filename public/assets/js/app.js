@@ -47,7 +47,7 @@ function currentPeriod(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/
 function loadPeriod(){try{const saved=sessionStorage.getItem(PERIOD_KEY);if(validPeriod(saved))return saved;}catch{}return currentPeriod();}
 let period=loadPeriod(),seq=0;
 let currentSettings=null;
-function displayMaintenance(message){maintenancePage(root,message,show,login,esc,icon);}
+function displayMaintenance(message){++seq;finishPending();delete root.dataset.renderedKey;maintenancePage(root,message,show,login,esc,icon);}
 
 function setPeriod(value){if(!validPeriod(value))return;period=value;try{sessionStorage.setItem(PERIOD_KEY,value);}catch{}}
 function resetPeriod(){period=currentPeriod();try{sessionStorage.removeItem(PERIOD_KEY);}catch{}}
@@ -234,7 +234,49 @@ function dialog(title, fields, submit) {
   d.showModal();
   return d;
 }
+function pageShell(id,detailBankId,content){
+    const activeMenu=navGroup(id);
+    const nav = mainMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
+    const bottomMenu=[["dashboard","Beranda"],["planning","Rencana"],["distribution","Distribusi"],["reports","Report"]];
+    const bottomIds=new Set(bottomMenu.map(([k])=>k));
+    const bottom=bottomMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
+    return 
+      '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
+      nav +
+      '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
+      (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Beranda" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
+      '</h1><p class="muted">'+(id === 'dashboard' ? 'Rencanakan hari ini, wujudkan masa depan.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":id==="settings"?'Atur FinPlan sesuai kebutuhanmu.':'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
+      content +
+      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" role="dialog" aria-label="Menu utama" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button type="button" id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button type="button" id="menu-toggle" aria-label="Buka menu lainnya" aria-controls="menu-sheet" aria-expanded="false" '+(!bottomIds.has(activeMenu)?'aria-current="page"':'')+'>'+icon("menuGrid")+'<span>Menu</span></button></div></div>';
+
+}
+function bindMobileMenu(){
+    const toggle=root.querySelector("#menu-toggle"),sheet=root.querySelector("#menu-sheet"),overlay=root.querySelector("#menu-overlay");
+    const setMenu=open=>{sheet.hidden=overlay.hidden=!open;toggle.setAttribute("aria-expanded",String(open));toggle.setAttribute("aria-label",open?"Tutup menu lainnya":"Buka menu lainnya");if(open)sheet.querySelector("#menu-close").focus({preventScroll:true});else if(document.activeElement&&sheet.contains(document.activeElement))toggle.focus({preventScroll:true});};
+    sheet.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();setMenu(false);}});
+    toggle.onclick=()=>setMenu(sheet.hidden);
+    overlay.onclick=root.querySelector("#menu-close").onclick=()=>setMenu(false);
+    sheet.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setMenu(false)));
+
+}
+function finishPending(){
+ root.classList.remove("fin-pending");
+ root.removeAttribute("aria-busy");
+ const content=root.querySelector(".content");if(content)content.inert=false;
+}
+function beginPending(id,detailBankId,renderKey){
+ const current=root.querySelector(".shell");
+ if(!current||root.dataset.renderedKey!==renderKey){
+  const skeleton='<section class="fin-skeleton" aria-hidden="true"><div class="fin-skeleton-hero"><i></i><b></b><div><i></i><i></i></div></div><div class="fin-skeleton-metrics"><i></i><i></i></div><div class="fin-skeleton-panel"><i></i><i></i><i></i></div></section>';
+  root.innerHTML=pageShell(id,detailBankId,skeleton);
+  delete root.dataset.renderedKey;
+  bindMobileMenu();
+ }
+ const content=root.querySelector(".content");if(content)content.inert=true;
+ root.classList.add("fin-pending");root.setAttribute("aria-busy","true");
+}
 function login() {
+  ++seq;finishPending();delete root.dataset.renderedKey;
   currentSettings=null;applyTheme("LIGHT");
   resetPeriod();
   root.innerHTML = auth();
@@ -259,7 +301,9 @@ async function show() {
       login();
       return;
     }
-    const [cats,settings] = await Promise.all([get("categories"),api("settings")]);
+    const renderKey=id+"|"+period+"|"+(detailBankId||"");
+    beginPending(id,detailBankId,renderKey);
+    const [cats,settings,reportData] = await Promise.all([id==="dashboard"?Promise.resolve([]):get("categories"),api("settings"),["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
     if (ticket !== seq) return;
     currentSettings=settings;applyTheme(settings.preferences.theme);
     const actions = {};
@@ -485,7 +529,7 @@ async function show() {
     } else if(id==="distribution"){
       content=await distributionPanels(detailBankId?"detail":"transfer");
     } else if (id === "dashboard") {
-      const data=await get("report-data");
+      const data=reportData;
       content=renderDashboard(data,undefined,{rp,esc,icon,visible:dashboardVisible,preferences:settings.preferences,planExists:(data.carries||[]).some(x=>Number(x.year)===Number(period.slice(0,4))&&Number(x.month)===Number(period.slice(5))),today:new Intl.DateTimeFormat("sv-SE",{timeZone:settings.profile.timezone||"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
     } else if (
       ["planning", "allocation", "realization"].includes(id)
@@ -589,11 +633,13 @@ async function show() {
         if(defaults?.category_id&&validCats(kind.value).some(c=>c.id===defaults.category_id)){category.value=defaults.category_id;updatePos();if(defaults.plan_detail_id&&Array.from(detail.options).some(o=>o.value===defaults.plan_detail_id))detail.value=defaults.plan_detail_id;}
       };
       const previousPeriod=()=>{const [y,m]=period.split("-").map(Number);return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0")};
-      const previousDetails=id==="planning"&&settings.preferences.previous_amount?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
-      const planningAccounts=id==="planning"?await get("accounts"):[];
-      const planningDistributions=id==="planning"?await get("distributions"):[];
-      const planningDefaults=id==="planning"?await get("distribution-defaults"):[];
-      const planningObligations=id==="planning"&&details.some(d=>d.obligation_id)?await get("obligations"):[];
+      const [previousDetails,planningAccounts,planningDistributions,planningDefaults,planningObligations]=await Promise.all([
+        id==="planning"&&settings.preferences.previous_amount?api("plan-details?period="+encodeURIComponent(previousPeriod())):Promise.resolve([]),
+        id==="planning"?get("accounts"):Promise.resolve([]),
+        id==="planning"?get("distributions"):Promise.resolve([]),
+        id==="planning"?get("distribution-defaults"):Promise.resolve([]),
+        id==="planning"&&details.some(d=>d.obligation_id)?get("obligations"):Promise.resolve([])
+      ]);
 
       const planBudgetDialog=(c,x)=>{
         const available=planned("INCOME")+(p?.carry_amount||0);
@@ -964,7 +1010,7 @@ async function show() {
       const tools='<div class="asset-toolbar">'+(open?action("asset-allocation","Kalkulator alokasi",allocationDialog):'<small>Periode terkunci</small>')+'<a href="#portfolios">+ Portofolio</a><select data-asset-filter aria-label="Filter portofolio">'+[["ACTIVE","Aktif"],["INACTIVE","Nonaktif"],["ALL","Semua"]].map(([v,l])=>'<option value="'+v+'" '+(assetFilter===v?"selected":"")+'>'+l+'</option>').join("")+'</select></div>';
       content=hero+nav+(assetTab==="HISTORY"?panel("Riwayat mutasi",hist):(assetTab==="ALL"?chart:"")+panel("Daftar Portofolio",tools+(assetRows||'<p>Belum ada portofolio pada filter ini.</p>')));
     } else if (id === "reports") {
-      const data=await get("report-data"),m=reportModel(data),year=m.year,month=monthLabelFor(period);
+      const data=reportData,m=reportModel(data),year=m.year,month=monthLabelFor(period);
       const tabs=[["MONTH","Bulanan","calendar"],["YEAR","Tahunan","annualTab"],["ASSET","Aset","assetTab"],["DEBT","Kewajiban","obligationTab"],["DIST","Distribusi","bankTransferTab"],["ANALYSIS","Analisis","ratioNav"]];
       const tabLabel=tabs.find(x=>x[0]===reportTab)[1],fmt=n=>n==null?"—":rp(n),money=n=>'<span data-report-money="'+esc(fmt(n))+'">'+(reportVisible?fmt(n):"Rp ••••••")+'</span>',pc=n=>n==null?"—":n.toLocaleString("id-ID",{maximumFractionDigits:1})+"%";
       const nav='<div class="report-tabs mobile-subnav" role="group" aria-label="Jenis laporan">'+tabs.map(([id,label,glyph])=>{actions["report-"+id]=()=>{reportTab=id;reportVisible=true;show();};return '<button type="button" data-action="report-'+id+'" aria-current="'+(reportTab===id?"page":"false")+'"><span class="report-tab-icon">'+icon(glyph)+'</span><span>'+esc(label)+'</span></button>';}).join("")+'</div><p class="report-swipe-hint">Geser untuk melihat laporan lainnya '+icon("chevron")+'</p>';
@@ -1028,18 +1074,9 @@ async function show() {
       }).join("")+'</div>';
       content=subnav+content;
     }
-    const nav = mainMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
-    const bottomMenu=[["dashboard","Beranda"],["planning","Rencana"],["distribution","Distribusi"],["reports","Report"]];
-    const bottomIds=new Set(bottomMenu.map(([k])=>k));
-    const bottom=bottomMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
-    root.innerHTML =
-      '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
-      nav +
-      '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
-      (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Beranda" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
-      '</h1><p class="muted">'+(id === 'dashboard' ? 'Rencanakan hari ini, wujudkan masa depan.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":id==="settings"?'Atur FinPlan sesuai kebutuhanmu.':'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
-      content +
-      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" role="dialog" aria-label="Menu utama" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button type="button" id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button type="button" id="menu-toggle" aria-label="Buka menu lainnya" aria-controls="menu-sheet" aria-expanded="false" '+(!bottomIds.has(activeMenu)?'aria-current="page"':'')+'>'+icon("menuGrid")+'<span>Menu</span></button></div></div>';
+    root.innerHTML=pageShell(id,detailBankId,content);
+    root.dataset.renderedKey=renderKey;
+    finishPending();
     if(window.matchMedia("(max-width:760px)").matches)root.querySelectorAll(".mobile-subnav").forEach(nav=>{const active=nav.querySelector('[aria-current="page"]');if(active&&nav.scrollWidth>nav.clientWidth){nav.scrollLeft=Math.max(0,active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2);}});
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelectorAll("[data-home-eye]").forEach(el=>el.onclick=()=>{dashboardVisible=!dashboardVisible;el.innerHTML=icon(dashboardVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(dashboardVisible));el.setAttribute("aria-label",(dashboardVisible?"Sembunyikan":"Tampilkan")+" nominal Beranda");root.querySelectorAll("[data-home-money]").forEach(x=>x.textContent=dashboardVisible?x.dataset.homeMoney:"Rp ••••••");});
@@ -1054,17 +1091,13 @@ async function show() {
 
     root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
     if(detailBankId){root.querySelector("#period").disabled=true;root.querySelector("#period").title="Ubah periode melalui halaman ringkasan";}
-    const toggle=root.querySelector("#menu-toggle"),sheet=root.querySelector("#menu-sheet"),overlay=root.querySelector("#menu-overlay");
-    const setMenu=open=>{sheet.hidden=overlay.hidden=!open;toggle.setAttribute("aria-expanded",String(open));toggle.setAttribute("aria-label",open?"Tutup menu lainnya":"Buka menu lainnya");if(open)sheet.querySelector("#menu-close").focus({preventScroll:true});else if(document.activeElement&&sheet.contains(document.activeElement))toggle.focus({preventScroll:true});};
-    sheet.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();setMenu(false);}});
-    toggle.onclick=()=>setMenu(sheet.hidden);
-    overlay.onclick=root.querySelector("#menu-close").onclick=()=>setMenu(false);
-    sheet.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>setMenu(false)));
+    bindMobileMenu();
     root
       .querySelectorAll("[data-action]")
       .forEach((b) => (b.onclick = () => actions[b.dataset.action]()));
   } catch (e) {
     if (ticket !== seq) return;
+    finishPending();delete root.dataset.renderedKey;
     if (e.status === 401) {
       login();
       return;
