@@ -662,5 +662,6 @@ test("period reconciliation API preserves future payments and effective asset ba
  const ks=await read("mortgage-schedule?period=2026-11");assert.equal(ks.payments[0].paid_amount,100);assert.equal(ks.periodPayments.length,0);
  assert.equal((await read("accounts?period=2026-11")).find(a=>a.id===s).balance,0);
  assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===s).balance,500);
- const data=await read("report-data?period=2026-12");assert.equal(data.accounts.find(a=>a.id===s).effective_date,"2026-12-01");
+ db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,obligation_id,installment_no,idempotency_key,created_by,changed_by) VALUES(?,?, '2027-01-10',?,?,?,?,?,?,?)").run(crypto.randomUUID(),uid,"KPR_PAYMENT",100,k,2,crypto.randomUUID(),uid,uid);
+ const data=await read("report-data?period=2026-12");assert.equal(data.accounts.find(a=>a.id===s).effective_date,"2026-12-01");assert.ok(data.payments.some(x=>x.period==="2027-01"&&x.obligation_id===k&&x.installment_no===2));
 });
