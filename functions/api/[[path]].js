@@ -66,8 +66,16 @@ export async function onRequest({request,env,params}){
   }
   const statements=all.map(x=>{
    const id=crypto.randomUUID(),token=crypto.randomUUID().replace(/-/g,'');
-   return env.DB.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,obligation_id,installment_no,idempotency_key,created_by,changed_by) SELECT ?,?,?,'KPR_PAYMENT',?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.status='ACTIVE' AND o.kind='KPR' AND o.opening_paid_installments<? AND o.tenor>=?) AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=? AND t.obligation_id=? AND t.kind='KPR_PAYMENT' AND t.installment_no=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=? AND p.year=? AND p.month=? AND p.status='CLOSED')")
-    .bind(id,uid,x.transaction_date,x.amount,m.id,x.installment_no,token,uid,uid,uid,m.id,x.installment_no,x.installment_no,uid,m.id,x.installment_no,uid,Number(x.transaction_date.slice(0,4)),Number(x.transaction_date.slice(5,7)));
+   // Force NOT NULL failure if an overlapping payment/period lock appears during the batch,
+   // so SQLite/Cloudflare rolls back the entire import instead of committing a partial history.
+   const guard="EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.status='ACTIVE' AND o.kind='KPR' AND o.opening_paid_installments<? AND o.tenor>=?) AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=? AND t.obligation_id=? AND t.kind='KPR_PAYMENT' AND t.installment_no=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=? AND p.year=? AND p.month=? AND p.status='CLOSED')";
+   const sql="INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,obligation_id,installment_no,idempotency_key,created_by,changed_by) SELECT CASE WHEN "+guard+" THEN ? ELSE NULL END,?,?,'KPR_PAYMENT',?,?,?,?,?,?";
+   return env.DB.prepare(sql).bind(
+    uid,m.id,x.installment_no,x.installment_no,
+    uid,m.id,x.installment_no,
+    uid,Number(x.transaction_date.slice(0,4)),Number(x.transaction_date.slice(5,7)),
+    id,uid,x.transaction_date,x.amount,m.id,x.installment_no,token,uid,uid
+   );
   });
   try{
    const results=await env.DB.batch(statements);
