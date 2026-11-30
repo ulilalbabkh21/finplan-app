@@ -1,3 +1,4 @@
+import {readReportForPeriod} from './report-cache.js?v=20261130-performance-v1';
 import {descriptions,displayDate,displayStamp,uiMessage,dialogAction,allocationColors,categoricalColors,brandCopy} from "./ui-standard.js?v=20261130-ui-v1";
 import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-ui-v1";
 import {renderDashboard} from "./dashboard-view.js?v=20261130-ui-v1";
@@ -144,7 +145,7 @@ async function api(path, method = "GET", body) {
   if(method!=="GET"&&method!=="HEAD"){clearReadCache();successfulMutations++;}
   return j.data ?? j;
 }
-const get = (p) => {const path=p+"?period="+encodeURIComponent(period);return p==='categories'?cachedRead('categories',30000,()=>api(path)):p==='report-data'?cachedRead(path,10000,()=>api(path)):api(path);};
+const get = (p) => {const selected=period,path=p+"?period="+encodeURIComponent(selected);return p==='categories'?cachedRead('categories',30000,()=>api(path)):p==='report-data'?readReportForPeriod({period:selected,userId:currentSettings?.profile?.id||'',cachedRead,load:v=>api('report-data?period='+encodeURIComponent(v))}):api(path);};
 async function loadSettings(fresh){const hit=readCache.get('settings');if(fresh||!hit||hit.expires<=Date.now()){if(fresh)readCache.delete('settings');return cachedRead('settings',30000,()=>api('settings'));}const prior=await hit.promise;const live=await api('auth/me');if(live.user?.email!==prior.profile.email||live.user?.role!==prior.profile.role){clearReadCache();return cachedRead('settings',30000,()=>api('settings'));}return prior;}
 const panel = (title, body) =>
   '<section class="panel"><h2>' + esc(title) + "</h2>" + body + "</section>";
@@ -847,8 +848,8 @@ async function show() {
         content=summaryCards([["Pendapatan aktual",income,""],["Anggaran pengeluaran",budget,""],["Realisasi pengeluaran",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian per pos",rows(linked,d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Sisa '+rp(d.planned_amount-actual(d))+'</small></div><strong>'+rp(actual(d))+'</strong>')+(unlinked?'<p>Pengeluaran tanpa pos anggaran: '+rp(unlinked)+'</p>':""))+panel("Transaksi",(p?.status!=="CLOSED"?action("tx","Tambah transaksi",()=>txEdit()):"<p>Periode terkunci.</p>")+rows(tx,item));
       }
     } else if(id==="mortgage"){
-      const schedule=await get("mortgage-schedule");
-      content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,icon,moneyView:n=>maskedMoney(n,kprVisible,"kpr"),eye:()=>moneyEye("kpr",kprVisible),categories:cats,accounts:await get("accounts")});
+      const [schedule,mortgageAccounts]=await Promise.all([get("mortgage-schedule"),get("accounts")]);
+      content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,icon,moneyView:n=>maskedMoney(n,kprVisible,"kpr"),eye:()=>moneyEye("kpr",kprVisible),categories:cats,accounts:mortgageAccounts});
 
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards",tab=isCard?cardTab:debtTab;

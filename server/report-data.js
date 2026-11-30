@@ -4,8 +4,9 @@ export async function reportData({request,env,uid,json}){
  const period=new URL(request.url).searchParams.get("period");
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||"")||Number(period.slice(0,4))<1901)return json({error:"Periode tidak valid"},400);
  const year=Number(period.slice(0,4)),prev=year-1,start=prev+"-01-01",end=year+"-12-31",db=env.DB;
- const read=async(sql,...args)=>(await db.prepare(sql).bind(...args).all()).results;
- const [plans,flows,accounts,moves,obligations,rates,payments,dist,carries]=await Promise.all([
+ // Keep identical SQL and bindings, but read one atomic snapshot in a single D1 batch.
+ const read=(sql,...args)=>db.prepare(sql).bind(...args);
+ const [plans,flows,accounts,moves,obligations,rates,payments,dist,carries]=(await db.batch([
  read("SELECT p.year,p.month,d.category_id,c.kind,c.name,c.parent_id,SUM(d.planned_amount) AS amount FROM t_monthly_plan p JOIN t_monthly_plan_detail d ON d.user_id=p.user_id AND d.plan_id=p.id JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id WHERE p.user_id=? AND p.year BETWEEN ? AND ? GROUP BY p.year,p.month,d.category_id ORDER BY p.year,p.month,c.sort_order,c.name",uid,prev,year),
  read("SELECT substr(t.transaction_date,1,7) AS period,CASE WHEN t.kind='DEBT_PAYMENT' AND a.kind='INVESTMENT' THEN 'INVESTMENT_INSTALLMENT' ELSE t.kind END AS kind,SUM(t.amount) AS amount,SUM(COALESCE(t.cost_basis,t.amount)) AS cost FROM t_transaction t LEFT JOIN m_account a ON a.user_id=t.user_id AND a.id=t.to_account_id WHERE t.user_id=? AND t.transaction_date BETWEEN ? AND ? GROUP BY 1,2",uid,start,end),
  read("SELECT a.id,a.name,a.kind,a.portfolio_type,a.opening_balance,a.created_on,MIN(substr(a.created_on,1,10),COALESCE((SELECT MIN(t.transaction_date) FROM t_transaction t WHERE t.user_id=a.user_id AND t.to_account_id=a.id),substr(a.created_on,1,10)),COALESCE((SELECT MIN(t.transaction_date) FROM t_transaction t WHERE t.user_id=a.user_id AND t.from_account_id=a.id),substr(a.created_on,1,10))) AS effective_date FROM m_account a WHERE a.user_id=? AND a.kind IN ('SAVING','INVESTMENT')",uid),
@@ -15,6 +16,6 @@ export async function reportData({request,env,uid,json}){
  read("SELECT obligation_id,COALESCE(installment_no,0) AS installment_no,CASE WHEN transaction_date<? THEN 'OPEN' ELSE substr(transaction_date,1,7) END AS period,SUM(amount) AS amount FROM t_transaction WHERE user_id=? AND transaction_date<=? AND kind IN ('KPR_PAYMENT','DEBT_PAYMENT','CREDIT_CARD_PAYMENT','RECEIVABLE_PAYMENT') AND obligation_id IS NOT NULL GROUP BY 1,2,3",start,uid,year<9999?(year+1)+"-01-31":end),
  read("SELECT p.year,p.month,f.account_id,a.name,SUM(f.amount) AS amount,SUM(CASE WHEN f.transferred_on IS NOT NULL THEN f.amount ELSE 0 END) AS transferred FROM t_fund_distribution f JOIN t_monthly_plan_detail d ON d.user_id=f.user_id AND d.id=f.plan_detail_id JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id JOIN m_account a ON a.user_id=f.user_id AND a.id=f.account_id WHERE f.user_id=? AND p.year BETWEEN ? AND ? GROUP BY p.year,p.month,f.account_id ORDER BY p.year,p.month,a.name",uid,prev,year),
  read("SELECT year,month,carry_amount FROM t_monthly_plan WHERE user_id=? AND year BETWEEN ? AND ?",uid,prev,year)
- ]);
+ ])).map(r=>r.results);
  return json({data:{period,plans,flows,accounts,moves,obligations,rates,payments,dist,carries}});
 }

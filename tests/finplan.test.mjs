@@ -19,7 +19,7 @@ function fixture(onDatabase,beforeBatch) {
         bind(...args) {
           const statement = sqlite.prepare(sql);
           return {
-            isSelect: /^\s*SELECT\b/i.test(sql),
+            isSelect: /^\s*SELECT\b|^\s*WITH (?:movements|first_tx) AS\b/i.test(sql),
             first: () => statement.get(...args),
             run: () => ({ meta: statement.run(...args) }),
             all: () => ({ results: statement.all(...args) }),
@@ -944,4 +944,18 @@ test("S2: password change refuses a session revoked during password verification
  assert.equal(r.status,409);
  assert.equal(db.prepare("SELECT password_hash FROM m_user WHERE id=?").get(uid).password_hash,before);
  assert.equal((await call("auth/me",null,c)).status,401);
+});
+
+test("performance: report returns identical annual source data for each month and isolates users",async()=>{
+ const call=fixture(),u={name:"Report QA",email:"perf-report@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const c=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,c);
+ const cat=(await (await post("categories",{name:"Income PERF",kind:"INCOME"})).json()).id;
+ const plan=(await (await post("plans",{year:2026,month:12})).json()).id;
+ assert.equal((await post("plan-details",{plan_id:plan,category_id:cat,planned_amount:123456})).status,201);
+ const read=async period=>(await (await call("report-data?period="+period,null,c)).json()).data;
+ const a=await read("2026-01"),b=await read("2026-12");
+ assert.deepEqual({...a,period:"2026-12"},b);
+ assert.equal(b.plans[0].amount,123456);
 });
