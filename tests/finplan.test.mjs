@@ -606,3 +606,26 @@ test("portfolio deposits integrate future monthly plans, bank and shared categor
  db.prepare("UPDATE t_monthly_plan SET status='CLOSED' WHERE id=?").run(rows[0].plan_id);
  assert.equal((await post("asset-deposit",{...body,idempotency_key:crypto.randomUUID()})).status,409);
 });
+
+test("distribution confirmation preserves previous transfers when new integrated payments arrive",async()=>{
+ const call=fixture(),u={name:"QA Distribution",email:"distribution-extra@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const parent=await create("categories",{name:"QA Kewajiban",kind:"OBLIGATION",sort_order:1});
+ const cat=await create("categories",{name:"Kartu Kredit",kind:"OBLIGATION",parent_id:parent,sort_order:1});
+ const bank=await create("accounts",{name:"BNI QA",kind:"BANK",opening_balance:5000000});
+ const debt=await create("obligations",{name:"CC A",kind:"CREDIT_CARD",principal:1000000});
+ const debt2=await create("obligations",{name:"CC B",kind:"CREDIT_CARD",principal:500000});
+ const pay={obligation_id:debt,category_id:cat,account_id:bank,amount:1000000,transaction_date:"2026-12-10",idempotency_key:crypto.randomUUID()};
+ assert.equal((await post("card-pay",pay)).status,201);
+ const confirm=n=>call("distributions/bank?period=2026-12",{account_id:bank,expected_amount:n},cookie,"PATCH");
+ assert.equal((await confirm(1000000)).status,200);
+ assert.equal((await post("card-pay",{...pay,obligation_id:debt2,amount:500000,idempotency_key:crypto.randomUUID()})).status,201);
+ let rows=await read("distributions?period=2026-12");assert.equal(rows.reduce((n,x)=>n+x.amount,0),1500000);assert.equal(rows.filter(x=>x.transferred_on).reduce((n,x)=>n+x.amount,0),1000000);
+ assert.equal((await confirm(1000000)).status,409);assert.equal((await confirm(500000)).status,200);
+ rows=await read("distributions?period=2026-12");assert.ok(rows.every(x=>x.transferred_on));
+ const r=rows[0];assert.equal((await call("distributions/"+r.id+"?period=2026-12",null,cookie,"DELETE")).status,409);
+ assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===bank).balance,5000000);
+ assert.equal((await read("distribution-audit?period=2026-12")).filter(x=>x.event==="CONFIRMED").length,2);
+});

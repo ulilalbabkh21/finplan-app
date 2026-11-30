@@ -1,7 +1,9 @@
 // Read-only display math for fund distribution. Transfer confirmation is a separate status.
 export function bankAllocationBreakdown(accounts, distributions, budget) {
+  const byAccount=new Map();
+  for(const item of distributions){if(!byAccount.has(item.account_id))byAccount.set(item.account_id,[]);byAccount.get(item.account_id).push(item);}
   const rows = accounts.map(account => {
-    const entries = distributions.filter(item => item.account_id === account.id);
+    const entries = byAccount.get(account.id)||[];
     const total = entries.reduce((sum, item) => sum + Number(item.amount || 0), 0);
     const transferred = entries.filter(item => item.transferred_on).reduce((sum, item) => sum + Number(item.amount || 0), 0);
     return { id: account.id, name: account.name, total, transferred, pending: total - transferred, entries };

@@ -639,3 +639,36 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .asset-card-actions button+button{background:#fff;color:#173b70;border:1px solid #dce5ef}
 .asset-plan-note{color:#64748b;font-size:12px}
 @media(max-width:460px){.asset-chart{gap:8px}.asset-legend>div{font-size:11px}.asset-toolbar button{width:100%}.asset-toolbar select{flex:1}.asset-compact{padding:10px}}
+
+/* Distribution summary and compact account cards */
+[data-module="distribution"] .dist-hero{background:linear-gradient(118deg,#102b50,#24548b);border-radius:18px;color:#fff;padding:18px;display:grid;gap:12px}
+.dist-hero .split{display:flex;align-items:center;justify-content:space-between}
+.dist-hero .dist-hero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dist-hero-grid span{display:grid;gap:4px;min-width:0}
+.dist-hero-grid b{overflow-wrap:anywhere}
+.dist-hero [data-dist-eye]{color:#fff;background:#ffffff15;border:0;min-width:40px;min-height:40px}
+.dist-hero .dist-hero-progress{height:6px;background:#ffffff30;border-radius:6px;overflow:hidden;display:block}
+.dist-hero-progress i{display:block;height:100%;background:#8cceb1;border-radius:6px}
+.dist-ring{position:relative;max-width:210px;margin:auto}
+.dist-ring svg{display:block;width:100%}
+.dist-ring-center{position:absolute;inset:25%;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:3px;pointer-events:none}
+.dist-ring-center small{font-size:11px;color:#64748b}
+.dist-ring-center strong{font-size:clamp(10px,2vw,15px);overflow-wrap:anywhere;color:#17365e}
+.dist-compact{padding:12px;gap:8px;margin:0 0 8px}
+.dist-account-number{display:flex!important;align-items:center;flex-wrap:wrap;gap:3px;overflow-wrap:anywhere}
+.dist-copy{width:30px!important;min-width:30px!important;height:32px!important;font-size:18px;padding:0!important}
+.dist-compact .dist-bank-progress{height:6px;margin:7px 0}
+.dist-compact .dist-bank-progress span{background:#198754}
+.dist-confirm-main button{width:100%;min-height:44px;background:#17365e;color:#fff;border-radius:9px;font-weight:600}
+.dist-compact .bank-ui-statusline{flex-wrap:wrap;gap:6px}
+.dist-compact .bank-ui-name{min-width:0;overflow-wrap:anywhere}
+.dist-manage{border:1px solid #dce5ef;border-radius:12px;background:#fff;overflow:hidden}
+.dist-manage>summary{display:flex;align-items:center;justify-content:space-between;padding:12px;cursor:pointer;font-weight:600;color:#17365e}
+.dist-manage>.panel{border:0;box-shadow:none}
+.dist-manage>.panel>h2{display:none}
+.dist-bank-detail [data-dist-eye]{margin-left:auto}
+.dist-detail-row{gap:10px;align-items:flex-start}
+.dist-detail-row>div{min-width:0}
+.dist-detail-row>div:last-child{display:grid;justify-items:end;gap:5px}
+.dist-detail-row button{min-height:40px}
+@media(max-width:460px){.dist-compact{padding:10px}.dist-compact .bank-ui-main{gap:6px}.dist-compact .bank-ui-amount strong{font-size:12px}.dist-account-number{font-size:11px}.dist-hero-grid b{font-size:14px}.dist-ring-center strong{font-size:11px}.dist-detail-row button{font-size:11px;padding:5px 8px}}
