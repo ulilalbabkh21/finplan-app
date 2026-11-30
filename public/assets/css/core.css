@@ -421,3 +421,14 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .asset-alloc-dialog label.asset-check[hidden]{display:none}
 .asset-alloc-dialog .asset-check input{width:18px;height:18px;min-height:18px;flex:none;accent-color:#193b69}
 @media(max-width:480px){.asset-alloc-row{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Compact friendly KPR payment guidance */
+.kpr-direct-pay .kpr-compact-note{display:flex;align-items:flex-start;gap:10px;flex:1;padding:0;margin:0;background:transparent;border:0}
+.kpr-direct-pay .kpr-compact-note .kpr-circle{display:inline-flex;justify-content:center;align-items:center;flex-shrink:0;width:29px;height:29px;border-radius:50%;background:#dcfce7;color:#15803d;font-size:18px;font-weight:800}
+.kpr-direct-pay .kpr-compact-note strong{display:block;font-size:13px;color:#173b70;margin-bottom:3px}
+.kpr-direct-pay .kpr-compact-note p{font-size:12px;line-height:1.45;color:#526d89;margin:0}
+.kpr-old-input{margin-top:16px}
+.kpr-old-input summary{cursor:pointer;font-weight:650;color:#173b70}
+.kpr-old-input[open] summary{margin-bottom:10px}
+@media(max-width:560px){.kpr-direct-pay .kpr-compact-note{align-items:center}.kpr-direct-pay .kpr-compact-note p{text-align:left}}
