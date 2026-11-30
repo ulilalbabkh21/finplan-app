@@ -403,7 +403,7 @@ test("KPR backdated history can be entered directly, is reused by planning, and 
  assert.equal(final.payments.find(x=>x.installment_no===3).paid_amount,5000000);
  const tx=await read("transactions?period=2023-11");
  assert.equal(tx.filter(x=>x.kind==="KPR_PAYMENT").reduce((n,x)=>n+x.amount,0),5000000);
- assert.equal((await post("mortgage-history",{obligation_id:id,rows:[{installment_no:37,amount:6000000,transaction_date:"2030-09-15"}]})).status,409);
+ assert.equal((await post("mortgage-history",{obligation_id:id,rows:[{installment_no:37,amount:6000000,transaction_date:"2030-09-15"}]})).status,400);
 });
 test("KPR backdated history checks user ownership and refuses closed periods",async()=>{
  const call=fixture();
