@@ -1,0 +1,25 @@
+name: FinPlan regression tests
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'functions/**'
+      - 'public/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - '.github/workflows/finplan-tests.yml'
+  workflow_dispatch:
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check API syntax
+        run: node --check 'functions/api/[[path]].js'
+      - name: Test FinPlan with isolated in-memory SQLite
+        run: node --test tests/finplan.test.mjs
