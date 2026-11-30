@@ -1,3 +1,4 @@
+import {readSystem,maintenanceResponse} from '../../../server/settings.js';
 import {recover} from '../../../server/recovery.js';
 const json=(b,s=200,h={})=>Response.json(b,{status:s,headers:{'Cache-Control':'no-store',...h}});
 const hex=a=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');
@@ -11,6 +12,7 @@ export async function onRequest({request,env,params,waitUntil}){
  try{const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!t)return json({error:'Silakan login.'},401);
  const u=await env.DB.prepare("SELECT u.id,u.name,u.email,u.role,u.email_verified_on FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
+ const s=await readSystem(env.DB);if(s.maintenance_enabled&&u?.role!=='ADMIN')return maintenanceResponse(json,s);
  return u?json({user:u}):json({error:'Silakan login.'},401);}catch{return json({error:'Layanan tidak tersedia.'},503);}
  }
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
@@ -21,13 +23,16 @@ export async function onRequest({request,env,params,waitUntil}){
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  const raw=await request.text();if(raw.length>8000)return json({error:'Too large'},413);
  let b;try{b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
+ const system=await readSystem(db);
+ if(system.maintenance_enabled&&['register','forgot-password','reset-password'].includes(action))return maintenanceResponse(json,system);
  if(['forgot-password','reset-password'].includes(action))return await recover({action,b,env,origin:new URL(request.url).origin,waitUntil,hex,digest,derive,json});
  if(action==='change-password'){
  const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!t)return json({error:'Authentication required'},401);
  if(!b||typeof b.current_password!=='string'||b.current_password.length>128||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Invalid password'},400);
- const u=await db.prepare("SELECT u.id,u.password_hash FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
+ const u=await db.prepare("SELECT u.id,u.password_hash,u.role FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
  if(!u)return json({error:'Authentication required'},401);
+ if(system.maintenance_enabled&&u.role!=='ADMIN')return maintenanceResponse(json,system);
  const [salt,expected]=u.password_hash.split(':');const actual=await derive(b.current_password,salt);let diff=actual.length^expected.length;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^(expected.charCodeAt(i)||0);
  if(diff)return json({error:'Invalid current password'},400);
  const next=hex(crypto.getRandomValues(new Uint8Array(16))),hash=next+':'+await derive(b.password,next);
@@ -57,7 +62,7 @@ export async function onRequest({request,env,params,waitUntil}){
  return json({ok:true},201);
  }
  if(action!=='login')return json({error:'Not found'},404);
- const u=await db.prepare("SELECT id,password_hash,name,failed_attempts,locked_until FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
+ const u=await db.prepare("SELECT id,password_hash,name,role,failed_attempts,locked_until FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
  const now=Math.floor(Date.now()/1000);
  if(u&&u.locked_until>now)return json({error:'Akun terkunci sementara. Coba lagi dalam 15 menit.'},429);
  const [salt,expected]=(u?.password_hash||'00000000000000000000000000000000:').split(':');const actual=await derive(b.password,salt);let diff=actual.length^expected.length;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^(expected.charCodeAt(i)||0);
@@ -65,12 +70,13 @@ export async function onRequest({request,env,params,waitUntil}){
  if(u)await db.prepare("UPDATE m_user SET failed_attempts=CASE WHEN locked_until>0 AND locked_until<=? THEN 1 ELSE failed_attempts+1 END,locked_until=CASE WHEN locked_until>0 AND locked_until<=? THEN 0 WHEN failed_attempts+1>=5 THEN ? ELSE locked_until END WHERE id=? AND locked_until<=?").bind(now,now,now+900,u.id,now).run();
  return json({error:'Email atau password salah.'},401);
  }
+ if(system.maintenance_enabled&&u.role!=='ADMIN')return maintenanceResponse(json,system);
  await db.prepare("UPDATE m_user SET failed_attempts=0,locked_until=0 WHERE id=? AND locked_until<=?").bind(u.id,now).run();
  const fresh=await db.prepare("SELECT locked_until,password_hash FROM m_user WHERE id=? AND status='ACTIVE'").bind(u.id).first();
  if(!fresh||fresh.password_hash!==u.password_hash||fresh.locked_until>now)return json({error:'Silakan coba login kembali.'},429);
  const token=hex(crypto.getRandomValues(new Uint8Array(32)));
- const inserted=await db.prepare("INSERT INTO s_auth_token(id,user_id,token_hash,kind,expires_on,created_by,changed_by) SELECT ?,id,?,'SESSION',datetime('now','+1 day'),id,id FROM m_user WHERE id=? AND status='ACTIVE' AND password_hash=? AND locked_until<=?").bind(crypto.randomUUID(),await digest(token),u.id,u.password_hash,now).run();
- if(!inserted.meta.changes)return json({error:'Silakan coba login kembali.'},409);
+ const inserted=await db.prepare("INSERT INTO s_auth_token(id,user_id,token_hash,kind,expires_on,created_by,changed_by) SELECT ?,id,?,'SESSION',datetime('now','+1 day'),id,id FROM m_user WHERE id=? AND status='ACTIVE' AND password_hash=? AND locked_until<=? AND (role='ADMIN' OR EXISTS(SELECT 1 FROM s_system_setting WHERE id=1 AND maintenance_enabled=0))").bind(crypto.randomUUID(),await digest(token),u.id,u.password_hash,now).run();
+ if(!inserted.meta.changes){const live=await readSystem(db);if(live.maintenance_enabled&&u.role!=='ADMIN')return maintenanceResponse(json,live);return json({error:'Silakan coba login kembali.'},409);}
  return json({ok:true,name:u.name},200,{'Set-Cookie':'finplan_session='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400'});
  }catch{return json({error:'Request failed'},500)}
 }

@@ -1,7 +1,7 @@
 name: FinPlan regression tests
 on:
   push:
-    branches: [dev]
+    branches: [dev, feature/settings-admin-20261130]
     paths:
       - 'functions/**'
       - 'public/**'
@@ -20,6 +20,9 @@ jobs:
         with:
           node-version: '22'
       - name: Check API syntax
-        run: node --check 'functions/api/[[path]].js'
+        run: |
+          node --check 'functions/api/[[path]].js'
+          node --check 'functions/api/auth/[[action]].js'
+          node --check server/settings.js
       - name: Test FinPlan with isolated in-memory SQLite
-        run: node --test tests/finplan.test.mjs
+        run: node --test tests/*.test.mjs
