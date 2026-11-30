@@ -480,3 +480,32 @@ test("Invalid KPR payment must not create a draft plan or budget",async()=>{
  assert.equal(repeat.status,409);
  assert.equal((await get("transactions?period=2026-11")).length,1);
 });
+
+test("Future KPR payment creates December planning and destination distribution, not November",async()=>{
+ const call=fixture(),u={name:"KPR December",email:"kpr-december-bank@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(route,b)=>call(route,b,cookie);
+ const get=async route=>(await (await call(route,null,cookie)).json()).data;
+ const c=(await (await post("categories",{name:"KPR BNI",kind:"OBLIGATION",sort_order:1})).json()).id;
+ const b=(await (await post("accounts",{name:"BNI",kind:"BANK",account_number:"1234567890"})).json()).id;
+ const account=(await get("accounts?period=2026-12")).find(x=>x.id===b);
+ assert.equal(account.account_number,"1234567890");
+ const m=(await (await post("mortgage-schedule",{name:"Rumah",start_date:"2023-09-10",tenor:120,monthly_amount:5242387})).json()).id;
+ const body={obligation_id:m,category_id:c,account_id:b,installment_no:40,transaction_date:"2026-12-10",amount:5242387,idempotency_key:crypto.randomUUID()};
+ const paid=await post("mortgage-pay",body);
+ assert.equal(paid.status,201,await paid.clone().text());
+ assert.equal((await get("plans?period=2026-11")).length,0);
+ const plan=await get("plans?period=2026-12");assert.equal(plan.length,1);
+ const details=await get("plan-details?period=2026-12");assert.equal(details.length,1);
+ assert.equal(details[0].planned_amount,5242387);
+ assert.equal(details[0].obligation_id,m);
+ const ds=await get("distributions?period=2026-12");
+ assert.equal(ds.length,1);
+ assert.equal(ds[0].account_id,b);
+ assert.equal(ds[0].plan_detail_id,details[0].id);
+ assert.equal(ds[0].amount,5242387);
+ assert.equal(ds[0].transferred_on,null);
+ assert.equal((await get("transactions?period=2026-12")).filter(x=>x.kind==="KPR_PAYMENT").length,1);
+ const retry=await post("mortgage-pay",body);assert.equal(retry.status,200);
+ assert.equal((await get("distributions?period=2026-12")).length,1);
+});
