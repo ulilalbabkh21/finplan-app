@@ -19,6 +19,7 @@ function fixture(onDatabase) {
         bind(...args) {
           const statement = sqlite.prepare(sql);
           return {
+            isSelect: /^\s*SELECT\b/i.test(sql),
             first: () => statement.get(...args),
             run: () => ({ meta: statement.run(...args) }),
             all: () => ({ results: statement.all(...args) }),
@@ -29,7 +30,7 @@ function fixture(onDatabase) {
     batch(statements) {
       sqlite.exec("BEGIN");
       try {
-        const results = statements.map((stmt) => stmt.run());
+        const results = statements.map((stmt) => stmt.isSelect ? stmt.all() : stmt.run());
         sqlite.exec("COMMIT");
         return results;
       } catch (error) {
@@ -52,7 +53,7 @@ function fixture(onDatabase) {
     });
     const ctx = {
       request,
-      env: { DB: db, ALLOW_DEV_REGISTRATION: "true" },
+      env: { DB: db, ALLOW_DEV_REGISTRATION: "true", OWNER_SETUP_TOKEN: "qa-owner-setup-token" },
       params: isAuth
         ? { action: route.slice(5) }
         : { path: route.split("?")[0] },
@@ -628,4 +629,82 @@ test("distribution confirmation preserves previous transfers when new integrated
  const r=rows[0];assert.equal((await call("distributions/"+r.id+"?period=2026-12",null,cookie,"DELETE")).status,409);
  assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===bank).balance,5000000);
  assert.equal((await read("distribution-audit?period=2026-12")).filter(x=>x.event==="CONFIRMED").length,2);
+});
+
+test("settings preferences, owner maintenance, sessions and user isolation", async () => {
+ const call=fixture(), pass="finplan-test-pass", owner={name:"QA Owner",email:"owner-settings@example.invalid",password:pass,owner_token:"qa-owner-setup-token"}, ordinary={name:"QA User",email:"user-settings@example.invalid",password:pass};
+ assert.equal((await call("auth/register",owner)).status,201);
+ assert.equal((await call("auth/register",ordinary)).status,201);
+ const sign=async b=>(await call("auth/login",b)).headers.get("set-cookie").split(";")[0], a=await sign(owner),b=await sign(ordinary);
+ const read=async (path,cookie)=>(await (await call(path,null,cookie)).json()).data;
+ assert.equal((await read("settings",a)).profile.role,"ADMIN");
+ assert.equal((await read("settings",b)).profile.role,"USER");
+ assert.equal((await read("settings",b)).system,undefined);
+ assert.equal((await call("settings/admin/users",null,b)).status,403);
+ assert.equal((await call("settings/admin/maintenance",{enabled:true,expected:false,message:"QA"},b,"PATCH")).status,403);
+ assert.equal((await call("settings/preferences",{theme:"DARK",previous_amount:false,start_day:25},b,"PATCH")).status,200);
+ assert.equal((await read("settings",b)).preferences.theme,"DARK");
+ assert.equal((await read("settings",a)).preferences.theme,"LIGHT");
+ assert.equal((await call("settings/preferences",{theme:"PURPLE"},b,"PATCH")).status,400);
+ assert.equal((await call("settings/preferences",{role:"ADMIN"},b,"PATCH")).status,400);
+ assert.equal((await read("system-status","")).enabled,false);
+ assert.equal((await call("settings/admin/maintenance",{enabled:true,expected:false,message:"QA maintenance"},a,"PATCH")).status,200);
+ assert.equal((await read("system-status","")).enabled,true);
+ assert.equal((await call("categories",null,b)).status,503);
+ assert.equal((await call("categories",null,"")).status,503);
+ assert.equal((await call("auth/login",ordinary)).status,503);
+ assert.equal((await call("auth/login",owner)).status,200);
+ assert.equal((await call("categories",null,a)).status,200);
+ assert.equal((await call("settings/admin/maintenance",{enabled:false,expected:true,message:"QA maintenance"},a,"PATCH")).status,200);
+ assert.equal((await call("categories",null,b)).status,200);
+ assert.equal((await read("settings/admin/audit",a)).length,2);
+ const user=(await read("settings/admin/users",a)).users.find(u=>u.role==="USER");
+ assert.equal((await call("settings/admin/users/"+user.id,{status:"INACTIVE",expected:"ACTIVE"},a,"PATCH")).status,200);
+ assert.equal((await call("categories",null,b)).status,401);
+ assert.equal((await call("settings/admin/users/"+user.id,{status:"ACTIVE",expected:"INACTIVE"},a,"PATCH")).status,200);
+ const c=await sign(ordinary);
+ assert.equal((await read("settings/sessions",c)).length,1);
+ assert.equal((await call("categories",{name:"Private QA category",kind:"INCOME",sort_order:1,parent_id:null},a)).status,201);
+ const backup=await read("settings/export",c);
+ assert.equal(backup.profile.email,ordinary.email);
+ assert.equal(backup.profile.password_hash,undefined);
+ assert.equal(backup.tables.s_auth_token,undefined);
+ assert.equal(backup.tables.m_category.length,0);
+ assert.equal((await call("settings/logout-all",{},c)).status,200);
+ assert.equal((await call("categories",null,c)).status,401);
+});
+test("reset requires password and rejects linked or changed financial data", async()=>{
+ const call=fixture(), u={name:"Reset QA",email:"reset-settings@example.invalid",password:"finplan-test-pass"};
+ await call("auth/register",u);const c=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const category=await (await call("categories",{name:"Salary",kind:"INCOME",sort_order:1,parent_id:null},c)).json();
+ const r=await call("transactions",{transaction_date:"2026-11-01",kind:"INCOME",amount:1000,category_id:category.id,idempotency_key:crypto.randomUUID()},c);
+ assert.equal(r.status,201);
+ const read=async path=>(await (await call(path,null,c)).json()).data;
+ const preview=await read("settings/reset-preview");assert.equal(preview.total,1);assert.equal(preview.allowed,true);
+ const payload={confirmation:"RESET TRANSAKSI",backup:true,expected_count:1,password:"wrong"};
+ assert.equal((await call("settings/reset-transactions",payload,c)).status,403);
+ assert.equal((await call("settings/reset-transactions",{...payload,password:u.password,expected_count:2},c)).status,409);
+ assert.equal((await read("settings/reset-preview")).total,1);
+ assert.equal((await call("settings/reset-transactions",{...payload,password:u.password},c)).status,200);
+ assert.equal((await read("settings/reset-preview")).total,0);
+ assert.equal((await read("categories")).length,1);
+ const plan=await (await call("plans",{year:2026,month:11},c)).json();
+ const detail=await (await call("plan-details",{plan_id:plan.id,category_id:category.id,planned_amount:1000},c)).json();
+ assert.equal((await call("transactions",{transaction_date:"2026-11-02",kind:"INCOME",amount:1000,category_id:category.id,plan_detail_id:detail.id,idempotency_key:crypto.randomUUID()},c)).status,201);
+ const blocked=await read("settings/reset-preview");assert.equal(blocked.allowed,false);assert.equal(blocked.linked,1);
+ assert.equal((await call("settings/reset-transactions",{...payload,password:u.password},c)).status,409);
+ assert.equal((await read("transactions?period=2026-11")).length,1);
+});
+test("XLSX output uses ZIP and escapes all user text as literal cells",async()=>{
+ const {makeWorkbook}=await import("../public/assets/js/settings-export.js");
+ const blob=makeWorkbook({profile:{name:"QA"},tables:{test_data:[{label:"=1+1 & <x>",amount:1000}]}});
+ const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
+ assert.equal(view.getUint32(0,true),0x04034b50);
+ assert.equal(view.getUint32(bytes.length-22,true),0x06054b50);
+ const source=new TextDecoder().decode(bytes);
+ assert.ok(source.includes("xl/worksheets/sheet2.xml"));
+ assert.ok(source.includes('t="inlineStr"'));
+ assert.ok(source.includes("=1+1 &amp; &lt;x&gt;"));
+ assert.ok(!source.includes("<f>"));
+ assert.ok(source.includes("<v>1000</v>"));
 });

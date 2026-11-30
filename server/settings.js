@@ -100,7 +100,7 @@ export async function settingsRoute({request,db,uid,role,hash,route,json,system}
   return changed.meta.changes?json({ok:true}):json({error:'Akun berubah atau tidak dapat dikelola'},409);
  }
  if(route==='settings/admin/audit'&&method==='GET'){
-  const rows=await db.prepare("SELECT a.event,a.target_id,a.detail,a.created_on,u.name AS actor FROM s_settings_audit a JOIN m_user u ON u.id=a.actor_id WHERE a.event!='RESET_TRANSACTIONS' ORDER BY a.created_on DESC,a.id DESC LIMIT 50").bind().all();
+  const rows=await db.prepare("SELECT a.event,a.target_id,a.detail,a.created_on,u.name AS actor,target.name AS target_name FROM s_settings_audit a JOIN m_user u ON u.id=a.actor_id LEFT JOIN m_user target ON target.id=a.target_id WHERE a.event!='RESET_TRANSACTIONS' ORDER BY a.created_on DESC,a.id DESC LIMIT 50").bind().all();
   return json({data:rows.results});
  }
  return json({error:'Pengaturan tidak ditemukan'},404);
