@@ -163,7 +163,11 @@ function login() {
 }
 async function show() {
   const ticket = ++seq;
-  const id = routes.some((r) => r[0] === location.hash.slice(1))
+  const detailMatch = /^#distribution\/bank\/([^/?#]+)(?:\?period=(\d{4}-(?:0[1-9]|1[0-2]))&from=(planning|distribution))?$/.exec(location.hash);
+  const detailBankId = detailMatch ? detailMatch[1] : null;
+  const detailFrom = detailMatch?.[3] || "distribution";
+  if(detailMatch?.[2])period=detailMatch[2];
+  const id = detailBankId ? "distribution" : routes.some((r) => r[0] === location.hash.slice(1))
     ? location.hash.slice(1)
     : "dashboard";
   try {
@@ -211,9 +215,8 @@ async function show() {
       }).join("");
       const bankModel=bankAllocationBreakdown(accounts,dist,budget);
       const bankSegments=bankDonutSegments(bankModel.rows);
-      const showBankDetail=id=>{
-        const el=document.getElementById("dist-bank-"+id);
-        if(el){el.open=true;el.scrollIntoView({behavior:"smooth",block:"start"});}
+      const showBankDetail=bankId=>{
+        location.hash="distribution/bank/"+encodeURIComponent(bankId)+"?period="+period+"&from="+(mode==="planning"?"planning":"distribution");
       };
       const percentLabel=n=>n.toLocaleString("id-ID",{maximumFractionDigits:1})+"%";
       const confirmBank=bank=>dialog("Konfirmasi transfer · "+bank.name,
@@ -251,7 +254,7 @@ async function show() {
           '<div class="dist-bank-actions">'+action("bank-detail-"+bank.id,"Lihat detail",()=>showBankDetail(bank.id))+
           (mode==="transfer"&&open&&bank.pending>0?action("confirm-bank-"+bank.id,"Konfirmasi transfer",()=>confirmBank(bank)):"")+'</div></div>';
       }).join("");
-      const detailBlocks=bankModel.rows.map(bank=>{
+      const detailBlocks=mode==="detail"?bankModel.rows.filter(bank=>encodeURIComponent(bank.id)===detailBankId).map(bank=>{
         const items=bank.entries.map(x=>{
           const c=cats.find(v=>v.id===eligible.find(d=>d.id===x.plan_detail_id)?.category_id);
           const label=c?.parent_id?catName(c.parent_id)+" / "+c.name:c?.name||"Pos anggaran";
@@ -259,7 +262,7 @@ async function show() {
           (open&&x.transferred_on?action("reverse-"+x.id,"Batalkan konfirmasi",()=>cancelTransfer(bank,x)):"")+'</div></div>';
         }).join("");
         const history=audit.filter(v=>v.account_id===bank.id&&bank.entries.some(x=>x.id===v.distribution_id));
-        return '<details class="dist-bank-detail" id="dist-bank-'+esc(bank.id)+'"><summary><span>'+icon("wallet")+' <strong>'+esc(bank.name)+'</strong><small>'+bank.entries.length+' pos · '+percentLabel(bank.percentage)+'</small></span>'+icon("chevron")+'</summary>'+
+        return '<section class="panel dist-bank-detail"><div class="dist-bank-top"><div class="dist-bank-name"><span class="dist-bank-icon">'+icon("wallet")+'</span><div><h2>'+esc(bank.name)+'</h2><small>'+bank.entries.length+' pos · '+percentLabel(bank.percentage)+' dari dana dialokasikan</small></div></div></div>'+
           '<div class="dist-detail-content"><div class="dist-detail-amount"><small>Total distribusi</small><strong>'+rp(bank.total)+'</strong></div>'+
           '<div class="dist-bank-values"><div><small>Sudah transfer</small><strong>'+rp(bank.transferred)+'</strong></div><div><small>Belum transfer</small><strong>'+rp(bank.pending)+'</strong></div></div>'+
           '<h3>Rincian subkategori</h3>'+items+
@@ -267,9 +270,9 @@ async function show() {
           (history.map(v=>'<div class="dist-audit-row"><span>'+esc(v.event==="CONFIRMED"?"Dikonfirmasi":"Konfirmasi dibatalkan")+' · '+esc(stamp(v.created_on))+'</span><strong>'+rp(v.amount)+'</strong></div>').join("")||'<p>Belum ada riwayat konfirmasi.</p>')+'</details>'+
           '<div class="dist-bank-actions">'+(open&&bank.pending>0?action("detail-confirm-"+bank.id,"Konfirmasi transfer",()=>confirmBank(bank)):"")+
           (bank.pending>0?action("copy-"+bank.id,"Salin nominal",()=>navigator.clipboard.writeText(String(bank.pending))):"")+'</div>'+
-          '<p class="muted">Konfirmasi distribusi tidak otomatis memengaruhi saldo atau realisasi pengeluaran.</p></div></details>';
-      }).join("");
-      const bankDetailPanel=bankModel.rows.length?panel("Detail Distribusi",'<p class="muted">Pilih rekening untuk melihat asal anggaran, status, dan riwayat transfer.</p>'+detailBlocks):"";
+          '<p class="muted">Konfirmasi distribusi tidak otomatis memengaruhi saldo atau realisasi pengeluaran.</p></div></section>';
+      }).join(""):"";
+      if(mode==="detail")return '<div class="dist-bank-actions"><button type="button" data-action="dist-back">'+icon("back")+' Kembali ke '+(detailFrom==="planning"?"Rencana Bulanan":"Distribusi Dana")+'</button></div>'+ (actions["dist-back"]=()=>{location.hash=detailFrom;},"") +(detailBlocks||panel("Rekening tidak ditemukan","<p>Tidak ada distribusi untuk rekening ini pada periode terpilih.</p>"));
       const distributionLine=(label,value)=>'<div class="split" style="gap:12px;align-items:center;justify-content:space-between;padding:8px 0"><span>'+esc(label)+'</span><strong style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">'+rp(value)+'</strong></div>';
       const percent=budget>0?Math.min(100,Math.max(0,allocated/budget*100)):0;
       const overview=panel("Ringkasan distribusi",distributionLine("Total anggaran",budget)+distributionLine("Sudah dialokasikan",allocated)+distributionLine("Belum dialokasikan",Math.max(0,budget-allocated))+(allocated>budget?'<p role="alert">Distribusi melebihi anggaran '+rp(allocated-budget)+'.</p>':'')+distributionLine("Sudah transfer",sent)+distributionLine("Belum transfer",allocated-sent)+'<progress style="width:100%;accent-color:#18365b" max="100" value="'+percent+'"></progress><small>'+Math.round(percent)+'% anggaran dialokasikan</small>'+(mode==="planning"&&open&&eligible.some(d=>d.planned_amount>sum(dist.filter(x=>x.plan_detail_id===d.id))&&defaultFor(cats.find(c=>c.id===d.category_id)))?action("apply-default-distributions","Terapkan rekening default",()=>dialog("Distribusi sesuai default","<p>Seluruh sisa anggaran yang memiliki rekening default aktif akan dialokasikan. Distribusi lama tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):""));const allocation=panel("Distribusi Dana",!p?'<p>Buat perencanaan terlebih dahulu.</p>':(!targets.length?'<p>Tambahkan rekening aktif di Master Rekening.</p>':'')+(groups||'<p>Belum ada anggaran.</p>'));const waiting=eligible.map(d=>({...d,remaining:Math.max(0,d.planned_amount-sum(dist.filter(x=>x.plan_detail_id===d.id)))})).filter(d=>d.remaining>0);
@@ -285,7 +288,7 @@ async function show() {
        (waiting.length&&open&&defaults.some(x=>targets.some(a=>a.id===x.account_id))?action("dist-auto","Gunakan rekening default",()=>dialog("Terapkan rekening default","<p>Alokasikan sisa anggaran ke rekening default yang aktif. Alokasi sebelumnya tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):"")
       );
       const banking=panel("Ringkasan Perbankan",recap||'<div class="dist-empty"><strong>Belum ada distribusi.</strong><p>Gunakan bagian Atur Distribusi ke Rekening untuk membagi anggaran berdasarkan subkategori.</p></div>');
-      return mode==="transfer"?chart+banking+bankDetailPanel+(waiting.length?setup:""):overview+allocation+banking;
+      return mode==="transfer"?chart+banking+(waiting.length?setup:""):overview+allocation+banking;
 
     }
     if (id === "master") {
@@ -325,7 +328,7 @@ async function show() {
       content=panel("Master Rekening",action("acc","Tambah rekening",()=>accEdit())+
         (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Edit",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
     } else if(id==="distribution"){
-      content=await distributionPanels("transfer");
+      content=await distributionPanels(detailBankId?"detail":"transfer");
     } else if (
       ["planning", "allocation", "realization", "dashboard"].includes(id)
     ) {
@@ -1074,13 +1077,14 @@ function budgetCalculator(input){
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
-      (id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
+      (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
       '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","realization","reports"].includes(id)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelector('[data-action="debt-tab-'+debtTab+'"]')?.setAttribute("aria-current","page");
-    root.querySelector("#period").onclick = pickPeriod;
+    root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
+    if(detailBankId){root.querySelector("#period").disabled=true;root.querySelector("#period").title="Ubah periode melalui halaman ringkasan";}
     const toggle=root.querySelector("#menu-toggle"),sheet=root.querySelector("#menu-sheet"),overlay=root.querySelector("#menu-overlay");
     const setMenu=open=>{sheet.hidden=overlay.hidden=!open;toggle.setAttribute("aria-expanded",String(open));};
     toggle.onclick=()=>setMenu(sheet.hidden);
@@ -1103,6 +1107,6 @@ function budgetCalculator(input){
     root.append(b);
   }
 }
-window.addEventListener("hashchange", show);
+window.addEventListener("hashchange", e=>{if(location.hash.startsWith("#distribution/bank/")||e.oldURL.includes("#distribution/bank/"))window.scrollTo(0,0);show();});
 window.addEventListener("finplan-refresh", show);
 show();
