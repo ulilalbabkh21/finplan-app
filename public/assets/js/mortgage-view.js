@@ -187,10 +187,10 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
     const options=unpaid.map(x=>'<option value="'+x.installment_no+'">Cicilan ke-'+x.installment_no+' · '+(x.period||"—")+' · Sisa '+rp(x.remaining)+'</option>').join("");
     const cats=choices.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");
     const banks=destinationAccounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+(a.account_number?' · '+esc(a.account_number):' · nomor belum diisi')+'</option>').join("");
-    const markup='<p class="muted">Pilih cicilan, rekening tujuan, dan tanggal bayar. Rencana Bulanan otomatis mengikuti bulan yang kamu pilih.</p>'+
+    const markup='<p class="muted">Pilih cicilan, bank, dan tanggal bayar. Rencana Bulanan otomatis mengikuti bulan yang kamu pilih.</p>'+
      '<label>Cicilan<select name="installment_no" required>'+options+'</select></label>'+
      '<label>Subkategori perencanaan<select name="category_id" required>'+cats+'</select></label>'+
-     '<label>Rekening tujuan<select name="account_id" required>'+banks+'</select></label>'+
+     '<label>Bank<select name="account_id" required>'+banks+'</select></label>'+
      '<small class="muted" data-account-hint></small>'+
      '<label>Nominal dibayar (Rp)<input name="amount" data-amount type="text" required inputmode="numeric" value="'+chosen.remaining.toLocaleString("id-ID")+'"></label>'+
      '<label>Tanggal pembayaran<input name="transaction_date" type="date" required min="'+esc(m.start_date)+'" value="'+dueDate(chosen)+'"></label>'+
@@ -205,7 +205,7 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
     const accountSelect=d.querySelector('[name="account_id"]'),accountHint=d.querySelector("[data-account-hint]");
     const refreshAccount=()=>{
      const account=destinationAccounts.find(a=>a.id===accountSelect.value);
-     accountHint.textContent=account?.account_number?"Nomor rekening tujuan: "+account.account_number:"Nomor rekening belum diisi. Isi lewat Master Rekening ya.";
+     accountHint.textContent=account?.account_number?"Nomor rekening bank: "+account.account_number:"Nomor rekening belum diisi. Isi lewat Master Rekening ya.";
     };
     accountSelect.onchange=refreshAccount;refreshAccount();
     const number=d.querySelector('[name="installment_no"]'),amount=d.querySelector('[name="amount"]'),paymentDate=d.querySelector('[name="transaction_date"]');
@@ -217,7 +217,7 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
     };
    })
    :"";
-  const paymentAction=pay?'<div class="kpr-direct-pay">'+pay+'<div class="kpr-payment-note kpr-compact-note"><span class="kpr-circle">✓</span><div><strong>Praktis, kan?</strong><p>Setelah kamu bayar di sini, datanya otomatis masuk ke Perencanaan sesuai bulan pembayaran, lho! Rekening tujuan juga ikut terisi.</p></div></div></div>':"";
+  const paymentAction=pay?'<div class="kpr-direct-pay">'+pay+'<div class="kpr-payment-note kpr-compact-note"><span class="kpr-circle">✓</span><div><strong>Praktis, kan?</strong><p>Setelah kamu bayar di sini, datanya otomatis masuk ke Perencanaan sesuai bulan pembayaran, lho! Bank pilihanmu juga ikut terisi.</p></div></div></div>':"";
   const rates=(schedule.rates||[]).filter(r=>r.obligation_id===m.id);
   const years=mortgageYearRanges(model);
   const yearEditor=yearRangesEditor({mortgage:m,model,action,dialog,api,rp,esc});
