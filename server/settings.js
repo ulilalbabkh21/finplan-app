@@ -45,7 +45,7 @@ export async function settingsRoute({request,db,uid,role,hash,route,json,system}
  if(route.startsWith('settings/admin/')&&!admin)return json({error:'Akses khusus admin.'},403);
  if(route==='settings'){
   if(method!=='GET')return json({error:'Metode tidak tersedia'},405);
-  const row=await db.prepare("SELECT u.name,u.email,u.role,u.status,s.timezone,s.currency,s.preferences_json FROM m_user u JOIN m_user_setting s ON s.user_id=u.id WHERE u.id=?").bind(uid).first();
+  const row=await db.prepare("SELECT u.id,u.name,u.email,u.role,u.status,s.timezone,s.currency,s.preferences_json FROM m_user u JOIN m_user_setting s ON s.user_id=u.id WHERE u.id=?").bind(uid).first();
   if(!row)return json({error:'Profil tidak tersedia'},404);
   const {preferences_json,...profile}=row;
   return json({data:{profile,preferences:normalizePreferences(preferences_json),...(admin?{system}:{})}});

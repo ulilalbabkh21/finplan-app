@@ -40,7 +40,7 @@ function fixture(onDatabase,beforeBatch) {
       }
     },
   };
-  return async (route, body, cookie = "", method = body ? "POST" : "GET") => {
+  return async (route, body, cookie = "", method = body ? "POST" : "GET", extraHeaders = {}) => {
     const isAuth = route.startsWith("auth/");
     const origin = "https://finplan.test";
     const request = new Request(origin + "/api/" + route, {
@@ -49,6 +49,7 @@ function fixture(onDatabase,beforeBatch) {
         Origin: origin,
         Cookie: cookie,
         "Content-Type": "application/json",
+        ...extraHeaders,
       },
       body: body ? JSON.stringify(route==="auth/register"?{...body,confirm:body.password}:body) : undefined,
     });
@@ -902,4 +903,45 @@ test("T2: KPR bank conflict introduced between validation and atomic batch rolls
  assert.equal((await post("mortgage-pay",{...req,account_id:a,idempotency_key:crypto.randomUUID()})).status,201);
  assert.equal((await read("transactions?period=2026-12")).length,2);
  assert.equal((await read("distributions?period=2026-12")).length,1);
+});
+
+test("S1: cross-account session context rejects all financial writes and reads without changing output",async()=>{
+ const call=fixture(),pass="finplan-test-pass",u={name:"QA A",email:"sec-a@example.invalid",password:pass,owner_token:"qa-owner-setup-token"},v={name:"QA B",email:"sec-b@example.invalid",password:pass};
+ assert.equal((await call("auth/register",u)).status,201);assert.equal((await call("auth/register",v)).status,201);
+ const login=async x=>(await call("auth/login",x)).headers.get("set-cookie").split(";")[0],a=await login(u),b=await login(v);
+ const read=async(r,c)=>(await (await call(r,null,c)).json()).data;
+ const aid=(await read("settings",a)).profile.id,bid=(await read("settings",b)).profile.id;
+ assert.notEqual(aid,bid);const header={"X-FinPlan-User":aid};
+ const cat=(await (await call("categories",{name:"Income A",kind:"INCOME"},a)).json()).id;
+ const plan=(await (await call("plans",{year:2026,month:12},a)).json()).id;
+ const d=(await (await call("plan-details",{plan_id:plan,category_id:cat,planned_amount:500000},a)).json()).id;
+ const dataBefore=await read("report-data?period=2026-12",a);
+ for(const route of ["report-data?period=2026-12","categories","settings","settings/export","settings/admin/users","transactions?period=2026-12"]){
+   const r=await call(route,null,b,"GET",header);assert.equal(r.status,409,route);assert.equal((await r.json()).code,"SESSION_CHANGED");
+ }
+ assert.equal((await call("plan-details/"+d,{planned_amount:1},b,"PATCH",header)).status,409);
+ assert.equal((await call("plan-details/"+d,{planned_amount:1},b,"PATCH")).status,409);
+ assert.equal((await call("categories",{name:"New",kind:"INCOME"},b,"POST",header)).status,409);
+ assert.equal((await call("categories",{name:"New",kind:"INCOME"},a,"POST",{Origin:"https://other.invalid"})).status,403);
+ assert.equal((await call("auth/me",null,b,"GET",header)).status,409);
+ assert.equal((await call("auth/change-password",{current_password:pass,password:"replacement-password"},b,"POST",header)).status,409);
+ assert.equal((await call("auth/logout",{},b,"POST",header)).status,409);
+ assert.equal((await call("auth/me",null,b,"GET",{"X-FinPlan-User":bid})).status,200);
+ assert.deepEqual(await read("report-data?period=2026-12",a),dataBefore);
+ assert.equal((await read("categories",b)).length,0);
+ assert.equal((await read("plans?period=2026-12",b)).length,0);
+ assert.equal((await call("settings/admin/users",null,b)).status,403);
+ assert.equal((await call("report-data?period=2026-12",null,"")).status,401);
+});
+test("S2: password change refuses a session revoked during password verification",async()=>{
+ let db,inject=null;const call=fixture(x=>db=x,x=>{if(inject){const f=inject;inject=null;f(x)}}),u={name:"QA revoked",email:"sec-revoke@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const c=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const uid=db.prepare("SELECT id FROM m_user WHERE email=?").get(u.email).id;
+ const before=db.prepare("SELECT password_hash FROM m_user WHERE id=?").get(uid).password_hash;
+ inject=x=>x.prepare("UPDATE s_auth_token SET revoked_on=CURRENT_TIMESTAMP WHERE user_id=? AND kind='SESSION'").run(uid);
+ const r=await call("auth/change-password",{current_password:u.password,password:"replacement-password"},c);
+ assert.equal(r.status,409);
+ assert.equal(db.prepare("SELECT password_hash FROM m_user WHERE id=?").get(uid).password_hash,before);
+ assert.equal((await call("auth/me",null,c)).status,401);
 });

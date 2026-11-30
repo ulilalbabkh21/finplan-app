@@ -8,18 +8,19 @@ async function digest(t){return hex(await crypto.subtle.digest('SHA-256',new Tex
 export async function onRequest({request,env,params,waitUntil}){
  if(!env.DB)return json({error:'Unavailable'},503);
  const actionName=Array.isArray(params.action)?params.action.join('/'):params.action;
+ const expectedUser=request.headers.get('X-FinPlan-User');
  if(request.method==='GET'&&actionName==='me'){
  try{const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!t)return json({error:'Silakan login.'},401);
  const u=await env.DB.prepare("SELECT u.id,u.name,u.email,u.role,u.email_verified_on,s.maintenance_enabled,s.maintenance_message,s.changed_on FROM m_user u JOIN s_auth_token t ON t.user_id=u.id CROSS JOIN s_system_setting s WHERE s.id=1 AND t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
  const s=u||await readSystem(env.DB);if(s.maintenance_enabled&&u?.role!=='ADMIN')return maintenanceResponse(json,s);
- if(!u)return json({error:'Silakan login.'},401);const {maintenance_enabled,maintenance_message,changed_on,...user}=u;return json({user});}catch{return json({error:'Layanan tidak tersedia.'},503);}
+ if(!u)return json({error:'Silakan login.'},401);if(expectedUser&&expectedUser!==u.id)return json({code:'SESSION_CHANGED',error:'Akun pada browser telah berganti. Silakan masuk kembali.'},409);const {maintenance_enabled,maintenance_message,changed_on,...user}=u;return json({user});}catch{return json({error:'Layanan tidak tersedia.'},503);}
  }
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
  if(request.headers.get('Origin')!==new URL(request.url).origin)return json({error:'Invalid origin'},403);
  const action=Array.isArray(params.action)?params.action.join('/'):params.action,db=env.DB;
  try{
- if(action==='logout'){const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];if(t)await db.prepare("UPDATE s_auth_token SET revoked_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=user_id WHERE token_hash=? AND kind='SESSION'").bind(await digest(t)).run();return json({ok:true},200,{'Set-Cookie':'finplan_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});}
+ if(action==='logout'){const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];if(t&&expectedUser){const owner=await db.prepare("SELECT user_id FROM s_auth_token WHERE token_hash=? AND kind='SESSION'").bind(await digest(t)).first();if(owner&&owner.user_id!==expectedUser)return json({code:'SESSION_CHANGED',error:'Akun pada browser telah berganti. Silakan masuk kembali.'},409);}if(t)await db.prepare("UPDATE s_auth_token SET revoked_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=user_id WHERE token_hash=? AND kind='SESSION'").bind(await digest(t)).run();return json({ok:true},200,{'Set-Cookie':'finplan_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});}
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  const raw=await request.text();if(raw.length>8000)return json({error:'Too large'},413);
  let b;try{b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
@@ -32,11 +33,12 @@ export async function onRequest({request,env,params,waitUntil}){
  if(!b||typeof b.current_password!=='string'||b.current_password.length>128||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Invalid password'},400);
  const u=await db.prepare("SELECT u.id,u.password_hash,u.role FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
  if(!u)return json({error:'Authentication required'},401);
+ if(expectedUser&&expectedUser!==u.id)return json({code:'SESSION_CHANGED',error:'Akun pada browser telah berganti. Silakan masuk kembali.'},409);
  if(system.maintenance_enabled&&u.role!=='ADMIN')return maintenanceResponse(json,system);
  const [salt,expected]=u.password_hash.split(':');const actual=await derive(b.current_password,salt);let diff=actual.length^expected.length;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^(expected.charCodeAt(i)||0);
  if(diff)return json({error:'Invalid current password'},400);
  const next=hex(crypto.getRandomValues(new Uint8Array(16))),hash=next+':'+await derive(b.password,next);
- const result=await db.batch([db.prepare("UPDATE m_user SET password_hash=?,changed_on=CURRENT_TIMESTAMP,changed_by=id WHERE id=? AND password_hash=?").bind(hash,u.id,u.password_hash),db.prepare("UPDATE s_auth_token SET revoked_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=user_id WHERE user_id=? AND revoked_on IS NULL AND changes()=1").bind(u.id)]);
+ const result=await db.batch([db.prepare("UPDATE m_user SET password_hash=?,changed_on=CURRENT_TIMESTAMP,changed_by=id WHERE id=? AND password_hash=? AND status='ACTIVE' AND EXISTS(SELECT 1 FROM s_auth_token t WHERE t.user_id=m_user.id AND t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP) AND (role='ADMIN' OR EXISTS(SELECT 1 FROM s_system_setting WHERE id=1 AND maintenance_enabled=0))").bind(hash,u.id,u.password_hash,await digest(t)),db.prepare("UPDATE s_auth_token SET revoked_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=user_id WHERE user_id=? AND revoked_on IS NULL AND changes()=1").bind(u.id)]);
  if(!result[0].meta.changes)return json({error:'Password changed concurrently'},409);
  return json({ok:true},200,{'Set-Cookie':'finplan_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
  }

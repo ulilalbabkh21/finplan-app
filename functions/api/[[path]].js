@@ -20,6 +20,8 @@ export async function onRequest({request,env,params}){
  if(!session){const s=await readSystem(env.DB);return s.maintenance_enabled?maintenanceResponse(json,s):json({error:'Authentication required'},401);}
  if(session.maintenance_enabled&&session.role!=='ADMIN')return maintenanceResponse(json,session);
  const uid=session.user_id;
+ const expectedUser=request.headers.get('X-FinPlan-User');
+ if(expectedUser&&expectedUser!==uid)return json({code:'SESSION_CHANGED',error:'Akun pada browser telah berganti. Silakan masuk kembali.'},409);
  if(request.method!=='GET'){
  if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid origin'},403);
  if(!['POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);

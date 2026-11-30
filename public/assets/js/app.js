@@ -122,12 +122,8 @@ async function api(path, method = "GET", body) {
     method,
     credentials: "same-origin",
     cache: "no-store",
-    ...(body
-      ? {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {}),
+    headers:{...(body?{"Content-Type":"application/json"}:{}),...(currentSettings?.profile?.id&&(!path.startsWith('auth/')||['auth/me','auth/change-password','auth/logout'].includes(path))&&path!=='system-status'?{'X-FinPlan-User':currentSettings.profile.id}:{})},
+    ...(body?{body:JSON.stringify(body)}:{}),
   });
   let j;
   try {
@@ -140,6 +136,7 @@ async function api(path, method = "GET", body) {
     const e = Error(uiMessage(j.error || "Belum berhasil. Silakan coba lagi."));
     e.status = r.status; e.code=j.code;
     if(j.code==="MAINTENANCE")displayMaintenance(j.error);
+    if(j.code==='SESSION_CHANGED'){login();notify(e.message,'error');}
     throw e;
   }
   if(!path.startsWith('auth/')||path==='auth/me')lastServerCheck=Date.now();
@@ -297,7 +294,7 @@ function beginPending(id,detailBankId,renderKey){
 }
 function login() {
   clearReadCache();++seq;finishPending();delete root.dataset.renderedKey;
-  currentSettings=null;applyTheme("LIGHT");
+  currentSettings=null;document.querySelectorAll('dialog').forEach(d=>{if(d.open)d.close();else d.remove();});applyTheme("LIGHT");
   resetPeriod();resetVisibility();
   root.innerHTML = auth();
   authMount();
@@ -322,6 +319,8 @@ async function show() {
     beginPending(id,detailBankId,renderKey);
     const settings=await loadSettings(id==="settings");
     if(ticket!==seq)return;
+    if(currentSettings?.profile?.id&&currentSettings.profile.id!==settings.profile.id){login();return;}
+    currentSettings=settings;
     const [cats,reportData] = await Promise.all([["dashboard","settings"].includes(id)?Promise.resolve([]):get("categories"),["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
     if (ticket !== seq) return;
     currentSettings=settings;applyTheme(settings.preferences.theme);
@@ -1121,6 +1120,6 @@ window.addEventListener("hashchange", e=>{historyPage=0;assetHistoryPage=0;if(lo
 window.addEventListener("finplan-refresh", ()=>{clearReadCache();show();});
 window.addEventListener("finplan-maintenance",e=>displayMaintenance(e.detail));
 let maintenanceCheckRunning=false;
-async function checkMaintenance(force=false){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;if(!force&&!root.querySelector('.fin-maintenance')&&Date.now()-lastServerCheck<60000)return;maintenanceCheckRunning=true;try{const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch{}finally{maintenanceCheckRunning=false;}}
+async function checkMaintenance(force=false){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;if(!force&&!root.querySelector('.fin-maintenance')&&Date.now()-lastServerCheck<60000)return;maintenanceCheckRunning=true;try{if(currentSettings?.profile?.id&&!root.querySelector('.fin-maintenance'))await api('auth/me');const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch(e){if(e.status===401)login();}finally{maintenanceCheckRunning=false;}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)clearReadCache();checkMaintenance(true);});setInterval(checkMaintenance,60000);
 show();
