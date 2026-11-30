@@ -407,3 +407,17 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .kpr-direct-pay button:hover{background:#0d2b55}
 .kpr-direct-pay small{line-height:1.45;font-size:12px;color:#526d89}
 @media(max-width:560px){.kpr-direct-pay{flex-direction:column;align-items:stretch}.kpr-direct-pay button{width:100%}.kpr-direct-pay small{text-align:center}}
+
+/* Asset allocation calculator */
+.asset-alloc-rows{display:grid;gap:10px;min-width:0}
+.asset-alloc-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border:1px solid #dce5f0;background:#f8faff;border-radius:12px;min-width:0}
+.asset-alloc-row>strong,.asset-alloc-row>.split{grid-column:1/-1;color:#173b69}
+.asset-alloc-row label{min-width:0;display:block;font-size:12px;color:#47617d}
+.asset-alloc-row label[hidden]{display:none}
+.asset-alloc-totals{padding:12px;background:#eaf1fa;border-radius:12px;color:#173b69}
+.asset-alloc-totals .split{display:flex;justify-content:space-between;gap:8px;padding:6px 0}
+.asset-alloc-totals strong{overflow-wrap:anywhere;text-align:right}
+.asset-alloc-dialog label.asset-check{display:flex;align-items:center;gap:9px;background:transparent;padding:4px;font-size:12px}
+.asset-alloc-dialog label.asset-check[hidden]{display:none}
+.asset-alloc-dialog .asset-check input{width:18px;height:18px;min-height:18px;flex:none;accent-color:#193b69}
+@media(max-width:480px){.asset-alloc-row{grid-template-columns:minmax(0,1fr)}}
