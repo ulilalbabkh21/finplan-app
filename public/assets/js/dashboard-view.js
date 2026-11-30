@@ -1,5 +1,5 @@
-import {reportModel} from "./report-view.js?v=20261130-reconcile-v1";
-import {mortgageModel} from "./mortgage-view.js?v=20261130-reconcile-v1";
+import {reportModel} from "./report-view.js?v=20261130-reconcile-v2";
+import {mortgageModel} from "./mortgage-view.js?v=20261130-reconcile-v2";
 const sum=(xs,k)=>xs.reduce((n,x)=>n+Number(x[k]||0),0);
 const ratio=(a,b)=>b>0?a/b*100:null;
 const pad=n=>String(n).padStart(2,"0");
@@ -9,6 +9,7 @@ export function dashboardModel(data,carry){
  const m=reportModel(data),v=m.current,p=data.period;carry=carry??v.carry;const available=v.income+Number(carry||0),horizon=addMonth(p,1);
  const paymentRows=data.payments.filter(x=>x.period==="OPEN"||x.period<=p);
  const totals=new Map();for(const x of paymentRows){const k=x.obligation_id+":"+x.installment_no;totals.set(k,(totals.get(k)||0)+Number(x.amount||0));}
+ const laterPaid=new Map();for(const x of data.payments.filter(x=>x.period!=="OPEN"&&x.period>p)){const key=x.obligation_id+":"+x.installment_no;laterPaid.set(key,(laterPaid.get(key)||0)+Number(x.amount||0));}
  const due=[],balances={KPR:0,DEBT:0,CREDIT_CARD:0,RECEIVABLE:0};
  for(const o of data.obligations){
   const start=(o.start_date||o.effective_date||o.created_on||"").slice(0,7);if(start&&start>horizon)continue;const activeInPeriod=!start||start<=p;
@@ -17,7 +18,7 @@ export function dashboardModel(data,carry){
    const model=mortgageModel({rates:data.rates,payments:Array.from(payments,([installment_no,paid_amount])=>({obligation_id:o.id,installment_no,paid_amount}))},o,p);
    if(activeInPeriod)balances.KPR+=model.remaining;
    const next=model.rows.find(r=>r.remaining>0&&r.period<=horizon);
-   if(next&&o.status==="ACTIVE")due.push({name:o.name,kind:o.kind,date:dateAt(next.period,o.start_date?.slice(8,10)),amount:next.remaining});
+   if(next&&o.status==="ACTIVE")due.push({name:o.name,kind:o.kind,date:dateAt(next.period,o.start_date?.slice(8,10)),amount:next.remaining,laterPayment:laterPaid.get(o.id+":"+next.installment_no)||0});
    continue;
   }
   if(!(o.kind in balances))continue;
@@ -27,7 +28,7 @@ export function dashboardModel(data,carry){
   const i=a&&o.tenor?Math.min(o.tenor-1,Math.floor(paid/a)):0;
   const next=dateAt(addMonth(o.due_date.slice(0,7),i),o.due_date.slice(8,10));
   const amount=a&&o.tenor&&i<o.tenor-1?Math.min(left,a-paid%a):left;
-  if(next.slice(0,7)<=horizon)due.push({name:o.name,kind:o.kind,date:next,amount});
+  if(next.slice(0,7)<=horizon)due.push({name:o.name,kind:o.kind,date:next,amount,laterPayment:laterPaid.get(o.id+":0")||0});
  }
  due.sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,"id"));
  const months=m.recentMonths;
@@ -47,7 +48,7 @@ export function renderDashboard(data,carry,{rp,esc,icon,visible=false,today=""})
  const rings=segments.filter(x=>x[1]>0).map(([name,n,c])=>{const len=n/v.allocated*circ,s='<circle cx="80" cy="80" r="60" fill="none" stroke="'+c+'" stroke-width="21" stroke-dasharray="'+Math.max(0,len-2)+' '+circ+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 80 80)"/>';off+=len;return s;}).join("");
  const chart=panel("Ke mana uang kamu?","planning",'<div class="home-donut-layout"><div class="home-donut"><svg viewBox="0 0 160 160" role="img" aria-label="Komposisi rencana anggaran"><circle cx="80" cy="80" r="60" fill="none" stroke="#e9eff5" stroke-width="21"/>'+(v.allocated>0?rings:"")+'</svg><div><small>Total rencana</small><strong>'+money(v.allocated)+'</strong></div></div><div class="home-legend">'+segments.map(([n,a,c])=>'<div><i style="background:'+c+'"></i><span>'+n+'<small>'+money(a)+'</small></span><b>'+pct(ratio(a,v.allocated))+'</b></div>').join("")+'</div></div>'+(v.allocated?"":'<p class="home-empty">Belum ada anggaran pada periode ini.</p>'));
  const labels={KPR:["KPR","mortgage","home"],DEBT:["Hutang / cicilan","debts","wallet"],CREDIT_CARD:["Kartu kredit","credit-cards","credit"]};
- const due=panel("Pembayaran terdekat","",m.due.length?'<p class="home-note">Cicilan atau tagihan pertama yang belum lunas per kewajiban, hingga bulan berikutnya, berdasarkan pembayaran sampai akhir periode terpilih.</p>'+m.due.slice(0,5).map(x=>{const [label,route,glyph]=labels[x.kind],overdue=x.date<today&&data.period>=today.slice(0,7)&&x.date.slice(0,7)<=today.slice(0,7);return '<a class="home-due" href="#'+route+'"><span class="home-glyph">'+icon(glyph)+'</span><span><b>'+esc(x.name)+'</b><small>'+label+' · '+esc(x.date.split("-").reverse().join("-"))+'</small></span><span class="home-due-amount"><strong>'+money(x.amount)+'</strong><small class="'+(overdue?"home-alert":"")+'">'+(overdue?"Lewat jatuh tempo":"Belum lunas")+'</small></span></a>';}).join("")+(m.due.length>5?'<p class="home-note">+'+(m.due.length-5)+' kewajiban lainnya di menu terkait.</p>':""):'<div class="home-empty">'+icon("calendar")+'<p>Tidak ada tagihan terjadwal yang belum lunas sampai bulan berikutnya.</p></div>');
+ const due=panel("Pembayaran terdekat","",m.due.length?'<p class="home-note">Cicilan atau tagihan pertama yang belum lunas per kewajiban, hingga bulan berikutnya, berdasarkan pembayaran sampai akhir periode terpilih.</p>'+m.due.slice(0,5).map(x=>{const [label,route,glyph]=labels[x.kind],overdue=x.date<today&&data.period>=today.slice(0,7)&&x.date.slice(0,7)<=today.slice(0,7);return '<a class="home-due" href="#'+route+'"><span class="home-glyph">'+icon(glyph)+'</span><span><b>'+esc(x.name)+'</b><small>'+label+' · '+esc(x.date.split("-").reverse().join("-"))+'</small></span><span class="home-due-amount"><strong>'+money(x.amount)+'</strong><small class="'+(overdue&&!x.laterPayment?"home-alert":"")+'">'+(x.laterPayment>=x.amount?"Terbayar setelah periode":x.laterPayment>0?"Ada pembayaran setelah periode":overdue?"Lewat jatuh tempo":"Belum lunas")+'</small></span></a>';}).join("")+(m.due.length>5?'<p class="home-note">+'+(m.due.length-5)+' kewajiban lainnya di menu terkait.</p>':""):'<div class="home-empty">'+icon("calendar")+'<p>Tidak ada tagihan terjadwal yang belum lunas sampai bulan berikutnya.</p></div>');
  const position=panel("Posisi keuangan","reports",'<p class="home-note">Saldo tercatat hingga akhir periode, bukan nilai pasar aset.</p><div class="home-position">'+item("Saldo tabungan",m.saving,"wallet","green")+item("Modal investasi",m.investment,"trend","green")+item("Sisa piutang",m.balances.RECEIVABLE,"tx")+item("Sisa hutang",m.balances.DEBT,"wallet")+item("Sisa kartu kredit",m.balances.CREDIT_CARD,"credit")+item("Sisa cicilan KPR",m.balances.KPR,"home")+'</div>');
  const values=m.months.map(x=>x.asset),lo=Math.min(0,...values),hi=Math.max(1,...values),points=values.map((n,i)=>[20+(values.length===1?150:i*300/(values.length-1)),105-(n-lo)/(hi-lo)*82]),path=points.map(p=>p.join(",")).join(" ");
  const trend=panel("Perkembangan aset","reports",'<div class="home-trend-value"><strong>'+money(m.asset)+'</strong><span class="'+(m.assetGrowth!=null&&m.assetGrowth<0?"home-alert":"home-positive")+'">'+(m.assetGrowth==null?"—":(m.assetGrowth>0?"+":"")+pct(m.assetGrowth))+'</span></div><p class="home-note">Perubahan saldo tercatat dibandingkan bulan sebelumnya</p><svg viewBox="0 0 340 132" class="home-trend" role="img" aria-label="Perkembangan saldo tabungan dan investasi">'+[24,51,78,105].map(y=>'<line x1="15" x2="325" y1="'+y+'" y2="'+y+'" stroke="#dce5ef" stroke-dasharray="3 4"/>').join("")+(points.length>1?'<polygon points="20,105 '+path+' 320,105" fill="#e3edf7"/><polyline points="'+path+'" fill="none" stroke="#416e9f" stroke-width="3" stroke-linejoin="round"/>':"")+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3.5" fill="#416e9f"/>').join("")+m.months.map((x,i)=>'<text x="'+points[i][0]+'" y="125" text-anchor="middle" fill="#64748b" font-size="10">'+["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Ags","Sep","Okt","Nov","Des"][Number(x.period.slice(5))-1]+'</text>').join("")+'</svg>');

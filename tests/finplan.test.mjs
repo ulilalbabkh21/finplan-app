@@ -657,7 +657,7 @@ test("period reconciliation API preserves future payments and effective asset ba
  const s=await create("accounts",{name:"Savings QA",kind:"SAVING",opening_balance:500});
  db.prepare("UPDATE m_account SET created_on='2026-12-01' WHERE id=?").run(s);
  const uid=db.prepare("SELECT user_id FROM t_obligation WHERE id=?").get(d).user_id;
- for(const [id,kind,amount,inst] of [[d,"DEBT_PAYMENT",300,null],[k,"KPR_PAYMENT",100,1]])db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,obligation_id,installment_no,created_by,changed_by) VALUES(?,?, '2026-12-10',?,?,?,?,?,?)").run(crypto.randomUUID(),uid,kind,amount,id,inst,uid,uid);
+ for(const [id,kind,amount,inst] of [[d,"DEBT_PAYMENT",300,null],[k,"KPR_PAYMENT",100,1]])db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,obligation_id,installment_no,idempotency_key,created_by,changed_by) VALUES(?,?, '2026-12-10',?,?,?,?,?,?,?)").run(crypto.randomUUID(),uid,kind,amount,id,inst,crypto.randomUUID(),uid,uid);
  const obs=await read("obligations?period=2026-11"),row=obs.find(o=>o.id===d);assert.equal(row.paid_amount,300);assert.equal(row.paid_amount_period,0);
  const ks=await read("mortgage-schedule?period=2026-11");assert.equal(ks.payments[0].paid_amount,100);assert.equal(ks.periodPayments.length,0);
  assert.equal((await read("accounts?period=2026-11")).find(a=>a.id===s).balance,0);

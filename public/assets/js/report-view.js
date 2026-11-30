@@ -1,4 +1,4 @@
-import { mortgageModel,monthFor } from "./mortgage-view.js?v=20261130-reconcile-v1";
+import { mortgageModel,monthFor } from "./mortgage-view.js?v=20261130-reconcile-v2";
 export const months=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Ags","Sep","Okt","Nov","Des"];
 const sum=(xs,key="amount")=>xs.reduce((n,x)=>n+Number(x[key]||0),0);
 const pct=(a,b)=>b>0?a/b*100:null;
@@ -44,7 +44,8 @@ export function reportModel(data){
  const monthly=periods.slice(12).map(p=>({...by(p),...snapshots.get(p)}));
  const prior=selectedMonth===1?(year-1)+"-12":year+"-"+String(selectedMonth-1).padStart(2,"0");
  const current=by(period),annual=yearly(year),previous=by(prior),previousYear=yearly(year-1),now=snapshots.get(period),before=snapshots.get(prior),close=snapshots.get(year+"-12"),open=snapshots.get((year-1)+"-12")||initial;
- return {year,period,current,annual,previous,previousYear,now,before,close,open,monthly,recentMonths:periods.slice(12+selectedMonth-6,12+selectedMonth).map(p=>({...by(p),...snapshots.get(p)})),assetGrowth:change(now.asset,before.asset),debtReduction:before.debt>0?(before.debt-now.debt)/before.debt*100:null,incomeGrowth:change(current.income,previous.income),yearGrowth:change(annual.income,previousYear.income)};
+ const newOpening=sum(data.accounts.filter(a=>(a.effective_date||a.created_on||"").slice(0,4)===String(year)),"opening_balance");
+ return {year,period,current,annual,previous,previousYear,now,before,close,open,monthly,newOpening,recentMonths:periods.slice(12+selectedMonth-6,12+selectedMonth).map(p=>({...by(p),...snapshots.get(p)})),assetGrowth:change(now.asset,before.asset),debtReduction:before.debt>0?(before.debt-now.debt)/before.debt*100:null,incomeGrowth:change(current.income,previous.income),yearGrowth:change(annual.income,previousYear.income)};
 }
 export function makeWorkbook(sheets){
  const encoder=new TextEncoder(),enc=s=>encoder.encode(s),xml=s=>String(s??"").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
