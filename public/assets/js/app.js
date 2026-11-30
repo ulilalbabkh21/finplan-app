@@ -137,6 +137,7 @@ async function api(path, method = "GET", body) {
     e.status = r.status; e.code=j.code;
     if(j.code==="MAINTENANCE")displayMaintenance(j.error);
     if(j.code==='SESSION_CHANGED'){login();notify(e.message,'error');}
+    else if(r.status===401&&currentSettings?.profile?.id&&(!path.startsWith('auth/')||['auth/me','auth/change-password','auth/logout'].includes(path))){login();}
     throw e;
   }
   if(!path.startsWith('auth/')||path==='auth/me')lastServerCheck=Date.now();
@@ -1082,6 +1083,7 @@ async function show() {
       }).join("")+'</div>';
       content=subnav+content;
     }
+    if(ticket!==seq)return;
     root.innerHTML=pageShell(id,detailBankId,content);
     root.dataset.renderedKey=renderKey;
     finishPending();
@@ -1120,6 +1122,6 @@ window.addEventListener("hashchange", e=>{historyPage=0;assetHistoryPage=0;if(lo
 window.addEventListener("finplan-refresh", ()=>{clearReadCache();show();});
 window.addEventListener("finplan-maintenance",e=>displayMaintenance(e.detail));
 let maintenanceCheckRunning=false;
-async function checkMaintenance(force=false){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;if(!force&&!root.querySelector('.fin-maintenance')&&Date.now()-lastServerCheck<60000)return;maintenanceCheckRunning=true;try{if(currentSettings?.profile?.id&&!root.querySelector('.fin-maintenance'))await api('auth/me');const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch(e){if(e.status===401)login();}finally{maintenanceCheckRunning=false;}}
+async function checkMaintenance(force=false){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;if(!force&&!root.querySelector('.fin-maintenance')&&Date.now()-lastServerCheck<60000)return;maintenanceCheckRunning=true;try{if(currentSettings?.profile?.id&&!root.querySelector('.fin-maintenance')){await api('auth/me');return;}const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch(e){if(e.status===401)login();}finally{maintenanceCheckRunning=false;}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)clearReadCache();checkMaintenance(true);});setInterval(checkMaintenance,60000);
 show();
