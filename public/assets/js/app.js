@@ -113,7 +113,7 @@ function formatMoneyInput(el){
 function mountMoney(el){
  if(el.dataset.money)return;
  el.dataset.money="1";if(el.name==="opening_balance")el.dataset.signed="1";
- el.type="text";el.inputMode="decimal";el.removeAttribute("pattern");el.removeAttribute("min");el.removeAttribute("step");
+ el.type="text";el.inputMode="text";el.removeAttribute("pattern");el.removeAttribute("min");el.removeAttribute("step");
  formatMoneyInput(el);el.addEventListener("input",()=>formatMoneyInput(el));
 }
 function dialog(title, fields, submit) {
@@ -406,7 +406,7 @@ async function show() {
         const remaining=available-allocated,old=x?.planned_amount||0,sign=c.kind==="INCOME"?1:-1;
         const d=dialog((x?"Edit rencana ":"Rencana ")+c.name,
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
-          '<label>Nominal anggaran (Rp)<input required name="planned_amount" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9.]+" placeholder="Masukkan nominal"></label>'+
+          '<label>Nominal anggaran (Rp)<input required name="planned_amount" type="text" inputmode="text" autocomplete="off" placeholder="Masukkan nominal"></label>'+
           '<div class="plan-remaining"><div class="plan-balance-row"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong></div><div class="plan-balance-row plan-balance-result"><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div></div>',
           v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount)}));
         const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
