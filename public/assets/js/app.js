@@ -101,6 +101,21 @@ const num = (v) => {
   if (!Number.isSafeInteger(n) || n < 0) throw Error("Nominal tidak valid");
   return n;
 };
+const moneyNames=new Set(["amount","planned_amount","opening_balance","target_amount","principal","installment_amount","cost_basis"]);
+const moneyRaw=v=>String(v).replace(/\./g,"").replace(",",".");
+function formatMoneyInput(el){
+ const raw=el.value.replace(/[^0-9,.-]/g,"").replace(/\./g,"");
+ const neg=el.dataset.signed==="1"&&raw.startsWith("-")?"-":"";
+ const parts=raw.replace(/-/g,"").split(",");
+ el.value=neg+parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,".")+(parts.length>1?","+parts.slice(1).join("").slice(0,2):"");
+ el.setCustomValidity(parts.length>1&&Number(parts.slice(1).join(""))!==0?"Penyimpanan pecahan Rupiah belum didukung. Gunakan nominal bulat.":"");
+}
+function mountMoney(el){
+ if(el.dataset.money)return;
+ el.dataset.money="1";if(el.name==="opening_balance")el.dataset.signed="1";
+ el.type="text";el.inputMode="decimal";el.removeAttribute("pattern");el.removeAttribute("min");el.removeAttribute("step");
+ formatMoneyInput(el);el.addEventListener("input",()=>formatMoneyInput(el));
+}
 function dialog(title, fields, submit) {
   const d = document.createElement("dialog");
   d.className = "fin-dialog";
@@ -112,7 +127,9 @@ function dialog(title, fields, submit) {
     fields +
     '<p role="alert"></p><div class="actions"><button type="button" data-cancel>Batal</button><button>Simpan</button></div></form>';
   document.body.append(d);
-  d.onclose = () => d.remove();
+  const scanMoney=()=>d.querySelectorAll("input").forEach(el=>{if(moneyNames.has(el.name)||el.hasAttribute("data-amount"))mountMoney(el)});
+  scanMoney();const observer=new MutationObserver(scanMoney);observer.observe(d,{childList:true,subtree:true});
+  d.onclose = () => {observer.disconnect();d.remove()};
   d.querySelector("[data-cancel]").onclick = () => d.close();
   d.querySelector("form").onsubmit = async (e) => {
     e.preventDefault();
@@ -120,7 +137,8 @@ function dialog(title, fields, submit) {
     if (b.disabled) return;
     b.disabled = true;
     try {
-      await submit(Object.fromEntries(new FormData(e.target)));
+      const values=Object.fromEntries(new FormData(e.target));for(const k of moneyNames)if(k in values)values[k]=moneyRaw(values[k]);
+      await submit(values);
       await show();
       d.close();
     } catch (err) {
@@ -390,9 +408,9 @@ async function show() {
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
           '<label>Nominal anggaran (Rp)<input required name="planned_amount" type="text" inputmode="numeric" autocomplete="off" pattern="[0-9.]+" placeholder="Masukkan nominal"></label>'+
           '<div class="plan-remaining"><div class="plan-balance-row"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong></div><div class="plan-balance-row plan-balance-result"><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div></div>',
-          v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount.replace(/\./g,""))}));
+          v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount)}));
         const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
-        input.addEventListener("input",()=>{const digits=input.value.replace(/[^0-9]/g,"");input.value=digits.replace(/\B(?=(\d{3})+(?!\d))/g,".");const n=digits===""?old:Number(digits);out.textContent=rp(remaining+sign*(n-old));out.classList.toggle("negative",remaining+sign*(n-old)<0);});
+        input.addEventListener("input",()=>{const n=input.value===""?old:Number(moneyRaw(input.value));out.textContent=rp(remaining+sign*(n-old));out.classList.toggle("negative",remaining+sign*(n-old)<0);});
         input.focus();
         return d;
       };
@@ -662,7 +680,7 @@ async function show() {
                     el.querySelectorAll("[data-participant]"),
                     (r) => ({
                       name: r.querySelector("[data-name]").value.trim(),
-                      amount: num(r.querySelector("[data-amount]").value),
+                      amount: num(moneyRaw(r.querySelector("[data-amount]").value)),
                     }),
                   )
                 : [],
