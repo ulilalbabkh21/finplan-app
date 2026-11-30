@@ -84,7 +84,7 @@ export async function recover({
   const [updated] = await db.batch([
     db
       .prepare(
-        "UPDATE m_user SET password_hash=?,changed_on=CURRENT_TIMESTAMP,changed_by=id WHERE status='ACTIVE' AND id=(" +
+        "UPDATE m_user SET password_hash=?,failed_attempts=0,locked_until=0,changed_on=CURRENT_TIMESTAMP,changed_by=id WHERE status='ACTIVE' AND id=(" +
           valid +
           ")",
       )
