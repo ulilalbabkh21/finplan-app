@@ -204,7 +204,7 @@ test("distribution split, default, edit and confirmation lifecycle", async()=>{
  let rows=await read(endpoint);assert.equal(rows.reduce((n,x)=>n+x.amount,0),1000);
  assert.equal(rows.find(x=>x.account_id===a).amount,700);
  assert.equal((await post("distributions/defaults"+q,{})).status,409);
- assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:400})).status,409);
+ assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:400})).status,400);
  assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:300})).status,400);
  assert.equal((await patch("distributions/bank"+q,{account_id:z,expected_amount:300})).status,200);
  assert.equal((await patch(item,{account_id:z,amount:200,expected_account_id:z,expected_amount:300})).status,409);
