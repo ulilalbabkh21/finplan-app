@@ -350,18 +350,31 @@ async function show() {
         if(defaults?.category_id&&validCats(kind.value).some(c=>c.id===defaults.category_id)){category.value=defaults.category_id;updatePos();if(defaults.plan_detail_id&&Array.from(detail.options).some(o=>o.value===defaults.plan_detail_id))detail.value=defaults.plan_detail_id;}
       };
       const obligations = id === "planning" ? await get("obligations") : [];
+      const previousPeriod=()=>{const [y,m]=period.split("-").map(Number);return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0")};
+      const previousDetails=id==="planning"?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
+      function budgetCalculator(input){
+        const d=document.createElement("dialog");d.className="fin-dialog budget-calculator";
+        let current=String(input.value?Number(moneyRaw(input.value)):0),stored=null,op=null,fresh=true;
+        d.innerHTML='<h2>Kalkulator</h2><output aria-live="polite" class="calc-display"></output><div class="calc-grid">'+["AC","⌫","÷","×","7","8","9","−","4","5","6","+","1","2","3","=","0",",","Simpan"].map(k=>'<button type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><button type="button" data-close>Batal</button>';
+        const out=d.querySelector("output"),draw=()=>{out.textContent=current.replace(".",",").replace(/\\B(?=(\\d{3})+(?!\\d))/g,".")};
+        const compute=()=>{if(op===null||stored===null||fresh)return;const n=Number(current),v=op==="+"?stored+n:op==="−"?stored-n:op==="×"?stored*n:n===0?NaN:stored/n;current=Number.isFinite(v)?String(Math.round(v*100)/100):"Error";stored=null;op=null;fresh=true};
+        d.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{const k=b.dataset.key;if(k==="AC"){current="0";stored=null;op=null;fresh=true}else if(k==="⌫"){current=current.slice(0,-1)||"0"}else if(k==="Simpan"){compute();if(!Number.isFinite(Number(current))||Number(current)<0){current="Error";draw();return}input.value=current.replace(".",",");input.dispatchEvent(new Event("input",{bubbles:true}));d.close();return}else if(k==="="){compute()}else if(["+","−","×","÷"].includes(k)){compute();stored=Number(current);op=k;fresh=true}else{if(fresh||current==="Error"){current="0";fresh=false}if(k===","){if(!current.includes("."))current+="."}else current=current==="0"?k:current+k}draw()});
+        d.querySelector("[data-close]").onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
+      }
       const planBudgetDialog=(c,x)=>{
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
         const remaining=available-allocated,old=x?.planned_amount||0,sign=c.kind==="INCOME"?1:-1;
+        const prior=previousDetails.find(z=>z.category_id===c.id&&!z.obligation_id);const initial=x?.planned_amount??prior?.planned_amount??"";
         const d=dialog((x?"Edit rencana ":"Rencana ")+c.name,
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
-          '<label>Nominal anggaran (Rp)<input required name="planned_amount" type="text" inputmode="text" autocomplete="off" placeholder="Masukkan nominal"></label>'+
+          '<label>Nominal anggaran (Rp)<div class="budget-input"><input required name="planned_amount" type="text" inputmode="text" autocomplete="off" value="'+esc(initial)+'" placeholder="Masukkan nominal"><button type="button" data-calc aria-label="Kalkulator" title="Kalkulator">▦</button></div></label>'+(!x&&prior?'<small>Nominal dari bulan sebelumnya</small>':'')+
           '<div class="plan-remaining"><div class="plan-balance-row"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong></div><div class="plan-balance-row plan-balance-result"><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div></div>',
           v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount)}));
         const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
         input.addEventListener("input",()=>{const n=input.value===""?old:Number(moneyRaw(input.value));out.textContent=rp(remaining+sign*(n-old));out.classList.toggle("negative",remaining+sign*(n-old)<0);});
-        input.focus();
+        d.querySelector("[data-calc]").onclick=()=>budgetCalculator(input);
+        input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();
         return d;
       };
       const detailEdit=x=>planBudgetDialog(cats.find(c=>c.id===x.category_id),x);
