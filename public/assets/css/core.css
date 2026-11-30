@@ -85,3 +85,24 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 
 /* Calculator standalone modal, independent of form styles */
 dialog.fin-dialog.budget-calculator{box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-height:90dvh;padding:18px;border:0;border-radius:20px;overflow:auto;background:#fff;color:#142b49}dialog.budget-calculator .calc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}dialog.budget-calculator .calc-head h2{margin:0;font-size:20px}dialog.budget-calculator .calc-screen{background:#edf2f8;border-radius:12px;padding:12px;text-align:right}dialog.budget-calculator .calc-screen small{display:block;min-height:18px;color:#64748b}dialog.budget-calculator .calc-display{display:block!important;font-size:30px;font-weight:650;padding:4px 0;background:transparent;overflow-wrap:anywhere}dialog.budget-calculator .calc-grid{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;margin:14px 0}dialog.budget-calculator button{box-sizing:border-box;min-width:0;min-height:48px;border:0;border-radius:10px;font-size:19px;background:#edf2f8;color:#142b49;padding:8px}dialog.budget-calculator .calc-grid button{width:100%;margin:0}dialog.budget-calculator [data-key="0"]{grid-column:span 2}dialog.budget-calculator [data-key="÷"],dialog.budget-calculator [data-key="×"],dialog.budget-calculator [data-key="−"],dialog.budget-calculator [data-key="+"],dialog.budget-calculator [data-key="%"]{background:#dbe6f5;color:#173b70}dialog.budget-calculator [data-key="="],dialog.budget-calculator [data-key="Simpan"]{background:#173b70;color:white}dialog.budget-calculator .calc-footer{display:grid;grid-template-columns:1fr 1fr;gap:8px}dialog.budget-calculator .calc-head button{min-height:36px;width:36px}
+
+
+/* Distribution dashboard v2 — visual confirmation of this release */
+[data-module="distribution"] .panel{border:1px solid #dce5f2;border-radius:18px;box-shadow:0 5px 20px rgba(21,48,86,.045)}
+[data-module="distribution"] .panel:has(progress){background:linear-gradient(150deg,#f8fbff 0%,#fff 75%);border-top:4px solid #183a68}
+[data-module="distribution"] .panel:has(progress) h2{font-size:19px;color:#17365e}
+[data-module="distribution"] .panel:has(progress) .split{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;border-bottom:1px solid #eaf0f8;margin:0;padding:12px 0!important;align-items:center}
+[data-module="distribution"] .panel:has(progress) .split strong{font-size:16px;color:#17365e;font-variant-numeric:tabular-nums;text-align:right}
+[data-module="distribution"] .panel:has(progress) .split:nth-of-type(3){background:#f2f6fd;padding:12px!important;margin:4px -12px;border-radius:10px;border-bottom:0}
+[data-module="distribution"] .panel:has(progress) progress{display:block;height:12px;width:100%;margin-top:16px;overflow:hidden;border-radius:999px;accent-color:#173b70}
+[data-module="distribution"] .panel:has(progress) progress::-webkit-progress-bar{background:#e6ecf5;border-radius:999px}
+[data-module="distribution"] .panel:has(progress) progress::-webkit-progress-value{background:#173b70;border-radius:999px}
+[data-module="distribution"] .distribution-recap{padding:18px;margin:12px 0;background:#f8faff;border:1px solid #dbe5f2;border-radius:14px}
+[data-module="distribution"] .distribution-recap>strong{display:flex;color:#183d6d;font-size:17px;margin-bottom:10px;align-items:center;gap:9px}
+[data-module="distribution"] .distribution-recap>strong:before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:#2b568c;box-shadow:0 0 0 4px #e2eaf7}
+[data-module="distribution"] .distribution-recap .split{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:8px 0;border-bottom:1px dashed #dce5ef}
+[data-module="distribution"] .distribution-recap .split strong{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;color:#183a68}
+[data-module="distribution"] .distribution-recap button{margin-top:12px;margin-right:8px}
+[data-module="distribution"] .distribution-recap button:first-of-type{background:#e4edfa;color:#173b70}
+[data-module="distribution"] header h1{color:#152f55}
+@media(max-width:760px){[data-module="distribution"] .panel{padding:18px!important}[data-module="distribution"] .panel:has(progress) .split strong{font-size:15px}[data-module="distribution"] .distribution-recap{margin:10px 0;padding:14px}[data-module="distribution"] .distribution-recap .split{font-size:13px}}
