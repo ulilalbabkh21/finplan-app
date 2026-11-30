@@ -850,3 +850,5 @@ test("query audit P15-P17: monthly filtered history and backup pages scoped to u
  const backup=await read("settings/export-page?table=t_transaction&cursor=0");assert.equal(backup.rows.length,53);assert.equal(backup.next,null);
  assert.equal((await call("settings/export-page?table=s_auth_token",null,cookie)).status,400);
 });
+
+import "./ui-standard.test.mjs";

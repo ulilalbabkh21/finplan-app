@@ -1,3 +1,4 @@
+import {categoricalColors} from "./ui-standard.js?v=20261130-ui-v1";
 // Read-only display math for fund distribution. Transfer confirmation is a separate status.
 export function bankAllocationBreakdown(accounts, distributions, budget) {
   const byAccount=new Map();
@@ -19,7 +20,7 @@ export function bankAllocationBreakdown(accounts, distributions, budget) {
 }
 
 export function bankDonutSegments(rows) {
-  const colors = ["#173b70", "#3879b5", "#60a5cb", "#147d88", "#6682b7", "#a28cc5", "#d99a6d", "#8297ad"];
+  const colors = categoricalColors;
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   let offset = 0;
   return rows.map((row, index) => {

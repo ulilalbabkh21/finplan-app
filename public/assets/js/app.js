@@ -1,13 +1,14 @@
-import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-notify-v1";
-import {renderDashboard} from "./dashboard-view.js?v=20261130-reconcile-v2";
+import {descriptions,displayDate,displayStamp,uiMessage,dialogAction,allocationColors,categoricalColors,brandCopy} from "./ui-standard.js?v=20261130-ui-v1";
+import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-ui-v1";
+import {renderDashboard} from "./dashboard-view.js?v=20261130-ui-v1";
 let dashboardVisible=true;
-import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261130-query-b-v1";
-import { mountRecovery } from "./recovery.js?v=20261130-login-v6";
-import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
-import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-reconcile-v2";
-import { allocationPanel } from "./planning-tools.js";
+import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261130-ui-v1";
+import { mountRecovery } from "./recovery.js?v=20261130-ui-v1";
+import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js?v=20261130-ui-v1";
+import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-ui-v1";
+import { allocationPanel } from "./planning-tools.js?v=20261130-ui-v1";
 import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v2";
-import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261130-login-v6";
+import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261130-ui-v1";
 import { esc, field, select } from "./demo-store.js";
 installNotifications();
 let successfulMutations=0,lastServerCheck=0;let historyPage=0,assetHistoryPage=0;
@@ -22,7 +23,7 @@ const root = document.querySelector("#app"),
     ["allocation", "Alokasi"],
     ["realization", "Realisasi"],
     ["distribution", "Distribusi Dana"],
-    ["debts", "Hutang & Piutang"],
+    ["debts", "Utang & Piutang"],
     ["credit-cards", "Kartu Kredit"],
     ["savings", "Tabungan & Investasi"],
     ["reports", "Laporan Keuangan"],
@@ -36,11 +37,11 @@ const mainMenu = [
   ["dashboard", "Beranda"],
   ["planning", "Rencana Bulanan"],
   ["mortgage", "KPR"],
-  ["debts", "Hutang & Piutang"],
+  ["debts", "Utang & Piutang"],
   ["credit-cards", "Kartu Kredit"],
   ["savings", "Tabungan & Investasi"],
   ["distribution", "Distribusi Dana"],
-  ["reports", "Report"],
+  ["reports", "Laporan Keuangan"],
   ["master", "Master Data"],
   ["settings", "Pengaturan"],
 ];
@@ -60,9 +61,13 @@ function resetPeriod(){period=currentPeriod();try{sessionStorage.removeItem(PERI
 let debtTab="ALL",cardTab="ALL",assetTab="ALL",assetFilter="ACTIVE",assetVisible=true;
 let bankFilter="ALL",bankSort="DESC",distVisible=true;
 let reportTab="MONTH",reportVisible=true,incomeVisible=true;
-const resetVisibility=()=>{dashboardVisible=assetVisible=distVisible=reportVisible=incomeVisible=true;};
+let debtVisible=true,cardVisible=true,kprVisible=true;
+const resetVisibility=()=>{dashboardVisible=assetVisible=distVisible=reportVisible=incomeVisible=debtVisible=cardVisible=kprVisible=true;};
+const maskedMoney=(n,visible,group)=>'<span data-ui-money="'+esc(rp(n))+'" data-ui-money-group="'+group+'">'+(visible?rp(n):"Rp ••••••")+'</span>';
+const moneyEye=(group,visible)=>'<button type="button" class="standard-icon ui-eye" data-ui-eye="'+group+'" aria-pressed="'+visible+'" aria-label="'+(visible?"Sembunyikan":"Tampilkan")+' nominal">'+icon(visible?"eye":"eyeOff")+'</button>';
 const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3 17 6-6 4 4 8-9m-6 0h6v6"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 5h6"/>',tx:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',chart:'<path d="M4 3v18h17M9 16v-5m5 5V6m5 10V9"/>',report:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>',refresh:'<path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/>',gold:'<path d="m5 8 14 0 3 11H2zM8 8l2-4h4l2 4"/>',logout:'<path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/>',plus:'<path d="M12 4v16M4 12h16"/>',minus:'<path d="M4 12h16"/>',chevron:'<path d="m9 5 7 7-7 7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
 Object.assign(paths,{back:'<path d="m12 5-7 7 7 7M5 12h15"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',print:'<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>'});
+Object.assign(paths,{copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',close:'<path d="m6 6 12 12M18 6 6 18"/>'});
 paths.eyeOff='<path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A11 11 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.5M6.3 6.4C3.6 8.4 2 12 2 12s4 7 10 7a10 10 0 0 0 4.2-.9"/>';
 const icon=n=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[n]+'</svg>';
 
@@ -132,7 +137,7 @@ async function api(path, method = "GET", body) {
   }
   if (!r.ok) {
     if(r.status===401||r.status===403||r.status===503)clearReadCache();
-    const e = Error(j.error || "Permintaan gagal");
+    const e = Error(uiMessage(j.error || "Belum berhasil. Silakan coba lagi."));
     e.status = r.status; e.code=j.code;
     if(j.code==="MAINTENANCE")displayMaintenance(j.error);
     throw e;
@@ -145,8 +150,8 @@ const get = (p) => {const path=p+"?period="+encodeURIComponent(period);return p=
 async function loadSettings(fresh){const hit=readCache.get('settings');if(fresh||!hit||hit.expires<=Date.now()){if(fresh)readCache.delete('settings');return cachedRead('settings',30000,()=>api('settings'));}const prior=await hit.promise;const live=await api('auth/me');if(live.user?.email!==prior.profile.email||live.user?.role!==prior.profile.role){clearReadCache();return cachedRead('settings',30000,()=>api('settings'));}return prior;}
 const panel = (title, body) =>
   '<section class="panel"><h2>' + esc(title) + "</h2>" + body + "</section>";
-const btn = (id, label) =>
-  '<button data-action="' + esc(id) + '">' + esc(label) + "</button>";
+const buttonGlyph=label=>/^(?:Tambah|\+|Buat)/i.test(label)?"plus":/^Ubah|^Koreksi/i.test(label)?"edit":/^Hapus/i.test(label)?"trash":/^Nonaktifkan/i.test(label)?"power":/^Aktifkan/i.test(label)?"restore":/^Bayar|^Terima|^Konfirmasi|^Terapkan/i.test(label)?"check":/^Salin/i.test(label)?"copy":/^Kembali|^Sebelumnya/i.test(label)?"back":/^Berikutnya|^Detail|^Lihat/i.test(label)?"chevron":/^Kalkulator/i.test(label)?"calculator":/^Pindahkan/i.test(label)?"tx":/^Unduh/i.test(label)?"download":null;
+const btn=(id,label)=>{const glyph=buttonGlyph(label),tone=/^(Hapus|Nonaktifkan)/i.test(label)?" ui-danger":/^(Tambah|Buat|Bayar|Terima|Konfirmasi|Terapkan)/i.test(label)?" ui-primary":" ui-secondary";return '<button type="button" class="ui-action'+tone+'" data-action="'+esc(id)+'">'+(glyph?icon(glyph):"")+'<span>'+esc(label.replace(/^\+\s*/,""))+'</span></button>';};
 const rows = (items, render) =>
   items.length
     ? items
@@ -198,7 +203,7 @@ function mountMoney(el){
 function budgetCalculator(input){
  const d=document.createElement("dialog");d.className="fin-dialog budget-calculator";
  const state=calculatorState(input.value?Number(moneyRaw(input.value)):0);
- d.innerHTML='<div class="calc-head"><h2>Kalkulator</h2><button type="button" data-close aria-label="Tutup">×</button></div><div class="calc-screen"><small data-expression></small><output aria-live="polite" class="calc-display"></output></div><div class="calc-grid">'+["AC","⌫","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",",","="].map(k=>'<button type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><div class="calc-footer"><button type="button" data-cancel>Batal</button><button type="button" data-key="Simpan">Simpan</button></div>';
+ d.innerHTML='<div class="calc-head"><h2>Kalkulator</h2><button type="button" data-close aria-label="Tutup">'+icon("close")+'</button></div><div class="calc-screen"><small data-expression></small><output aria-live="polite" class="calc-display"></output></div><div class="calc-grid">'+["AC","⌫","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",",","="].map(k=>'<button type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><small class="ui-calc-note">Hasil boleh desimal; nominal yang disimpan harus rupiah bulat.</small><div class="calc-footer"><button type="button" data-cancel>Batal</button><button type="button" data-key="Simpan">Simpan</button></div>';
  const format=v=>{const [whole,frac]=String(v).split(".");return whole.replace(/\B(?=(\d{3})+(?!\d))/g,".")+(frac!==undefined?","+frac:"")};
  const draw=()=>{d.querySelector("output").textContent=format(state.value);d.querySelector("[data-expression]").textContent=state.expression};
  d.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{const k=b.dataset.key;state.press(k);draw();if(k==="Simpan"){const n=Number(state.value);if(!Number.isFinite(n)||n<0)return;input.value=state.value.replace(".",",");input.dispatchEvent(new Event("input",{bubbles:true}));d.close()}});
@@ -213,17 +218,19 @@ function debtCalculator(input){
 }
 function dialog(title, fields, submit) {
   const d = document.createElement("dialog");
-  d.className = "fin-dialog";
+  d.className = "fin-dialog ui-dialog";
+  const meta=dialogAction(title);
+  d.setAttribute("aria-label",title);
   d.dataset.requestId = crypto.randomUUID();
   d.innerHTML =
     "<form><h2>" +
     esc(title) +
     "</h2>" +
     fields +
-    '<p role="alert" data-dialog-error></p><div class="actions"><button type="button" data-cancel>Batal</button><button>Simpan</button></div></form>';
+    '<p role="alert" data-dialog-error data-fin-validation></p><div class="actions"><button type="button" data-cancel>'+icon("close")+' Batal</button><button class="ui-confirm '+(meta.tone==="danger"?"ui-danger":"")+'">'+icon(meta.glyph)+' <span>'+esc(meta.label)+'</span></button></div></form>';
   document.body.append(d);
   const scanMoney=()=>d.querySelectorAll("input").forEach(el=>{if(moneyNames.has(el.name)||el.hasAttribute("data-amount"))mountMoney(el)});
-  scanMoney();const observer=new MutationObserver(scanMoney);observer.observe(d,{childList:true,subtree:true});
+  scanMoney();const fieldCount=d.querySelectorAll("input,select,textarea").length;d.dataset.dialogSize=fieldCount<=2?"s":fieldCount<=6?"m":"l";const observer=new MutationObserver(scanMoney);observer.observe(d,{childList:true,subtree:true});
   d.onclose = () => {observer.disconnect();d.remove()};
   d.querySelector("[data-cancel]").onclick = () => d.close();
   d.querySelector("form").onsubmit = async (e) => {
@@ -238,7 +245,7 @@ function dialog(title, fields, submit) {
       await submit(values);
       await show();
       d.close();
-      if(successfulMutations>before)notify("Perubahan berhasil disimpan.","success");
+      if(successfulMutations>before)notify(meta.success,"success");
     } catch (err) {
       inlineMessage(d.querySelector("[data-dialog-error]"),err.message);
     } finally {
@@ -251,16 +258,16 @@ function dialog(title, fields, submit) {
 function pageShell(id,detailBankId,content){
     const activeMenu=navGroup(id);
     const nav = mainMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
-    const bottomMenu=[["dashboard","Beranda"],["planning","Rencana"],["distribution","Distribusi"],["reports","Report"]];
+    const bottomMenu=[["dashboard","Beranda"],["planning","Rencana"],["distribution","Distribusi"],["reports","Laporan"]];
     const bottomIds=new Set(bottomMenu.map(([k])=>k));
     const bottom=bottomMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
-    return '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
+    return '<div class="shell"><nav><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Beranda" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
-      '</h1><p class="muted">'+(id === 'dashboard' ? 'Rencanakan hari ini, wujudkan masa depan.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":id==="settings"?'Atur FinPlan sesuai kebutuhanmu.':'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
+      '</h1><p class="muted">'+esc(descriptions[id]||"Atur keuanganmu sesuai kebutuhan.")+'</p></div>'+(!["master","accounts","portfolios","settings"].includes(id)?'<button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(monthLabelFor(period))+'</span>'+icon("chevron")+'</button>':"")+'</header>' +
       content +
-      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" role="dialog" aria-label="Menu utama" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button type="button" id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button type="button" id="menu-toggle" aria-label="Buka menu lainnya" aria-controls="menu-sheet" aria-expanded="false" '+(!bottomIds.has(activeMenu)?'aria-current="page"':'')+'>'+icon("menuGrid")+'<span>Menu</span></button></div></div>';
+      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" role="dialog" aria-label="Menu utama" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button type="button" id="menu-close" aria-label="Tutup menu">'+icon("close")+'</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button type="button" id="menu-toggle" aria-label="Buka menu lainnya" aria-controls="menu-sheet" aria-expanded="false" '+(!bottomIds.has(activeMenu)?'aria-current="page"':'')+'>'+icon("menuGrid")+'<span>Menu</span></button></div></div>';
 
 }
 function bindMobileMenu(){
@@ -291,7 +298,7 @@ function beginPending(id,detailBankId,renderKey){
 function login() {
   clearReadCache();++seq;finishPending();delete root.dataset.renderedKey;
   currentSettings=null;applyTheme("LIGHT");
-  resetPeriod();
+  resetPeriod();resetVisibility();
   root.innerHTML = auth();
   authMount();
   mountRecovery(root, api, login);
@@ -321,15 +328,15 @@ async function show() {
     const actions = {};
     const action = (key, label, fn) => {
       actions[key] = fn;
-      const glyph=({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","Tambah rekening":"plus","+ Isi":"plus","Hapus":"trash"}[label]);
+      const glyph=({"Ubah":"edit","Ubah kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Isi":"plus","Hapus":"trash"}[label]);
       return glyph?'<button type="button" class="master-icon standard-icon '+glyph+'" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon(glyph)+'</button>':btn(key,label);
     };
     const edit = (resource, x, fields, convert) =>
-      dialog(x ? "Edit" : "Tambah", fields, async (v) =>
+      dialog(x ? "Ubah" : "Tambah", fields, async (v) =>
         api(resource + (x ? "/" + x.id : ""), x ? "PATCH" : "POST", convert(v)),
       );
     const del = (resource, x) =>
-      dialog("Hapus / nonaktifkan", "<p>" + esc(x.name || x.id) + "</p>", () =>
+      dialog("Hapus "+({obligations:"kewajiban","plan-details":"anggaran"}[resource]||"data"), "<p>Hapus data ini? "+esc(x.name || "")+"</p><p class=\"muted\">Data yang masih terhubung dapat ditolak oleh sistem.</p>", () =>
         api(resource + "/" + x.id, "DELETE"),
       );
     let content = "";
@@ -349,7 +356,7 @@ async function show() {
         old.amount+=v;old.rows.push({name:x.description||"Tagihan",amount:v});people.set(key,old);}
       return '<details class="category-group"><summary><strong>Rincian pembagian · '+people.size+' orang</strong><span>'+rp(total)+'</span></summary><div class="category-body">'+[...people.values()].map(x=>'<div class="plan-line"><div><strong>'+esc(x.name)+'</strong>'+x.rows.map(r=>'<small>'+esc(r.name)+' · '+rp(r.amount)+'</small>').join("")+'</div><strong>'+rp(x.amount)+'</strong></div>').join("")+'</div></details>';
     }
-    const debtDateLabel=d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+"-"+d.slice(5,7)+"-"+d.slice(0,4):"Tanpa jatuh tempo";
+    const debtDateLabel=d=>displayDate(d,"Tanpa jatuh tempo");
     const debtPaidCount=o=>o.tenor&&o.installment_amount?remainingDebt(o)===0?o.tenor:Math.min(o.tenor-1,Math.floor(Math.max(0,o.principal-remainingDebt(o))/o.installment_amount)):0;
     const debtNextDate=o=>{
       if(!o.due_date||remainingDebt(o)===0)return null;
@@ -360,24 +367,24 @@ async function show() {
     async function integratedDebtPay(o,positions,selected){
       const accounts=(await get("accounts")).filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
       const choices=cats.filter(c=>c.active&&c.parent_id&&!cats.some(z=>z.active&&z.parent_id===c.id)&&cats.some(p=>p.id===c.parent_id&&p.active)&&(o.account_id?c.id===o.portfolio_category_id&&["SAVING","INVESTMENT"].includes(c.kind):c.kind==="OBLIGATION"));
-      if(!choices.length||!accounts.length){const d=dialog("Lengkapi Master Data",'<p>'+(!choices.length?"Tambahkan subkategori kewajiban aktif atau lengkapi mapping portofolio.":"Tambahkan rekening tujuan aktif.")+'</p><p><a href="'+(!choices.length?'#master':'#accounts')+'">Buka Master Data</a></p>',async()=>{});d.querySelector(".actions button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";d.querySelector("a").onclick=()=>d.close();return d;}
+      if(!choices.length||!accounts.length){const d=dialog("Lengkapi Master Data",'<p>'+(!choices.length?"Tambahkan subkategori kewajiban aktif atau hubungkan portofolio ke subkategori.":"Tambahkan rekening tujuan aktif.")+'</p><p><a href="'+(!choices.length?'#master':'#accounts')+'">Buka Master Data</a></p>',async()=>{});d.querySelector(".actions button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";d.querySelector("a").onclick=()=>d.close();return d;}
       const preferred=selected?.category_id||positions.find(x=>x.obligation_id===o.id)?.category_id||o.portfolio_category_id||choices.find(c=>c.name.toLowerCase()===o.name.toLowerCase())?.id||(o.kind==="CREDIT_CARD"?choices.find(c=>/kartu kredit|credit card/i.test(c.name))?.id:null);
       const next=debtNextDate(o),[y,m]=period.split("-").map(Number),day=Math.min(Number(next?.slice(8,10)||o.due_date?.slice(8,10)||1),new Date(Date.UTC(y,m,0)).getUTCDate());
       const initialDate=period+"-"+String(day).padStart(2,"0"),left=remainingDebt(o);
       const d=dialog("Bayar · "+o.name,
-        '<div class="debt-pay-summary"><small>Sisa hutang</small><strong>'+rp(left)+'</strong>'+(o.installment_amount?'<small>Cicilan '+(Math.min(o.tenor,debtPaidCount(o)+1))+' / '+o.tenor+'</small>':'')+'</div>'+
+        '<div class="debt-pay-summary"><small>Sisa utang</small><strong>'+rp(left)+'</strong>'+(o.installment_amount?'<small>Cicilan '+(Math.min(o.tenor,debtPaidCount(o)+1))+' / '+o.tenor+'</small>':'')+'</div>'+
         select("category_id","Kategori / subkategori",[{id:"",name:"Pilih subkategori"},...choices.map(c=>({id:c.id,name:catName(c.parent_id)+" / "+c.name}))],choices.some(c=>c.id===preferred)?preferred:"")+
         select("account_id","Bank",[{id:"",name:"Pilih bank"},...accounts.map(a=>({id:a.id,name:a.name+(a.account_number?" · "+a.account_number:"")}))])+
         field("transaction_date","Tanggal pembayaran","date",initialDate)+field("amount","Nominal pembayaran (Rp)","number",debtInstallment(o))+
         '<div class="debt-pay-preview"><p data-debt-preview></p><small data-pay-period></small></div><p class="debt-pay-note"><span>✓</span> Pembayaran otomatis masuk ke Rencana Bulanan dan Distribusi Dana sesuai tanggal bayar, lho!</p>',
-        async v=>{const amount=num(v.amount);if(!v.category_id||!v.account_id||!amount||amount>left)throw Error("Pilih subkategori, bank dan nominal sesuai sisa hutang.");if(!v.transaction_date)throw Error("Pilih tanggal pembayaran.");
+        async v=>{const amount=num(v.amount);if(!v.category_id||!v.account_id||!amount||amount>left)throw Error("Pilih subkategori, bank dan nominal sesuai sisa utang.");if(!v.transaction_date)throw Error("Pilih tanggal pembayaran.");
           await api(o.kind==="CREDIT_CARD"?"card-pay":"debt-pay","POST",{obligation_id:o.id,category_id:v.category_id,account_id:v.account_id,transaction_date:v.transaction_date,amount,idempotency_key:d.dataset.requestId});});
       d.classList.add("debt-form","debt-integrated-pay");
       const category=d.querySelector("[name=category_id]"),bank=d.querySelector("[name=account_id]"),date=d.querySelector("[name=transaction_date]"),amount=d.querySelector("[name=amount]");
       category.required=true;bank.required=true;date.required=true;if(o.start_date)date.min=o.start_date;
       const sync=()=>{const v=Number(moneyRaw(amount.value));d.querySelector("[data-debt-preview]").textContent="Sisa setelah pembayaran: "+rp(Math.max(0,left-(Number.isFinite(v)?v:0)));const p=date.value.slice(0,7);d.querySelector("[data-pay-period]").textContent=/^\d{4}-\d{2}$/.test(p)?"Masuk periode "+monthLabelFor(p):"";};
       debtCalculator(amount);date.onchange=sync;amount.addEventListener("input",sync);sync();
-      d.querySelector(".actions button:not([type])").textContent="Bayar & simpan";
+      d.querySelector(".actions button:not([type])").textContent="Bayar";
       return d;
     }
     function payDebt(o,positions,plan,selected){
@@ -401,7 +408,7 @@ async function show() {
       return d;
     }
     const catName = (id) => cats.find((c) => c.id === id)?.name || "—";
-    const assetTypeLabel=a=>({TABUNGAN:"Tabungan",SAHAM:"Saham",REKSA_DANA:"Reksa Dana",EMAS:"Emas",DEPOSITO:"Deposito",OBLIGASI:"Obligasi",LAINNYA:"Lainnya"}[a.portfolio_type]||(a.kind==="SAVING"?"Tabungan":"Belum diklasifikasi"));
+    const assetTypeLabel=a=>({TABUNGAN:"Tabungan",SAHAM:"Saham",REKSA_DANA:"Reksa dana",EMAS:"Emas",DEPOSITO:"Deposito",OBLIGASI:"Obligasi",LAINNYA:"Lainnya"}[a.portfolio_type]||(a.kind==="SAVING"?"Tabungan":"Belum diklasifikasi"));
     async function distributionPanels(mode){
       const [plans,details,accounts,dist,defaults,audit]=await Promise.all([get("plans"),get("plan-details"),get("accounts"),get("distributions"),get("distribution-defaults"),mode==="detail"?get("distribution-audit"):Promise.resolve([])]);
       const obligations=details.some(d=>d.obligation_id)?await get("obligations"):[];
@@ -413,19 +420,19 @@ async function show() {
       const titleFor=d=>obMap.get(d?.obligation_id)?.name||catName(d?.category_id);
       const money=n=>'<span data-dist-money="'+esc(rp(n))+'">'+(distVisible?rp(n):"Rp ••••••")+'</span>';
       const eye=()=>'<button type="button" class="standard-icon" data-dist-eye aria-label="'+(distVisible?"Sembunyikan":"Tampilkan")+' nominal" aria-pressed="'+distVisible+'">'+icon(distVisible?"eye":"eyeOff")+'</button>';
-      const stamp=t=>t?new Date(t.replace(" ","T")+"Z").toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})+" WIB":"—";
+      const stamp=t=>displayStamp(t,settings.profile.timezone||"Asia/Jakarta");
       const endpoint="distributions?period="+encodeURIComponent(period),itemEndpoint=x=>"distributions/"+x.id+"?period="+encodeURIComponent(period);
       const defaultFor=c=>{const keys=[defaults.find(x=>x.category_id===c?.id)?.account_id,defaults.find(x=>x.category_id===c?.parent_id)?.account_id];return keys.find(key=>targets.some(a=>a.id===key))||"";};
-      const setDefault=c=>dialog("Rekening default · "+c.name,select("account_id","Rekening tujuan",[{id:"",name:"Tanpa default"},...targets],defaults.find(x=>x.category_id===c.id)?.account_id||""),v=>api("distribution-defaults","POST",{category_id:c.id,account_id:v.account_id}));
+      const setDefault=c=>dialog("Rekening bawaan · "+c.name,select("account_id","Rekening tujuan",[{id:"",name:"Tanpa rekening bawaan"},...targets],defaults.find(x=>x.category_id===c.id)?.account_id||""),v=>api("distribution-defaults","POST",{category_id:c.id,account_id:v.account_id}));
       const add=(d,c)=>dialog("Distribusi "+(d?catName(d.category_id):c.name),select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],defaultFor(d?cats.find(x=>x.id===d.category_id):c))+(d?'<label>Nominal (kosong = seluruh sisa)<input name="amount" type="number" min="1" step="1"></label>':'<p>Seluruh sisa anggaran kategori dan subkategori akan dialokasikan.</p>'),v=>api(endpoint,"POST",{account_id:v.account_id,amount:v.amount?num(v.amount):null,...(d?{detail_id:d.id}:{category_id:c.id})}));
       const open=p&&p.status!=="CLOSED";
-      const editDist=x=>dialog("Edit distribusi",select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],x.account_id)+field("amount","Nominal","number",x.amount),v=>api(itemEndpoint(x),"PATCH",{account_id:v.account_id,amount:num(v.amount),expected_account_id:x.account_id,expected_amount:x.amount}));
+      const editDist=x=>dialog("Ubah distribusi",select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],x.account_id)+field("amount","Nominal","number",x.amount),v=>api(itemEndpoint(x),"PATCH",{account_id:v.account_id,amount:num(v.amount),expected_account_id:x.account_id,expected_amount:x.amount}));
       const groups=cats.filter(c=>!c.parent_id&&c.kind!=="INCOME").map(c=>{
         const ds=eligible.filter(d=>d.category_id===c.id||cats.find(x=>x.id===d.category_id)?.parent_id===c.id).sort((a,b)=>cats.findIndex(x=>x.id===a.category_id)-cats.findIndex(x=>x.id===b.category_id));
         if(!ds.length)return "";
-        return '<details class="category-group"><summary><strong>'+esc(c.name)+'</strong>'+icon("chevron")+'</summary><div class="category-body">'+(targets.length?action("default-"+c.id,"Rekening default",()=>setDefault(c)):"")+(open&&targets.length?action("all-"+c.id,"Distribusi seluruh kategori",()=>add(null,c)):"")+ds.map(d=>{
+        return '<details class="category-group"><summary><strong>'+esc(c.name)+'</strong>'+icon("chevron")+'</summary><div class="category-body">'+(targets.length?action("default-"+c.id,"Rekening bawaan",()=>setDefault(c)):"")+(open&&targets.length?action("all-"+c.id,"Distribusi seluruh kategori",()=>add(null,c)):"")+ds.map(d=>{
           const xs=entriesFor(d.id),left=d.planned_amount-sum(xs);
-          return '<div class="plan-line"><div><strong>'+esc(titleFor(d))+'</strong><small>Anggaran '+money(d.planned_amount)+' · Sisa '+money(left)+'</small>'+(left<0?'<p role="alert">Distribusi melebihi anggaran sebesar '+money(-left)+'. Histori transfer tetap tersimpan.</p>':'')+(targets.length?action('default-detail-'+d.id,'Rekening default',()=>setDefault(cats.find(x=>x.id===d.category_id))):'')+xs.map(x=>'<div class="distribution-entry"><span>'+esc(x.account_name)+(x.account_number?' · '+esc(x.account_number):'')+' · '+money(x.amount)+' · '+(x.transferred_on?'Sudah transfer':'Belum transfer')+'</span>'+(open&&!x.transferred_on?(targets.length?action("edit-dist-"+x.id,"Edit",()=>editDist(x)):"")+action("remove-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div>').join("")+'</div>'+(open&&left>0&&targets.length?action("add-dist-"+d.id,"+ Distribusi",()=>add(d,null)):"")+'</div>';
+          return '<div class="plan-line"><div><strong>'+esc(titleFor(d))+'</strong><small>Anggaran '+money(d.planned_amount)+' · Sisa '+money(left)+'</small>'+(left<0?'<p role="alert">Distribusi melebihi anggaran sebesar '+money(-left)+'. Riwayat transfer tetap tersimpan.</p>':'')+(targets.length?action('default-detail-'+d.id,'Rekening bawaan',()=>setDefault(cats.find(x=>x.id===d.category_id))):'')+xs.map(x=>'<div class="distribution-entry"><span>'+esc(x.account_name)+(x.account_number?' · '+esc(x.account_number):'')+' · '+money(x.amount)+' · '+(x.transferred_on?'Sudah transfer':'Belum transfer')+'</span>'+(open&&!x.transferred_on?(targets.length?action("edit-dist-"+x.id,"Ubah",()=>editDist(x)):"")+action("remove-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div>').join("")+'</div>'+(open&&left>0&&targets.length?action("add-dist-"+d.id,"+ Distribusi",()=>add(d,null)):"")+'</div>';
         }).join("")+'</div></details>';
       }).join("");
       const bankModel=bankAllocationBreakdown(accounts,dist,budget);
@@ -448,14 +455,14 @@ async function show() {
       const filterButton=bankIconAction("bank-filter","Filter status transfer","filter",()=>dialog("Filter rekening",select("filter","Status transfer",filterOptions,bankFilter),v=>{bankFilter=v.filter;}),bankFilter!=="ALL"?"selected":"");
       const sortButton=bankIconAction("bank-sort","Urutkan rekening","sort",()=>dialog("Urutkan rekening",select("sort","Urutan",sortOptions,bankSort),v=>{bankSort=v.sort;}),bankSort!=="DESC"?"selected":"");
       const displayedBanks=bankSegments.filter(b=>bankFilter==="ALL"||bankFilter==="DONE"&&b.pending===0||bankFilter==="PARTIAL"&&b.pending>0&&b.transferred>0||bankFilter==="PENDING"&&b.pending>0).sort((a,b)=>bankSort==="NAME"?a.name.localeCompare(b.name,"id"):bankSort==="ASC"?a.total-b.total:b.total-a.total);
-      const copyValue=(key,value,label)=>{actions[key]=async()=>{await navigator.clipboard.writeText(String(value));};return '<button type="button" class="bank-ui-icon dist-copy" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">⧉</button>';};
+      const copyValue=(key,value,label)=>{actions[key]=async()=>{await navigator.clipboard.writeText(String(value));notify(label+" berhasil.","success");};return '<button type="button" class="bank-ui-icon dist-copy" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon("copy")+'</button>';};
       const accountLine=(account,key)=>account?.account_number?'<small class="dist-account-number">'+esc(account.account_number)+copyValue("copy-number-"+key,account.account_number,"Salin nomor rekening")+'</small>':'';
       const compactRows=displayedBanks.map(bank=>{
         const stat=bank.pending===0?"Sudah transfer":bank.transferred>0?"Sebagian transfer":"Belum transfer";
         const tone=bank.pending===0?"done":bank.transferred>0?"partial":"pending",account=accounts.find(a=>a.id===bank.id);
         const glyph=account?.kind==="BANK"?"bank":account?.kind==="CASH"?"cash":"wallet";
         const detail=bankIconAction("bank-ui-detail-"+bank.id,"Detail "+bank.name,"chevron",()=>showBankDetail(bank.id));
-        return '<article class="bank-ui-row dist-compact"><div class="bank-ui-main"><span class="bank-ui-mark" style="--bank-color:'+bank.color+'">'+icon(glyph)+'</span><div class="bank-ui-name"><strong>'+esc(bank.name)+'</strong>'+accountLine(account,bank.id)+'<small>'+bank.entries.length+' alokasi'+(account&&!account.active?' · Nonaktif':'')+'</small></div><div class="bank-ui-amount"><strong>'+money(bank.total)+'</strong><small>'+percentLabel(bank.percentage)+'</small></div>'+detail+'</div><div class="dist-bank-progress" role="progressbar" aria-label="Progress transfer '+esc(bank.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(bank.transferPercentage)+'"><span style="width:'+bank.transferPercentage.toFixed(2)+'%"></span></div><div class="bank-ui-statusline"><span class="bank-ui-status '+tone+'">'+stat+'</span><small>Belum transfer <strong>'+money(bank.pending)+'</strong></small></div>'+(open&&bank.pending>0?'<div class="dist-confirm-main">'+action("bank-confirm-"+bank.id,"Konfirmasi Transfer",()=>confirmBank(bank))+'</div>':'')+'</article>';
+        return '<article class="bank-ui-row dist-compact"><div class="bank-ui-main"><span class="bank-ui-mark" style="--bank-color:'+bank.color+'">'+icon(glyph)+'</span><div class="bank-ui-name"><strong>'+esc(bank.name)+'</strong>'+accountLine(account,bank.id)+'<small>'+bank.entries.length+' alokasi'+(account&&!account.active?' · Nonaktif':'')+'</small></div><div class="bank-ui-amount"><strong>'+money(bank.total)+'</strong><small>'+percentLabel(bank.percentage)+'</small></div>'+detail+'</div><div class="dist-bank-progress" role="progressbar" aria-label="Progres transfer '+esc(bank.name)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(bank.transferPercentage)+'"><span style="width:'+bank.transferPercentage.toFixed(2)+'%"></span></div><div class="bank-ui-statusline"><span class="bank-ui-status '+tone+'">'+stat+'</span><small>Belum transfer <strong>'+money(bank.pending)+'</strong></small></div>'+(open&&bank.pending>0?'<div class="dist-confirm-main">'+action("bank-confirm-"+bank.id,"Konfirmasi Transfer",()=>confirmBank(bank))+'</div>':'')+'</article>';
       }).join("");
       const transferPct=allocated?sent/allocated*100:0;
       const hero='<section class="debt-hero dist-hero"><div class="split"><small>Total distribusi dana</small>'+eye()+'</div><strong>'+money(allocated)+'</strong><div class="dist-hero-grid"><span><small>Sudah transfer</small><b>'+money(sent)+'</b></span><span><small>Belum transfer</small><b>'+money(allocated-sent)+'</b></span></div><div class="dist-hero-progress"><i style="width:'+transferPct+'%"></i></div><small>'+percentLabel(transferPct)+' dana sudah ditransfer</small><div class="dist-hero-grid"><span><small>Total anggaran</small><b>'+money(budget)+'</b></span><span><small>Belum dialokasikan</small><b>'+money(eligible.reduce((n,d)=>n+Math.max(0,d.planned_amount-sum(entriesFor(d.id))),0))+'</b></span></div></section>';
@@ -465,7 +472,7 @@ async function show() {
           const d=detailMap.get(x.plan_detail_id),c=catMap.get(d?.category_id);
           const label=c?.parent_id?catName(c.parent_id)+" / "+c.name:c?.name||"Pos anggaran";
           return '<div class="dist-detail-row"><div><strong>'+esc(titleFor(d))+'</strong><small>'+esc(label)+'</small><small>'+(x.transferred_on?'Sudah transfer · '+stamp(x.transferred_on):'Belum transfer')+'</small></div><div><strong>'+money(x.amount)+'</strong>'+
-          (open&&x.transferred_on?action("reverse-"+x.id,"Batalkan konfirmasi",()=>cancelTransfer(bank,x)):open?(targets.length?action("detail-edit-"+x.id,"Edit",()=>editDist(x)):"")+action("detail-delete-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div></div>';
+          (open&&x.transferred_on?action("reverse-"+x.id,"Batalkan konfirmasi",()=>cancelTransfer(bank,x)):open?(targets.length?action("detail-edit-"+x.id,"Ubah",()=>editDist(x)):"")+action("detail-delete-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div></div>';
         }).join("");
         const history=audit.filter(v=>v.account_id===bank.id&&true);
         return '<section class="panel dist-bank-detail"><div class="dist-bank-top"><div class="dist-bank-name"><span class="dist-bank-icon">'+icon("wallet")+'</span><div><h2>'+esc(bank.name)+'</h2>'+accountLine(accounts.find(a=>a.id===bank.id),'detail-'+bank.id)+'<small>'+bank.entries.length+' pos · '+percentLabel(bank.percentage)+' dari dana dialokasikan</small></div></div></div>'+
@@ -475,11 +482,11 @@ async function show() {
           '<details class="dist-audit"><summary>Riwayat konfirmasi ('+history.length+')</summary>'+
           (history.map(v=>'<div class="dist-audit-row"><span>'+esc(v.event==="CONFIRMED"?"Dikonfirmasi":"Konfirmasi dibatalkan")+' · '+esc(stamp(v.created_on))+'</span><strong>'+money(v.amount)+'</strong></div>').join("")||'<p>Belum ada riwayat konfirmasi.</p>')+'</details>'+
           '<div class="dist-bank-actions">'+(open&&bank.pending>0?action("detail-confirm-"+bank.id,"Konfirmasi transfer",()=>confirmBank(bank)):"")+
-          (bank.pending>0?action("copy-"+bank.id,"Salin nominal",()=>navigator.clipboard.writeText(String(bank.pending))):"")+'</div>'+
+          (bank.pending>0?action("copy-"+bank.id,"Salin nominal",async()=>{await navigator.clipboard.writeText(String(bank.pending));notify("Nominal berhasil disalin.","success");}):"")+'</div>'+
           '<p class="muted">Konfirmasi distribusi tidak otomatis memengaruhi saldo atau realisasi pengeluaran.</p></div></section>';
       }).join(""):"";
       if(mode==="detail")return '<div class="dist-bank-actions"><button type="button" data-action="dist-back">'+icon("back")+' Kembali ke '+(detailFrom==="planning"?"Rencana Bulanan":"Distribusi Dana")+'</button></div>'+ (actions["dist-back"]=()=>{location.hash=detailFrom;},"") +(detailBlocks||panel("Rekening tidak ditemukan","<p>Tidak ada distribusi untuk rekening ini pada periode terpilih.</p>"));
-      const allocation=panel("Kelola alokasi per kategori",!p?'<p>Buat perencanaan terlebih dahulu.</p>':(!targets.length?'<p>Tambahkan rekening aktif di Master Rekening.</p>':'')+(groups||'<p>Belum ada anggaran.</p>'));const waiting=eligible.map(d=>({...d,remaining:Math.max(0,d.planned_amount-sum(entriesFor(d.id)))})).filter(d=>d.remaining>0);
+      const allocation=panel("Kelola alokasi per kategori",!p?'<p>Buat perencanaan terlebih dahulu.</p>':(!targets.length?'<p>Tambahkan rekening aktif di Master Rekening.</p>':'')+(groups||'<div class="ui-empty"><strong>Belum ada anggaran.</strong><p>Yuk, mulai buat rencana untuk periode ini.</p></div>'));const waiting=eligible.map(d=>({...d,remaining:Math.max(0,d.planned_amount-sum(entriesFor(d.id)))})).filter(d=>d.remaining>0);
       const outstanding=waiting.reduce((n,d)=>n+d.remaining,0);
       const setup=panel("Atur Distribusi ke Rekening",
        !p?'<div class="dist-help"><strong>Belum ada Rencana Bulanan</strong><p>Buat anggaran terlebih dahulu untuk periode ini.</p><a class="dist-link" href="#planning">'+icon("report")+'Buka Rencana Bulanan</a></div>':
@@ -489,7 +496,7 @@ async function show() {
        (waiting.length?'<details class="dist-source-list" '+(!dist.length?'open':'')+'><summary>Anggaran belum didistribusikan ('+waiting.length+' pos) '+icon("chevron")+'</summary>'+
         waiting.map(d=>'<div class="dist-source-row"><div><strong>'+esc(titleFor(d))+'</strong><small>Belum dialokasikan: '+money(d.remaining)+'</small></div>'+(open?action("dist-setup-"+d.id,"Pilih rekening",()=>add(d,null)):'<small>Periode terkunci</small>')+'</div>').join('')+'</details>':'')+
        (!open?'<p class="muted">Periode sudah ditutup; distribusi baru tidak dapat dibuat.</p>':'')+
-       (waiting.length&&open&&defaults.some(x=>targets.some(a=>a.id===x.account_id))?action("dist-auto","Gunakan rekening default",()=>dialog("Terapkan rekening default","<p>Alokasikan sisa anggaran ke rekening default yang aktif. Alokasi sebelumnya tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):"")
+       (waiting.length&&open&&defaults.some(x=>targets.some(a=>a.id===x.account_id))?action("dist-auto","Gunakan rekening bawaan",()=>dialog("Terapkan rekening bawaan","<p>Alokasikan sisa anggaran ke rekening bawaan yang aktif. Alokasi sebelumnya tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):"")
       );
       return bankingNew+(waiting.length||!p||!targets.length?setup:"")+'<details class="dist-manage"><summary>Kelola alokasi per kategori '+icon("chevron")+'</summary>'+allocation+'</details>';
     }
@@ -507,37 +514,37 @@ async function show() {
       const choices = (ks) => ks.map((k) => ({ id: k, name: labels[k] }));
       const catEdit = (x,parent) => {
         const kind=x?.kind||parent?.kind;
-        dialog(x?(x.parent_id?"Edit subkategori":"Edit kategori"):parent?"Tambah subkategori":"Tambah kategori",
+        dialog(x?(x.parent_id?"Ubah subkategori":"Ubah kategori"):parent?"Tambah subkategori":"Tambah kategori",
           field("name",parent||x?.parent_id?"Nama subkategori":"Nama kategori","text",x?.name||"")+field("sort_order","Nomor urut","number",x?.sort_order??(Math.max(0,...cats.filter(c=>(c.parent_id??null)===(parent?.id??null)).map(c=>c.sort_order))+1))+
           (kind?'<p class="muted">'+esc(parent?.name||labels[kind])+'</p>':select("kind","Jenis kategori",choices(["INCOME","EXPENSE","SAVING","INVESTMENT","OBLIGATION"]))),
           v=>api("categories"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),sort_order:num(v.sort_order),kind:kind||v.kind,parent_id:x?x.parent_id:parent?.id||null}));
       };
       const statusAction=x=>action("status-"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>dialog(x.active?"Nonaktifkan kategori":"Aktifkan kategori",'<p>'+esc(x.name)+'</p><p>Riwayat transaksi dan anggaran tetap tersimpan.</p>',()=>api("categories/"+x.id,"PATCH",{name:x.name,kind:x.kind,parent_id:x.parent_id,active:x.active?0:1})));
-      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+'</div></div>';
+      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Ubah",()=>catEdit(x))+statusAction(x)+'</div></div>';
       const categoryCards=cats.filter(x=>!x.parent_id).map(x=>{
         const children=cats.filter(c=>c.parent_id===x.id);
-        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
+        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Ubah kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
       }).join("");
-      content=panel("Master kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||"<p>Belum ada kategori.</p>")+'</div>');
+      content=panel("Master Kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||"<div class="ui-empty"><strong>Belum ada kategori.</strong><p>Yuk, buat kategori pertamamu!</p></div>")+'</div>');
     } else if(id==="portfolios"){
-      const assets=await get("portfolios"),types=[["TABUNGAN","Tabungan"],["SAHAM","Saham"],["REKSA_DANA","Reksa Dana"],["EMAS","Emas"],["DEPOSITO","Deposito"],["OBLIGASI","Obligasi"],["LAINNYA","Lainnya"]].map(([id,name])=>({id,name}));
+      const assets=await get("portfolios"),types=[["TABUNGAN","Tabungan"],["SAHAM","Saham"],["REKSA_DANA","Reksa dana"],["EMAS","Emas"],["DEPOSITO","Deposito"],["OBLIGASI","Obligasi"],["LAINNYA","Lainnya"]].map(([id,name])=>({id,name}));
       const masterForm=x=>{
-        const d=dialog(x?"Edit portofolio":"Tambah portofolio",field("name","Nama portofolio","text",x?.name||"")+select("portfolio_type","Jenis portofolio",types,x?.portfolio_type||(x?.kind==="SAVING"?"TABUNGAN":"LAINNYA"))+select("portfolio_category_id","Subkategori anggaran",[{id:"",name:"Pilih subkategori"}])+field("opening_balance","Saldo awal (Rp)","number",x?.opening_balance??0)+'<label>Keterangan<textarea name="portfolio_notes" maxlength="1000">'+esc(x?.portfolio_notes||"")+'</textarea></label>'+select("active","Status",[{id:"1",name:"Aktif"},{id:"0",name:"Nonaktif"}],String(x?.active??1)),v=>api("portfolios"+(x?"/"+x.id:""),x?"PATCH":"POST",{...v,opening_balance:num(v.opening_balance),active:Number(v.active)}));
+        const d=dialog(x?"Ubah portofolio":"Tambah portofolio",field("name","Nama portofolio","text",x?.name||"")+select("portfolio_type","Jenis portofolio",types,x?.portfolio_type||(x?.kind==="SAVING"?"TABUNGAN":"LAINNYA"))+select("portfolio_category_id","Subkategori anggaran",[{id:"",name:"Pilih subkategori"}])+field("opening_balance","Saldo awal (Rp)","number",x?.opening_balance??0)+'<label>Keterangan<textarea name="portfolio_notes" maxlength="1000">'+esc(x?.portfolio_notes||"")+'</textarea></label>'+select("active","Status",[{id:"1",name:"Aktif"},{id:"0",name:"Nonaktif"}],String(x?.active??1)),v=>api("portfolios"+(x?"/"+x.id:""),x?"PATCH":"POST",{...v,opening_balance:num(v.opening_balance),active:Number(v.active)}));
         d.classList.add("debt-form");debtCalculator(d.querySelector("[name=opening_balance]"));
         const type=d.querySelector("[name=portfolio_type]"),cat=d.querySelector("[name=portfolio_category_id]");
         const sync=()=>{const k=type.value==="TABUNGAN"?"SAVING":"INVESTMENT",old=cat.value||x?.portfolio_category_id;cat.replaceChildren(new Option("Pilih subkategori",""),...cats.filter(c=>c.active&&c.kind===k&&!cats.some(z=>z.active&&z.parent_id===c.id)).map(c=>new Option(catName(c.id),c.id)));cat.value=[...cat.options].some(o=>o.value===old)?old:"";cat.required=true;};type.onchange=sync;sync();
       };
-      content=panel("Master Portofolio",'<p class="muted">Kelola pos tabungan dan investasi. Data lama dapat dilengkapi mapping kategori tanpa membuat akun baru.</p>'+action("portfolio-add","Tambah akun",()=>masterForm())+(assets.length?rows(assets,x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(types.find(t=>t.id===x.portfolio_type)?.name||"Belum diklasifikasi")+' · '+esc(x.portfolio_category_id?catName(x.portfolio_category_id):"Belum dipetakan")+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div>'+action("portfolio-edit-"+x.id,"Edit",()=>masterForm(x))):'<p>Belum ada portofolio.</p>'));
+      content=panel("Master Portofolio",'<p class="muted">Kelola pos tabungan dan investasi. Hubungkan portofolio yang sudah ada dengan subkategori anggaran.</p>'+action("portfolio-add","Tambah portofolio",()=>masterForm())+(assets.length?rows(assets,x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(types.find(t=>t.id===x.portfolio_type)?.name||"Belum diklasifikasi")+' · '+esc(x.portfolio_category_id?catName(x.portfolio_category_id):"Belum dipetakan")+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div>'+action("portfolio-edit-"+x.id,"Ubah",()=>masterForm(x))):'<p>Belum ada portofolio.</p>'));
     } else if(id==="accounts"){
       const accounts=await get("accounts");
       const labels={CASH:"Tunai",BANK:"Bank",SAVING:"Tabungan",INVESTMENT:"Investasi",CREDIT_CARD:"Kartu kredit"};
       const choices=Object.entries(labels).map(([id,name])=>({id,name}));
-      const accEdit=x=>dialog(x?"Edit rekening":"Tambah rekening",
+      const accEdit=x=>dialog(x?"Ubah rekening":"Tambah rekening",
         field("name","Nama rekening","text",x?.name||"")+'<label>Nomor rekening (opsional)<input name="account_number" inputmode="numeric" maxlength="40" placeholder="Isi nomor rekening jika ada" value="'+esc(x?.account_number||"")+'"></label>'+(x?'<p class="muted">Jenis: '+esc(labels[x.kind])+'</p>':select("kind","Jenis rekening",choices)),
         v=>api("accounts"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),kind:x?.kind||v.kind,account_number:v.account_number.trim(),opening_balance:x?.opening_balance??0,target_amount:x?.target_amount??null}));
       const status=x=>dialog(x.active?"Nonaktifkan rekening":"Aktifkan rekening","<p>"+esc(x.name)+"</p><p>Riwayat tetap tersimpan.</p>",()=>api("accounts/"+x.id,"PATCH",{name:x.name,kind:x.kind,account_number:x.account_number??"",opening_balance:x.opening_balance,target_amount:x.target_amount,active:x.active?0:1}));
       content=panel("Master Rekening",action("acc","Tambah rekening",()=>accEdit())+
-        (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+(x.account_number?' · No. '+esc(x.account_number):' · Nomor belum diisi')+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Edit",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
+        (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+(x.account_number?' · No. '+esc(x.account_number):' · Nomor belum diisi')+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Ubah",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
     } else if(id==="distribution"){
       content=await distributionPanels(detailBankId?"detail":"transfer");
     } else if (id === "dashboard") {
@@ -669,7 +676,7 @@ async function show() {
           (validAccounts.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(accountDefault&&!x?'checked':'')+'> Tentukan rekening tujuan sekarang</label><div class="plan-bank-controls" hidden><div class="plan-bank-rows"></div><button type="button" data-add-bank>Pecah ke rekening lain</button><div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Nominal dapat dibagi ke beberapa rekening, maksimal sejumlah sisa anggaran. Konfirmasi transfer dilakukan nanti per rekening.</small></div>':
           '<p class="muted">Belum ada rekening tujuan aktif. Anggaran tetap dapat disimpan; tambahkan rekening melalui Master Rekening.</p>')+
           '</section>';
-        const d=dialog((x?"Edit rencana ":"Rencana ")+c.name,
+        const d=dialog((x?"Ubah rencana ":"Rencana ")+c.name,
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
           '<label>Nominal anggaran (Rp)<div class="budget-input"><input required name="planned_amount" type="text" inputmode="text" autocomplete="off" value="'+esc(initial)+'" placeholder="Masukkan nominal"><button type="button" data-calc aria-label="Kalkulator" title="Kalkulator">▦</button></div></label>'+(!x&&prior?'<small>Nominal dari bulan sebelumnya</small>':'')+
           '<div class="plan-remaining"><div class="plan-balance-row"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong></div><div class="plan-balance-row plan-balance-result"><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div></div>'+bankSection,
@@ -710,7 +717,7 @@ async function show() {
           if(!bankRows)return;
           const row=document.createElement("div");row.className="plan-bank-row";
           row.innerHTML='<label>Rekening<select aria-label="Rekening tujuan">'+validAccounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join("")+'</select></label>'+
-            '<label>Nominal distribusi<input data-amount type="text" inputmode="text" aria-label="Nominal distribusi" value="'+(first?String(Math.max(0,entered()-committed)):"0")+'"></label><button type="button" data-remove-bank aria-label="Hapus rekening distribusi" title="Hapus pembagian ini">×</button>';
+            '<label>Nominal distribusi<input data-amount type="text" inputmode="text" aria-label="Nominal distribusi" value="'+(first?String(Math.max(0,entered()-committed)):"0")+'"></label><button type="button" data-remove-bank aria-label="Hapus rekening distribusi" title="Hapus pembagian ini">'+icon("close")+'</button>';
           bankRows.append(row);
           if(first&&accountDefault)row.querySelector("select").value=accountDefault;
           mountMoney(row.querySelector("input"));
@@ -749,7 +756,7 @@ async function show() {
           const list=entries.filter(c=>c.active||ds.some(d=>d.category_id===c.id)).map(c=>{
             const existing=ds.filter(d=>d.category_id===c.id);
             const add=()=>planBudgetDialog(c,null);
-            const controls=x=>p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"";
+            const controls=x=>p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"";
             const label=x=>planningObligations.find(o=>o.id===x.obligation_id)?.name||(x.obligation_id?"Kewajiban":"Anggaran umum");
             if(existing.length>1||existing.some(x=>x.obligation_id)){
               const total=existing.reduce((n,x)=>n+x.planned_amount,0);
@@ -757,7 +764,7 @@ async function show() {
             }
             return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+amountView(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+'<div class="plan-actions">'+controls(x)+'</div></div>').join(""):'<strong>'+amountView(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
           }).join("");
-          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+amountView(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
+          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+amountView(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
           return '<details class="category-group plan-group"><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small></div><div class="plan-group-total"><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
         content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
@@ -766,7 +773,7 @@ async function show() {
         if(settings.preferences.carry_suggestion&&p&&p.status!=="CLOSED"&&!p.carry_from_id){const preview=await get("carry");if(preview.available>0)content=panel("Sisa dana bulan sebelumnya", "<p>Dana yang bisa dibawa: "+rp(preview.available)+".</p>"+action("carry-pref","Bawa sisa dana",()=>dialog("Bawa sisa dana",field("amount","Nominal yang dibawa","number",preview.available),v=>api("carry?period="+encodeURIComponent(period),"POST",{amount:num(v.amount)}))))+content;}
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
-        content='<section class="balance"><div class="split" style="align-items:center"><small>Dana belum dialokasikan</small><button type="button" class="standard-icon" data-income-toggle aria-label="'+(incomeVisible?"Sembunyikan":"Tampilkan")+' nominal pemasukan dan dana tersedia" aria-pressed="'+incomeVisible+'" title="'+(incomeVisible?"Sembunyikan":"Tampilkan")+' nominal pemasukan dan dana tersedia">'+icon(incomeVisible?"eye":"eyeOff")+'</button></div><strong class="amount">'+rp(available-allocated)+'</strong><div class="overview-metrics"><div class="metric"><small>Dana tersedia</small><strong><span data-income-amount="'+esc(rp(available))+'">'+(incomeVisible?rp(available):"Rp ••••••")+'</span></strong></div><div class="metric"><small>Total rencana</small><strong>'+rp(allocated)+'</strong></div></div></section>'+content;
+        content='<section class="balance"><div class="split" style="align-items:center"><small>Dana belum dialokasikan</small><button type="button" class="standard-icon" data-income-toggle aria-label="'+(incomeVisible?"Sembunyikan":"Tampilkan")+' nominal pemasukan dan dana tersedia" aria-pressed="'+incomeVisible+'" title="'+(incomeVisible?"Sembunyikan":"Tampilkan")+' nominal pemasukan dan dana tersedia">'+icon(incomeVisible?"eye":"eyeOff")+'</button></div><strong class="amount"><span data-income-amount="'+esc(rp(available-allocated))+'">'+(incomeVisible?rp(available-allocated):"Rp ••••••")+'</span></strong><div class="overview-metrics"><div class="metric"><small>Dana tersedia</small><strong><span data-income-amount="'+esc(rp(available))+'">'+(incomeVisible?rp(available):"Rp ••••••")+'</span></strong></div><div class="metric"><small>Total rencana</small><strong><span data-income-amount="'+esc(rp(allocated))+'">'+(incomeVisible?rp(allocated):"Rp ••••••")+'</span></strong></div></div></section>'+content;
       }
       if (id === "allocation") {
         const moveOptions = details
@@ -775,11 +782,11 @@ async function show() {
           )
           .map((d) => ({ id: d.id, name: catName(d.category_id) }));
         content = panel(
-          "Realokasi anggaran",
+          "Pindahkan anggaran",
           (moveOptions.length > 1
-            ? action("move", "Realokasi", () =>
+            ? action("move", "Pindahkan anggaran", () =>
                 dialog(
-                  "Realokasi",
+                  "Pindahkan anggaran",
                   select("from_detail_id", "Asal", moveOptions) +
                     select(
                       "to_detail_id",
@@ -797,7 +804,7 @@ async function show() {
                     }),
                 ),
               )
-            : "<p>Minimal dua pos.</p>") +
+            : "<p>Tambahkan minimal dua pos anggaran untuk memindahkan dana.</p>") +
             rows(
               moves,
               (x) =>
@@ -830,9 +837,9 @@ async function show() {
         });
       }
       if (id === "realization") {
-        const labels={INCOME:"Pendapatan",EXPENSE:"Pengeluaran",DEBT_PAYMENT:"Bayar hutang",KPR_PAYMENT:"Cicilan KPR",CREDIT_CARD_PAYMENT:"Bayar kartu kredit",RECEIVABLE_PAYMENT:"Pengembalian piutang",SAVING_DEPOSIT:"Setoran tabungan",SAVING_WITHDRAWAL:"Penarikan tabungan",INVESTMENT_BUY:"Pembelian investasi",INVESTMENT_SELL:"Penjualan investasi",TRANSFER:"Transfer",ADJUSTMENT:"Penyesuaian"};
+        const labels={INCOME:"Pendapatan",EXPENSE:"Pengeluaran",DEBT_PAYMENT:"Bayar utang",KPR_PAYMENT:"Cicilan KPR",CREDIT_CARD_PAYMENT:"Bayar kartu kredit",RECEIVABLE_PAYMENT:"Pengembalian piutang",SAVING_DEPOSIT:"Setoran tabungan",SAVING_WITHDRAWAL:"Penarikan tabungan",INVESTMENT_BUY:"Pembelian investasi",INVESTMENT_SELL:"Penjualan investasi",TRANSFER:"Transfer",ADJUSTMENT:"Penyesuaian"};
         const editable=x=>p?.status!=="CLOSED"&&["INCOME","EXPENSE"].includes(x.kind)&&!x.obligation_id&&!x.from_account_id&&!x.to_account_id&&!x.related_transaction_id&&!x.has_related&&!x.split_id;
-        const item=x=>'<div><strong>'+esc(labels[x.kind]||x.kind)+' · '+rp(x.amount)+'</strong><small>'+esc(x.transaction_date)+' · '+esc(catName(x.category_id))+(x.plan_detail_id?' · Terhubung anggaran':' · Tanpa pos anggaran')+'</small>'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div>'+(editable(x)?action("t"+x.id,"Edit",()=>txEdit(x))+action("dt"+x.id,"Hapus",()=>dialog("Hapus transaksi","<p>"+esc(labels[x.kind])+" · "+rp(x.amount)+"</p><p>Realisasi periode akan dihitung ulang.</p>",()=>api("transactions/"+x.id,"DELETE"))):"");
+        const item=x=>'<div><strong>'+esc(labels[x.kind]||x.kind)+' · '+rp(x.amount)+'</strong><small>'+esc(displayDate(x.transaction_date))+' · '+esc(catName(x.category_id))+(x.plan_detail_id?' · Terhubung anggaran':' · Tanpa pos anggaran')+'</small>'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div>'+(editable(x)?action("t"+x.id,"Ubah",()=>txEdit(x))+action("dt"+x.id,"Hapus",()=>dialog("Hapus transaksi","<p>"+esc(labels[x.kind])+" · "+rp(x.amount)+"</p><p>Realisasi periode akan dihitung ulang.</p>",()=>api("transactions/"+x.id,"DELETE"))):"");
         const used=sum(tx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)));
         const income=sum(tx.filter(t=>t.kind==="INCOME")),budget=planned("EXPENSE")+planned("OBLIGATION");
         const unlinked=sum(tx.filter(t=>t.kind==="EXPENSE"&&!t.plan_detail_id));
@@ -841,7 +848,7 @@ async function show() {
       }
     } else if(id==="mortgage"){
       const schedule=await get("mortgage-schedule");
-      content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories:cats,accounts:await get("accounts")});
+      content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,icon,moneyView:n=>maskedMoney(n,kprVisible,"kpr"),eye:()=>moneyEye("kpr",kprVisible),categories:cats,accounts:await get("accounts")});
 
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards",tab=isCard?cardTab:debtTab;
@@ -852,19 +859,19 @@ async function show() {
       const iconAction=(key,label,glyph,fn,tone="")=>{actions[key]=fn;return '<button type="button" class="debt-icon '+tone+'" data-action="'+esc(key)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon(glyph)+'</button>';};
       const form = (x, preset) => {
         {
-          const labels={DEBT:"Hutang",CREDIT_CARD:"Kartu kredit",RECEIVABLE:"Piutang"};
+          const labels={DEBT:"Utang",CREDIT_CARD:"Kartu kredit",RECEIVABLE:"Piutang"};
           const kind=x?.kind||(isCard?"CREDIT_CARD":preset||"DEBT");
           const existing=billItems.filter(r=>r.obligation_id===x?.id);
-          const el=dialog(x?"Edit "+labels[kind]:"Tambah "+labels[kind],
+          const el=dialog(x?"Ubah "+labels[kind]:"Tambah "+labels[kind],
             (x||preset||isCard?'':select("kind","Jenis",Object.entries(labels).filter(([k])=>k!=="CREDIT_CARD").map(([id,name])=>({id,name})),kind))+
-            field("name","Nama","text",x?.name||"")+(!x&&!isCard?'<div data-investment-link>'+select("portfolio_id","Portofolio investasi (opsional)",[{id:"",name:"Hutang biasa"},...portfolioAccounts.filter(a=>a.active&&a.kind==="INVESTMENT"&&a.portfolio_category_id&&a.portfolio_type).map(a=>({id:a.id,name:a.name}))])+"</div>":x?.account_id?'<p class="muted">Portofolio: '+esc(portfolioAccounts.find(a=>a.id===x.account_id)?.name||"Investasi")+'</p>':"")+
+            field("name","Nama","text",x?.name||"")+(!x&&!isCard?'<div data-investment-link>'+select("portfolio_id","Portofolio investasi (opsional)",[{id:"",name:"Utang biasa"},...portfolioAccounts.filter(a=>a.active&&a.kind==="INVESTMENT"&&a.portfolio_category_id&&a.portfolio_type).map(a=>({id:a.id,name:a.name}))])+"</div>":x?.account_id?'<p class="muted">Portofolio: '+esc(portfolioAccounts.find(a=>a.id===x.account_id)?.name||"Investasi")+'</p>':"")+
             field("principal","Total cicilan / tagihan (Rp)","number",x?.principal??"")+
             field("tenor","Tenor (bulan, 0 = bayar sekaligus)","number",x?.tenor??0)+
             '<div data-monthly>'+field("installment_amount","Nominal cicilan per bulan (Rp)","number",x?.installment_amount??"")+'<small data-last></small></div>'+
             '<label>Jatuh tempo / cicilan pertama<input required type="date" name="due_date" value="'+esc(x?.due_date||(!x?period+"-01":""))+'"></label>'+
             '<details><summary>Informasi tambahan</summary>'+field("opening_paid_installments","Cicilan awal terbayar","number",x?.opening_paid_installments??0)+'</details>'+
             '<label>Keterangan<textarea name="notes" maxlength="1000">'+esc(x?.notes||"")+'</textarea></label>'+
-            (!x&&isCard?'<fieldset data-bill><legend>Split bill (opsional)</legend><div class="bill-toolbar"><small>Rincian belanja per orang</small><button type="button" class="debt-icon" data-bill-add aria-label="Tambah rincian" title="Tambah rincian">'+icon("plus")+'</button></div><div data-bill-rows></div><div class="bill-total"><p data-bill-total></p><button type="button" class="debt-icon" data-use-total aria-label="Gunakan total rincian" title="Gunakan total rincian">'+icon("check")+'</button></div></fieldset>':x?splitSummary(existing,x.principal):""),
+            (!x&&isCard?'<fieldset data-bill><legend>Bagi tagihan (opsional)</legend><div class="bill-toolbar"><small>Rincian belanja per orang</small><button type="button" class="debt-icon" data-bill-add aria-label="Tambah rincian" title="Tambah rincian">'+icon("plus")+'</button></div><div data-bill-rows></div><div class="bill-total"><p data-bill-total></p><button type="button" class="debt-icon" data-use-total aria-label="Gunakan total rincian" title="Gunakan total rincian">'+icon("check")+'</button></div></fieldset>':x?splitSummary(existing,x.principal):""),
             v=>{
               const k=x?.kind||(isCard?"CREDIT_CARD":preset||v.kind||kind),tenor=num(v.tenor),total=num(v.principal),monthly=tenor?num(v.installment_amount):null,opening=tenor?num(v.opening_paid_installments):0;
               if(total<=0||tenor>600||tenor&&(!monthly||monthly*(tenor-1)>=total||!v.due_date||opening>tenor))throw Error("Periksa total, tenor, cicilan, dan jatuh tempo.");
@@ -890,33 +897,34 @@ async function show() {
           sync();return el;
         }
       };
-      const tabs=isCard?[["ALL","Ringkasan","chart"],["BILLS","Tagihan","credit"],["SPLIT","Split bill","splitNav"],["HISTORY","Riwayat","history"]]:[["ALL","Ringkasan","chart"],["DEBT","Hutang","debtNav"],["RECEIVABLE","Piutang","person"],["HISTORY","Riwayat","history"]];
+      const tabs=isCard?[["ALL","Ringkasan","chart"],["BILLS","Tagihan","credit"],["SPLIT","Bagi tagihan","splitNav"],["HISTORY","Riwayat","history"]]:[["ALL","Ringkasan","chart"],["DEBT","Utang","debtNav"],["RECEIVABLE","Piutang","person"],["HISTORY","Riwayat","history"]];
       const tabbar='<div class="debt-nav mobile-subnav">'+tabs.map(([k,label,glyph])=>{const key="debt-tab-"+k;actions[key]=()=>{if(isCard)cardTab=k;else debtTab=k;historyPage=0;show();};return '<button type="button" data-action="'+key+'" aria-current="'+(tab===k?"page":"false")+'">'+icon(glyph)+'<span>'+label+'</span></button>';}).join("")+'</div>';
       const sum=xs=>xs.reduce((n,o)=>n+(o.asOfActive?remainingDebt(o):0),0);
       const due=obs.filter(o=>o.asOfActive&&o.kind!=="RECEIVABLE"&&o.status==="ACTIVE"&&remainingDebt(o)>0&&o.due_date&&debtNextDate(o)?.slice(0,7)<=period).reduce((n,o)=>n+debtInstallment(o),0);
-      const hero='<section class="debt-hero"><small>'+(isCard?"Sisa tagihan kartu kredit":"Sisa hutang")+' · akhir periode</small><strong>'+rp(sum(obs.filter(o=>o.kind!=="RECEIVABLE")))+'</strong><div><span><small>'+(isCard?"Tagihan bulan ini":"Sisa piutang")+'</small><b>'+rp(isCard?due:sum(obs.filter(o=>o.kind==="RECEIVABLE")))+'</b></span><span><small>'+(isCard?"Tagihan aktif":"Jatuh tempo bulan ini")+'</small><b>'+(isCard?obs.filter(o=>o.asOfActive&&o.status==="ACTIVE"&&remainingDebt(o)>0).length+" tagihan":rp(due))+'</b></span></div></section>';
-      const add=iconAction("debt-add","Tambah "+(isCard?"tagihan":tab==="RECEIVABLE"?"piutang":"hutang"),"plus",()=>form(undefined,isCard?"CREDIT_CARD":tab==="DEBT"||tab==="RECEIVABLE"?tab:undefined),"primary");
+      const debtGroup=isCard?"card":"debt",debtMoney=n=>maskedMoney(n,isCard?cardVisible:debtVisible,debtGroup);
+      const hero='<section class="debt-hero"><div class="split"><small>'+(isCard?"Sisa tagihan kartu kredit":"Sisa utang")+' · akhir periode</small>'+moneyEye(debtGroup,isCard?cardVisible:debtVisible)+'</div><strong>'+debtMoney(sum(obs.filter(o=>o.kind!=="RECEIVABLE")))+'</strong><div><span><small>'+(isCard?"Tagihan bulan ini":"Sisa piutang")+'</small><b>'+debtMoney(isCard?due:sum(obs.filter(o=>o.kind==="RECEIVABLE")))+'</b></span><span><small>'+(isCard?"Tagihan aktif":"Jatuh tempo bulan ini")+'</small><b>'+(isCard?obs.filter(o=>o.asOfActive&&o.status==="ACTIVE"&&remainingDebt(o)>0).length+" tagihan":debtMoney(due))+'</b></span></div></section>';
+      const add=action("debt-add","Tambah "+(isCard?"tagihan":tab==="RECEIVABLE"?"piutang":"utang"),()=>form(undefined,isCard?"CREDIT_CARD":tab==="DEBT"||tab==="RECEIVABLE"?tab:undefined));
       const head=(title,buttons="")=>'<div class="debt-section-head"><h2>'+esc(title)+'</h2><div>'+buttons+'</div></div>';
-      const empty=message=>'<div class="debt-empty">'+icon(isCard?"credit":"wallet")+'<strong>'+esc(message)+'</strong><small>Gunakan ikon + untuk menambahkan data.</small></div>';
+      const empty=message=>'<div class="debt-empty">'+icon(isCard?"credit":"wallet")+'<strong>'+esc(message)+'</strong><small>Gunakan tombol Tambah untuk mulai mencatat.</small></div>';
       const compactDebt=o=>{
         const left=remainingDebt(o),paid=Math.max(0,o.principal-left),pct=o.principal?Math.min(100,100*paid/o.principal):0,receipt=o.kind==="RECEIVABLE",count=debtPaidCount(o),next=debtNextDate(o);
         const globalO={...o,paid_amount:o.paid_amount_global??o.paid_amount};const canPay=remainingDebt(globalO)>0&&o.status==="ACTIVE"&&(receipt?debtPlan?.status!=="CLOSED":true);
         const key="debt-detail-"+o.id;actions[key]=()=>{
           const linked=positions.filter(d=>d.obligation_id===o.id||o.account_id&&!d.obligation_id&&d.category_id===o.portfolio_category_id);
-          const d=dialog("Detail · "+o.name,'<div class="debt-pay-summary"><small>Sisa '+(receipt?"piutang":isCard?"tagihan":"hutang")+'</small><strong>'+rp(left)+'</strong></div><div class="debt-detail-grid"><div><small>Total</small><strong>'+rp(o.principal)+'</strong></div><div><small>'+ (receipt?"Dikembalikan":"Sudah dibayar")+'</small><strong>'+rp(paid)+'</strong></div></div>'+
+          const d=dialog("Detail · "+o.name,'<div class="debt-pay-summary"><small>Sisa '+(receipt?"piutang":isCard?"tagihan":"utang")+'</small><strong>'+rp(left)+'</strong></div><div class="debt-detail-grid"><div><small>Total</small><strong>'+rp(o.principal)+'</strong></div><div><small>'+ (receipt?"Dikembalikan":"Sudah dibayar")+'</small><strong>'+rp(paid)+'</strong></div></div>'+
             (o.tenor?'<p>Cicilan '+count+' / '+o.tenor+' · '+rp(o.installment_amount)+'/bulan</p>':'<p>Pembayaran fleksibel / sekaligus</p>')+
             '<p>Jatuh tempo pertama: '+esc(debtDateLabel(o.due_date))+'</p>'+(next?'<p>Jatuh tempo berikutnya: '+esc(debtDateLabel(next))+'</p>':'')+
             (linked.length?'<p>Pos periode terpilih: '+linked.map(x=>esc(catName(x.category_id))+" · "+rp(x.planned_amount)).join(", ")+'</p>':'')+
             (o.account_id?'<p>Portofolio: '+esc(portfolioAccounts.find(a=>a.id===o.account_id)?.name||"Investasi")+'</p>':'')+(isCard?splitSummary(billItems.filter(r=>r.obligation_id===o.id),o.principal)+(o.other_amount?'<p>Bagian pihak lain: '+rp(o.other_amount)+'</p>':''):'')+'<p>'+esc(o.notes||"Tidak ada keterangan")+'</p>',async()=>{});
           d.classList.add("debt-form","debt-detail-dialog");d.querySelector(".actions button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";
-          const edit=document.createElement("button");edit.type="button";edit.textContent="Edit";edit.onclick=()=>{d.close();form(o);};d.querySelector(".actions").prepend(edit);
+          const edit=document.createElement("button");edit.type="button";edit.textContent="Ubah";edit.onclick=()=>{d.close();form(o);};d.querySelector(".actions").prepend(edit);
           if(!o.has_links){const remove=document.createElement("button");remove.type="button";remove.className="debt-remove";remove.textContent="Hapus";remove.onclick=()=>{d.close();del("obligations",o);};d.querySelector(".actions").prepend(remove);}
         };
         const detail='<button type="button" class="debt-icon" data-action="'+esc(key)+'" title="Lihat detail" aria-label="Lihat detail">'+icon("chevron")+'</button>';
-        const pay=canPay?action("debt-pay-"+o.id,receipt?"Terima":"Bayar",()=>payDebt(globalO,positions,debtPlan)):"";
-        return '<article class="debt-record debt-compact"><div class="debt-record-head"><span class="debt-record-icon">'+icon(isCard?"credit":receipt?"person":o.account_id?"trend":"wallet")+'</span><div class="debt-record-name"><strong>'+esc(o.name)+'</strong><small>'+ (!o.asOfActive?"Mulai setelah periode dipilih":receipt?"Sisa piutang":isCard?"Sisa tagihan":o.account_id?"Cicilan investasi":"Sisa hutang")+'</small><b>'+rp(left)+'</b></div><span class="debt-status '+(left===0?"done":"active")+'">'+(left===0?"Lunas":remainingDebt(globalO)===0?"Lunas setelah periode":o.status==="ACTIVE"?"Berjalan":"Nonaktif")+'</span></div>'+
+        const pay=canPay?action("debt-pay-"+o.id,receipt?"Terima pembayaran":"Bayar",()=>payDebt(globalO,positions,debtPlan)):"";
+        return '<article class="debt-record debt-compact"><div class="debt-record-head"><span class="debt-record-icon">'+icon(isCard?"credit":receipt?"person":o.account_id?"trend":"wallet")+'</span><div class="debt-record-name"><strong>'+esc(o.name)+'</strong><small>'+ (!o.asOfActive?"Mulai setelah periode dipilih":receipt?"Sisa piutang":isCard?"Sisa tagihan":o.account_id?"Cicilan investasi":"Sisa utang")+'</small><b>'+debtMoney(left)+'</b></div><span class="debt-status '+(left===0?"done":"active")+'">'+(left===0?"Lunas":remainingDebt(globalO)===0?"Lunas setelah periode":o.status==="ACTIVE"?"Berjalan":"Nonaktif")+'</span></div>'+
           (o.installment_amount&&o.tenor?'<div class="debt-progress"><span style="width:'+pct.toFixed(2)+'%"></span></div><small class="debt-progress-caption">'+count+' / '+o.tenor+' cicilan lunas · '+Math.round(pct)+'%</small>':'<small class="debt-progress-caption">Pembayaran fleksibel / sekaligus</small>')+
-          '<div class="debt-record-foot"><div><small>'+(next?"Jatuh tempo "+esc(debtDateLabel(next)):"Tidak ada tagihan berikutnya")+'</small><b>'+ (left>0?rp(debtInstallment(o)):"Lunas")+'</b></div><div class="debt-actions">'+detail+pay+'</div></div></article>';
+          '<div class="debt-record-foot"><div><small>'+(next?"Jatuh tempo "+esc(debtDateLabel(next)):"Tidak ada tagihan berikutnya")+'</small><b>'+ (left>0?debtMoney(debtInstallment(o)):"Lunas")+'</b></div><div class="debt-actions">'+detail+pay+'</div></div></article>';
       };
       const card=compactDebt;
       if(tab==="HISTORY"){
@@ -926,10 +934,10 @@ async function show() {
       }else if(isCard&&tab==="SPLIT"){
         const cards=outstandingObs.filter(o=>billItems.some(x=>x.obligation_id===o.id));
         const outstandingSplits=splits.filter(x=>Number(x.amount)>Number(x.paid_amount||0));
-        content='<section class="panel debt-panel">'+head("Rincian split bill",add)+(cards.length?cards.map(o=>'<article class="debt-record"><strong>'+esc(o.name)+'</strong>'+splitSummary(billItems.filter(x=>x.obligation_id===o.id),o.principal)+'</article>').join(""):empty("Belum ada split bill"))+(outstandingSplits.length?'<h3>Pembagian piutang belum lunas</h3>'+outstandingSplits.map(x=>'<div class="debt-history"><span>'+esc(x.participant_name)+'</span><b>'+rp(x.amount)+'</b></div>').join(""):"")+'</section>';
+        content='<section class="panel debt-panel">'+head("Rincian pembagian tagihan",add)+(cards.length?cards.map(o=>'<article class="debt-record"><strong>'+esc(o.name)+'</strong>'+splitSummary(billItems.filter(x=>x.obligation_id===o.id),o.principal)+'</article>').join(""):empty("Belum ada pembagian tagihan"))+(outstandingSplits.length?'<h3>Pembagian piutang belum lunas</h3>'+outstandingSplits.map(x=>'<div class="debt-history"><span>'+esc(x.participant_name)+'</span><b>'+rp(x.amount)+'</b></div>').join(""):"")+'</section>';
       }else{
         const visible=outstandingObs;
-        const groups=isCard?[["Daftar tagihan",visible]]:tab==="ALL"?[["Hutang",visible.filter(o=>o.kind==="DEBT")],["Piutang",visible.filter(o=>o.kind==="RECEIVABLE")]]:[[tab==="DEBT"?"Hutang":"Piutang",visible.filter(o=>o.kind===tab)]];
+        const groups=isCard?[["Daftar tagihan",visible]]:tab==="ALL"?[["Utang",visible.filter(o=>o.kind==="DEBT")],["Piutang",visible.filter(o=>o.kind==="RECEIVABLE")]]:[[tab==="DEBT"?"Utang":"Piutang",visible.filter(o=>o.kind===tab)]];
         content='<section class="panel debt-panel">'+head(isCard?"Tagihan kartu kredit":"Daftar kewajiban",add)+groups.map(([label,items])=>'<h3 class="debt-group-label">'+esc(label)+' <span>'+items.length+'</span></h3>'+(items.length?items.map(card).join(""):empty("Tidak ada "+label.toLowerCase()+" yang belum lunas"))).join("")+'</section>';
       }
       content=hero+tabbar+content;
@@ -999,22 +1007,22 @@ async function show() {
       const added=sum(history.filter(t=>["SAVING_DEPOSIT","INVESTMENT_BUY","DEBT_PAYMENT"].includes(t.kind))),removed=history.filter(t=>["SAVING_WITHDRAWAL","INVESTMENT_SELL"].includes(t.kind)).reduce((n,t)=>n+(t.cost_basis??t.amount),0),gain=history.filter(t=>t.kind==="INVESTMENT_SELL").reduce((n,t)=>n+t.amount-(t.cost_basis??t.amount),0);
       const hero='<section class="debt-hero asset-hero"><div class="split"><small>Total Tabungan &amp; Investasi</small><button type="button" class="standard-icon" data-asset-eye aria-label="'+(assetVisible?"Sembunyikan":"Tampilkan")+' nominal aset" aria-pressed="'+assetVisible+'">'+icon(assetVisible?"eye":"eyeOff")+'</button></div><strong>'+moneyView(total)+'</strong><div><span><small>Tabungan</small><b>'+moneyView(saving)+'</b></span><span><small>Investasi (modal)</small><b>'+moneyView(investment)+'</b></span><span><small>Masuk bulan ini</small><b>'+moneyView(added)+'</b></span><span><small>Modal / saldo keluar</small><b>'+moneyView(removed)+'</b></span><span><small>Untung / rugi terealisasi</small><b>'+moneyView(gain)+'</b></span></div></section>';
       const tabs=[["ALL","Ringkasan","chart"],["SAVING","Tabungan","savingNav"],["INVESTMENT","Investasi","trend"],["HISTORY","Riwayat","history"]];
-      const nav='<div class="debt-nav mobile-subnav">'+tabs.map(([key,label,glyph])=>{actions["asset-tab-"+key]=()=>{assetTab=key;assetVisible=true;assetHistoryPage=0;show()};return '<button type="button" data-action="asset-tab-'+key+'" aria-current="'+(assetTab===key?"page":"false")+'">'+icon(glyph)+'<span>'+label+'</span></button>'}).join("")+'</div>';
+      const nav='<div class="debt-nav mobile-subnav">'+tabs.map(([key,label,glyph])=>{actions["asset-tab-"+key]=()=>{assetTab=key;assetHistoryPage=0;show()};return '<button type="button" data-action="asset-tab-'+key+'" aria-current="'+(assetTab===key?"page":"false")+'">'+icon(glyph)+'<span>'+label+'</span></button>'}).join("")+'</div>';
       const visible=accounts.filter(a=>(assetTab==="ALL"||a.kind===assetTab)&&(assetFilter==="ALL"||(assetFilter==="INACTIVE"?!a.active:a.active)));
       const composition=Object.entries(accounts.reduce((m,a)=>(m[assetTypeLabel(a)]=(m[assetTypeLabel(a)]||0)+a.balance,m),{})).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
-      const palette=["#173b70","#648ebf","#c6a45c","#41648d","#80aa9e","#a0a9c9","#bf8570"];let offset=0;const circumference=2*Math.PI*52,positive=composition.reduce((n,x)=>n+x[1],0);
+      const palette=categoricalColors;let offset=0;const circumference=2*Math.PI*52,positive=composition.reduce((n,x)=>n+x[1],0);
       const rings=composition.map(([name,value],i)=>{const length=positive?value/positive*circumference:0,svg='<circle cx="70" cy="70" r="52" fill="none" stroke="'+palette[i%palette.length]+'" stroke-width="20" stroke-dasharray="'+length+' '+circumference+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 70 70)"/>';offset+=length;return svg;}).join("");
       const chart=panel("Komposisi aset",'<div class="asset-chart"><div class="asset-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="52" fill="none" stroke="#e5ebf2" stroke-width="20"/>'+rings+'</svg><div><small>Total aset</small><strong>'+moneyView(total)+'</strong></div></div><div class="asset-legend">'+(composition.length?composition.map(([name,value],i)=>'<div><i style="background:'+palette[i%palette.length]+'"></i><span>'+esc(name)+'</span><strong>'+Math.round(value/positive*100)+'%</strong></div>').join(""):'<p class="muted">Belum ada saldo.</p>')+'</div></div>');
       const detail=x=>{const info=planInfo(x),list=history.filter(t=>t.from_account_id===x.id||t.to_account_id===x.id),d=dialog("Detail · "+x.name,'<div class="debt-pay-summary"><small>Saldo modal</small><strong>'+moneyView(x.balance)+'</strong></div><p>'+esc(assetTypeLabel(x))+' · '+esc(catName(x.portfolio_category_id))+'</p>'+(info.d?'<p>Anggaran '+moneyView(info.part?.amount??info.d.planned_amount)+' · Realisasi '+moneyView(info.paid)+'</p>':'<p>Belum ada anggaran periode ini.</p>')+'<h3>Mutasi periode ini</h3>'+rows(list,t=>'<div><strong>'+esc(labels[t.kind])+'</strong><small>'+esc(debtDateLabel(t.transaction_date))+'</small></div>'+moneyView(t.amount)),async()=>{});d.classList.add("debt-form");d.querySelector(".actions button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";};
       const assetRows=visible.map(x=>{const info=planInfo(x),debts=activeDebts(x);return '<article class="debt-record asset-compact"><div class="debt-record-head"><span class="debt-record-icon">'+icon(x.kind==="SAVING"?"wallet":"trend")+'</span><div class="debt-record-name"><strong>'+esc(x.name)+'</strong><small>'+esc(assetTypeLabel(x))+(x.active?"":" · Nonaktif")+'</small><b>'+moneyView(x.balance)+'</b></div>'+action("asset-detail-"+x.id,"Detail",()=>detail(x))+'</div>'+(info.d?'<small class="asset-plan-note">Rencana '+moneyView(info.part?.amount??info.d.planned_amount)+' · Realisasi '+moneyView(info.paid)+'</small>':'')+(x.active?'<div class="asset-card-actions">'+action("asset-add-"+x.id,debts.length?"Bayar cicilan":"Tambah Dana",()=>addAsset(x))+(x.balance>0?action("asset-out-"+x.id,"Cairkan",()=>mutation(x,false)):"")+'</div>':"")+'</article>';}).join("");
       const hist=rows(history.slice(assetHistoryPage*50,(assetHistoryPage+1)*50),t=>'<div><strong>'+esc(labels[t.kind])+' · '+moneyView(t.amount)+'</strong><small>'+esc(debtDateLabel(t.transaction_date))+' · '+esc(accounts.find(a=>a.id===(t.from_account_id||t.to_account_id))?.name||"Aset")+'</small>'+(t.kind==="INVESTMENT_SELL"?'<small>Modal '+moneyView(t.cost_basis??t.amount)+' · Untung / rugi '+moneyView(t.amount-(t.cost_basis??t.amount))+'</small>':'')+(t.notes?'<small>'+esc(t.notes)+'</small>':"")+'</div>'+(open&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.obligation_id?action("delete-asset-"+t.id,"Hapus",()=>dialog("Koreksi mutasi","<p>Hapus pencatatan ini? Hanya mutasi terakhir yang tidak terkunci dapat dihapus.</p>",()=>api("asset-transactions/"+t.id,"DELETE"))):""));
       const tools='<div class="asset-toolbar">'+(open?action("asset-allocation","Kalkulator alokasi",allocationDialog):'<small>Periode terkunci</small>')+'<a href="#portfolios">+ Portofolio</a><select data-asset-filter aria-label="Filter portofolio">'+[["ACTIVE","Aktif"],["INACTIVE","Nonaktif"],["ALL","Semua"]].map(([v,l])=>'<option value="'+v+'" '+(assetFilter===v?"selected":"")+'>'+l+'</option>').join("")+'</select></div>';
-      content=hero+nav+(assetTab==="HISTORY"?panel("Riwayat mutasi",hist+'<div class="split">'+(assetHistoryPage>0?action("asset-prev","Sebelumnya",()=>{assetHistoryPage--;show();}):"<span></span>")+'<small>Halaman '+(assetHistoryPage+1)+'</small>'+((assetHistoryPage+1)*50<history.length?action("asset-next","Berikutnya",()=>{assetHistoryPage++;show();}):"<span></span>")+'</div>'):(assetTab==="ALL"?chart:"")+panel("Daftar Portofolio",tools+(assetRows||'<p>Belum ada portofolio pada filter ini.</p>')));
+      content=hero+nav+(assetTab==="HISTORY"?panel("Riwayat mutasi",hist+'<div class="split">'+(assetHistoryPage>0?action("asset-prev","Sebelumnya",()=>{assetHistoryPage--;show();}):"<span></span>")+'<small>Halaman '+(assetHistoryPage+1)+'</small>'+((assetHistoryPage+1)*50<history.length?action("asset-next","Berikutnya",()=>{assetHistoryPage++;show();}):"<span></span>")+'</div>'):(assetTab==="ALL"?chart:"")+panel("Daftar Portofolio",tools+(assetRows||'<p>Belum ada portofolio yang sesuai dengan filter ini.</p>')));
     } else if (id === "reports") {
       const data=reportData,m=reportModel(data),year=m.year,month=monthLabelFor(period);
       const tabs=[["MONTH","Bulanan","calendar"],["YEAR","Tahunan","annualTab"],["ASSET","Aset","assetTab"],["DEBT","Kewajiban","obligationTab"],["DIST","Distribusi","bankTransferTab"],["ANALYSIS","Analisis","ratioNav"]];
       const tabLabel=tabs.find(x=>x[0]===reportTab)[1],fmt=n=>n==null?"—":rp(n),money=n=>'<span data-report-money="'+esc(fmt(n))+'">'+(reportVisible?fmt(n):"Rp ••••••")+'</span>',pc=n=>n==null?"—":n.toLocaleString("id-ID",{maximumFractionDigits:1})+"%";
-      const nav='<div class="report-tabs mobile-subnav" role="group" aria-label="Jenis laporan">'+tabs.map(([id,label,glyph])=>{actions["report-"+id]=()=>{reportTab=id;reportVisible=true;show();};return '<button type="button" data-action="report-'+id+'" aria-current="'+(reportTab===id?"page":"false")+'"><span class="report-tab-icon">'+icon(glyph)+'</span><span>'+esc(label)+'</span></button>';}).join("")+'</div><p class="report-swipe-hint">Geser untuk melihat laporan lainnya '+icon("chevron")+'</p>';
+      const nav='<div class="report-tabs mobile-subnav" role="group" aria-label="Jenis laporan">'+tabs.map(([id,label,glyph])=>{actions["report-"+id]=()=>{reportTab=id;show();};return '<button type="button" data-action="report-'+id+'" aria-current="'+(reportTab===id?"page":"false")+'"><span class="report-tab-icon">'+icon(glyph)+'</span><span>'+esc(label)+'</span></button>';}).join("")+'</div><p class="report-swipe-hint">Geser untuk melihat laporan lainnya '+icon("chevron")+'</p>';
       const eye='<button type="button" class="standard-icon" data-report-eye aria-label="'+(reportVisible?"Sembunyikan":"Tampilkan")+' nominal laporan" aria-pressed="'+reportVisible+'">'+icon(reportVisible?"eye":"eyeOff")+'</button>';
       const isYear=reportTab==="YEAR",v=isYear?m.annual:m.current;
       const line=(label,n)=>'<div class="report-line"><span>'+esc(label)+'</span><strong>'+money(n)+'</strong></div>';
@@ -1022,41 +1030,41 @@ async function show() {
       const hero=(label,value,items,caption)=>'<section class="report-hero"><div class="split"><small>'+esc(label)+'</small>'+eye+'</div><strong class="report-hero-value">'+money(value)+'</strong><small>'+esc(caption||"")+'</small><div class="report-metrics">'+items.map(x=>metric(...x)).join("")+'</div></section>';
       const table=(headers,rows)=>'<div class="report-scroll"><table class="report-table"><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((cell,i)=>'<td>'+ (i===0?esc(cell):typeof cell==="number"?money(cell):esc(cell??"—"))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
       const alloc=[["Pengeluaran",v.expense],["Kewajiban",v.obligation],["Tabungan",v.saving],["Investasi",v.investment]];
-      const colors=["#17365e","#648ebf","#80aa9e","#c6a45c"],circ=2*Math.PI*52;let off=0;
+      const colors=allocationColors,circ=2*Math.PI*52;let off=0;
       const rings=alloc.map(([n,a],i)=>{const len=v.allocated?a/v.allocated*circ:0,x='<circle cx="70" cy="70" r="52" fill="none" stroke="'+colors[i]+'" stroke-width="20" stroke-dasharray="'+len+' '+circ+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 70 70)"/>';off+=len;return x;}).join("");
       const donut=panel("Komposisi alokasi",'<div class="asset-chart"><div class="asset-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="52" fill="none" stroke="#e5ebf2" stroke-width="20"/>'+rings+'</svg><div><small>Total alokasi</small><strong>'+money(v.allocated)+'</strong></div></div><div class="asset-legend">'+alloc.map(([name,a],i)=>'<div><i style="background:'+colors[i]+'"></i><span>'+esc(name)+'</span><strong>'+pc(v.allocated?a/v.allocated*100:null)+'</strong></div>').join("")+'</div></div>');
       const scoped=data.plans.filter(x=>x.year===year&&(isYear||x.month===Number(period.slice(5))));
       const categoryGroups=new Map();for(const x of scoped){const parent=cats.find(c=>c.id===(x.parent_id||x.category_id)),id=parent?.id||x.category_id,g=categoryGroups.get(id)||{name:parent?.name||x.name,total:0,children:new Map()};g.total+=x.amount;g.children.set(x.name,(g.children.get(x.name)||0)+x.amount);categoryGroups.set(id,g);}
-      const categoryDetails=panel("Rincian anggaran",Array.from(categoryGroups.values()).map(g=>'<details class="report-group"><summary><strong>'+esc(g.name)+'</strong><strong>'+money(g.total)+'</strong>'+icon("chevron")+'</summary>'+Array.from(g.children).map(([n,a])=>line(n,a)).join("")+'</details>').join("")||'<p>Belum ada anggaran.</p>');
+      const categoryDetails=panel("Rincian anggaran",Array.from(categoryGroups.values()).map(g=>'<details class="report-group"><summary><strong>'+esc(g.name)+'</strong><strong>'+money(g.total)+'</strong>'+icon("chevron")+'</summary>'+Array.from(g.children).map(([n,a])=>line(n,a)).join("")+'</details>').join("")||'<div class="ui-empty"><strong>Belum ada anggaran.</strong><p>Yuk, mulai buat rencana untuk periode ini.</p></div>');
       const max=Math.max(1,...m.monthly.flatMap(x=>[x.expense+x.obligation,x.saving+x.investment]));
       const bars=panel("Tren alokasi Januari–Desember",'<div class="report-bars">'+m.monthly.map((x,i)=>'<div><div class="report-bar-pair"><i style="height:'+((x.expense+x.obligation)/max*100)+'%"></i><i style="height:'+((x.saving+x.investment)/max*100)+'%"></i></div><small>'+months[i]+'</small></div>').join("")+'</div><p class="report-key"><span>Pengeluaran & kewajiban</span><span>Tabungan & investasi</span></p>');
       const monthlyRows=m.monthly.map((x,i)=>[months[i],x.income,x.carry,x.expense+x.obligation,x.saving+x.investment,x.remaining]);
       const trendRows=m.monthly.map((x,i)=>[months[i],x.asset,x.debt,x.net]);
       const allValues=m.monthly.flatMap(x=>[x.asset,x.debt,x.net]),low=Math.min(0,...allValues),high=Math.max(1,...allValues),plotY=n=>20+(high-n)/(high-low)*140,plotX=i=>20+i*300/11;
-      const trendChart='<svg class="report-trend" viewBox="0 0 340 188" role="img" aria-label="Tren aset, hutang, dan selisih per bulan"><path d="M20 '+plotY(0)+'H320" stroke="#b9c9da" stroke-dasharray="4 3"/>'+[["asset","#648ebf"],["debt","#c6a45c"],["net","#198754"]].map(([key,color])=>'<polyline fill="none" stroke="'+color+'" stroke-width="2.5" points="'+m.monthly.map((x,i)=>plotX(i)+','+plotY(x[key])).join(" ")+'"/>').join("")+months.map((n,i)=>'<text x="'+plotX(i)+'" y="179" font-size="8" text-anchor="middle" fill="#64748b">'+n+'</text>').join("")+'</svg><p class="report-trend-key"><span>Aset</span><span>Hutang</span><span>Selisih</span></p>';
+      const trendChart='<svg class="report-trend" viewBox="0 0 340 188" role="img" aria-label="Tren aset, utang, dan selisih per bulan"><path d="M20 '+plotY(0)+'H320" stroke="#b9c9da" stroke-dasharray="4 3"/>'+[["asset","#648ebf"],["debt","#c6a45c"],["net","#198754"]].map(([key,color])=>'<polyline fill="none" stroke="'+color+'" stroke-width="2.5" points="'+m.monthly.map((x,i)=>plotX(i)+','+plotY(x[key])).join(" ")+'"/>').join("")+months.map((n,i)=>'<text x="'+plotX(i)+'" y="179" font-size="8" text-anchor="middle" fill="#64748b">'+n+'</text>').join("")+'</svg><p class="report-trend-key"><span>Aset</span><span>Utang</span><span>Selisih</span></p>';
 
       const assetLines=[["Saldo awal tahun",m.open.asset],["Saldo awal portofolio baru",m.newOpening],["Penambahan aset",m.annual.deposits],["Hasil pencairan",m.annual.withdrawals],["Modal / saldo dicairkan",m.annual.removedCost],["Untung / rugi terealisasi",m.annual.gain],["Saldo akhir Desember",m.close.asset]];
       const debtRows=m.now.liabilities.map(o=>[o.name,o.total,o.paid,o.remaining,o.finish||"Fleksibel"]);
       const distRows=m.monthly.map((x,i)=>[months[i],x.allocatedBank,x.transferred,x.allocatedBank-x.transferred,Math.max(0,x.allocated-x.allocatedBank)]);
       const banks=new Map();for(const d of data.dist.filter(x=>x.year===year&&x.month===Number(period.slice(5)))){const b=banks.get(d.account_id)||{name:d.name,amount:0,transferred:0};b.amount+=d.amount;b.transferred+=d.transferred;banks.set(d.account_id,b);}
       const bankRows=Array.from(banks.values()).map(x=>[x.name,x.amount,x.transferred,x.amount-x.transferred]);
-      const analysisRows=[["Rasio tabungan & investasi",pc(m.current.savingRatio)],["Rasio alokasi kewajiban",pc(m.current.debtRatio)],["Pertumbuhan aset bulanan",pc(m.assetGrowth)],["Penurunan hutang bulanan",pc(m.debtReduction)],["Pertumbuhan rencana pendapatan bulanan",pc(m.incomeGrowth)],["Pertumbuhan rencana pendapatan tahunan",pc(m.yearGrowth)]];
+      const analysisRows=[["Rasio tabungan & investasi",pc(m.current.savingRatio)],["Rasio alokasi kewajiban",pc(m.current.debtRatio)],["Pertumbuhan aset bulanan",pc(m.assetGrowth)],["Penurunan utang bulanan",pc(m.debtReduction)],["Pertumbuhan rencana pendapatan bulanan",pc(m.incomeGrowth)],["Pertumbuhan rencana pendapatan tahunan",pc(m.yearGrowth)]];
       const exportSheets=[
        {name:"Bulanan",rows:[["Periode",month],["Komponen","Rencana (Rp)"],["Pendapatan",m.current.income],["Dana dibawa",m.current.carry],["Pengeluaran",m.current.expense],["Kewajiban",m.current.obligation],["Tabungan",m.current.saving],["Investasi",m.current.investment],["Sisa anggaran",m.current.remaining],["Rincian subkategori","Nominal"],...data.plans.filter(x=>x.year===year&&x.month===Number(period.slice(5))).map(x=>[x.name,x.amount])]},
        {name:"Tahunan",rows:[["Tahun",year],["Bulan","Pendapatan","Dana dibawa","Pengeluaran dan kewajiban","Tabungan dan investasi","Sisa"],...monthlyRows,["Total tahunan (carry Januari)",m.annual.income,m.annual.carry,m.annual.expense+m.annual.obligation,m.annual.saving+m.annual.investment,m.annual.remaining]]},
        {name:"Aset",rows:[["Tahun",year],["Komponen","Nominal"],...assetLines,["Portofolio","Saldo periode terpilih"],...m.now.assets.map(a=>[a.name,a.balance])]},
        {name:"Kewajiban",rows:[["Periode",month],["Kewajiban","Total","Terbayar","Sisa","Estimasi tenor selesai"],...debtRows]},
        {name:"Distribusi",rows:[["Bulan","Alokasi","Sudah transfer","Belum transfer","Belum dialokasikan"],...distRows,["Rekening periode terpilih","Alokasi","Sudah transfer","Belum transfer"],...bankRows]},
-       {name:"Analisis",rows:[["Periode",month],...analysisRows,["Bulan","Aset","Hutang","Selisih"],...trendRows]}
+       {name:"Analisis",rows:[["Periode",month],...analysisRows,["Bulan","Aset","Utang","Selisih"],...trendRows]}
       ];
       const exportFile=()=>{const blob=makeWorkbook(exportSheets),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="FinPlan-Laporan-"+period+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
       const print=()=>{const hidden=!reportVisible,closed=[...root.querySelectorAll("[data-module=reports] details:not([open])")];closed.forEach(x=>x.open=true);if(hidden)root.querySelectorAll("[data-report-money]").forEach(e=>e.textContent=e.dataset.reportMoney);try{window.print();}finally{closed.forEach(x=>x.open=false);if(hidden)root.querySelectorAll("[data-report-money]").forEach(e=>e.textContent="Rp ••••••");}};
       let body="";
       if(reportTab==="MONTH"||isYear)body=hero("Rencana pendapatan",v.income,[["Dana dibawa",v.carry],["Pengeluaran",v.expense],["Kewajiban",v.obligation],["Tabungan & investasi",v.saving+v.investment],["Sisa anggaran",v.remaining]],isYear?String(year):month)+donut+(isYear?bars+panel("Rekap 12 bulan",table(["Bulan","Pendapatan","Dana dibawa","Pengeluaran & kewajiban","Tabungan & investasi","Sisa"],monthlyRows)):"")+categoryDetails+panel("Arus transaksi tercatat",line("Pendapatan aktual",v.actualIncome)+line("Pengeluaran biasa",v.actualExpense)+line("Pembayaran kewajiban",v.actualDebt)+line("Penambahan aset",v.deposits)+line("Pencairan aset",v.withdrawals)+line("Pengembalian piutang",v.receivable)+line("Arus bersih tercatat",v.netFlow)+'<p class="muted">Pencairan dan pengembalian piutang bukan pendapatan baru. Distribusi tidak dihitung sebagai pengeluaran.</p>');
       else if(reportTab==="ASSET")body=hero("Saldo aset tercatat",m.now.asset,[["Tabungan",sumLocal(m.now.assets.filter(a=>a.kind==="SAVING"),"balance")],["Investasi (modal)",sumLocal(m.now.assets.filter(a=>a.kind==="INVESTMENT"),"balance")]],month)+panel("Perkembangan aset tahun "+year,assetLines.map(x=>line(...x)).join(""))+panel("Saldo portofolio periode terpilih",m.now.assets.map(a=>line(a.name,a.balance)).join("")||"<p>Belum ada aset.</p>");
-      else if(reportTab==="DEBT")body=hero("Sisa kewajiban tercatat",m.now.debt,[["Terbayar",sumLocal(m.now.liabilities,"paid")],["Total kewajiban terjadwal",sumLocal(m.now.liabilities,"total")]],month)+panel("Detail dan proyeksi pelunasan",table(["Kewajiban","Total","Terbayar","Sisa","Akhir tenor"],debtRows)+'<p class="muted">Akhir tenor mengikuti jadwal, bukan prediksi pembayaran aktual. Hutang fleksibel tidak memiliki proyeksi.</p>')+panel("Perkembangan kewajiban",table(["Bulan","Aset","Hutang","Selisih"],trendRows));
+      else if(reportTab==="DEBT")body=hero("Sisa kewajiban tercatat",m.now.debt,[["Terbayar",sumLocal(m.now.liabilities,"paid")],["Total kewajiban terjadwal",sumLocal(m.now.liabilities,"total")]],month)+panel("Detail dan proyeksi pelunasan",table(["Kewajiban","Total","Terbayar","Sisa","Akhir tenor"],debtRows)+'<p class="muted">Akhir tenor mengikuti jadwal, bukan prediksi pembayaran aktual. Utang fleksibel tidak memiliki proyeksi.</p>')+panel("Perkembangan kewajiban",table(["Bulan","Aset","Utang","Selisih"],trendRows));
       else if(reportTab==="DIST")body=hero("Distribusi periode terpilih",m.current.allocatedBank,[["Sudah transfer",m.current.transferred],["Belum transfer",m.current.allocatedBank-m.current.transferred],["Belum dialokasikan",Math.max(0,m.current.allocated-m.current.allocatedBank)]],month)+panel("Distribusi per rekening",table(["Rekening","Alokasi","Sudah transfer","Belum transfer"],bankRows))+panel("Rekap distribusi tahunan",table(["Bulan","Alokasi","Sudah transfer","Belum transfer","Belum dialokasikan"],distRows)+'<p class="muted">Konfirmasi transfer tidak mengubah saldo bank atau pengeluaran.</p>');
-      else body=hero("Selisih aset dan hutang tercatat",m.now.net,[["Aset tercatat",m.now.asset],["Sisa kewajiban",m.now.debt]],month)+panel("Kesehatan keuangan",'<div class="report-ratios">'+analysisRows.map(([label,val])=>'<div><small>'+esc(label)+'</small><strong>'+esc(val)+'</strong></div>').join("")+'</div><p class="muted">Rasio memakai anggaran pendapatan; jika pembagi tidak tersedia, hasil ditampilkan —. Tidak mencakup nilai rumah dan aset lain yang belum dicatat.</p>')+panel("Perkembangan aset dan kewajiban",trendChart+table(["Bulan","Aset","Hutang","Selisih"],trendRows));
+      else body=hero("Selisih aset dan utang tercatat",m.now.net,[["Aset tercatat",m.now.asset],["Sisa kewajiban",m.now.debt]],month)+panel("Kesehatan keuangan",'<div class="report-ratios">'+analysisRows.map(([label,val])=>'<div><small>'+esc(label)+'</small><strong>'+esc(val)+'</strong></div>').join("")+'</div><p class="muted">Rasio memakai anggaran pendapatan; jika pembagi tidak tersedia, hasil ditampilkan —. Tidak mencakup nilai rumah dan aset lain yang belum dicatat.</p>')+panel("Perkembangan aset dan kewajiban",trendChart+table(["Bulan","Aset","Utang","Selisih"],trendRows));
       function sumLocal(xs,k){return xs.reduce((n,x)=>n+(x[k]||0),0);}
       content=nav+body+'<p class="muted report-footnote">Saldo historis memakai tanggal efektif saldo awal (pembuatan master atau mutasi pertama jika lebih awal) dan transaksi bertanggal. Perubahan master di masa lalu tidak direkonstruksi. Sisa tahunan hanya memakai dana dibawa Januari agar carry-over antarbulan tidak dihitung ganda. Data bulan mendatang dapat mencakup transaksi yang sudah dicatat untuk masa depan.</p>';
     } else {
@@ -1080,6 +1088,7 @@ async function show() {
     finishPending();
     if(window.matchMedia("(max-width:760px)").matches)root.querySelectorAll(".mobile-subnav").forEach(nav=>{const active=nav.querySelector('[aria-current="page"]');if(active&&nav.scrollWidth>nav.clientWidth){nav.scrollLeft=Math.max(0,active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2);}});
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
+    root.querySelectorAll("[data-ui-eye]").forEach(el=>el.onclick=()=>{const group=el.dataset.uiEye;const visible=!(group==="kpr"?kprVisible:group==="card"?cardVisible:debtVisible);if(group==="kpr")kprVisible=visible;else if(group==="card")cardVisible=visible;else debtVisible=visible;root.querySelectorAll('[data-ui-eye="'+group+'"]').forEach(b=>{b.innerHTML=icon(visible?"eye":"eyeOff");b.setAttribute("aria-pressed",String(visible));b.setAttribute("aria-label",(visible?"Sembunyikan":"Tampilkan")+" nominal");});root.querySelectorAll('[data-ui-money-group="'+group+'"]').forEach(x=>x.textContent=visible?x.dataset.uiMoney:"Rp ••••••");});
     root.querySelectorAll("[data-home-eye]").forEach(el=>el.onclick=()=>{dashboardVisible=!dashboardVisible;el.innerHTML=icon(dashboardVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(dashboardVisible));el.setAttribute("aria-label",(dashboardVisible?"Sembunyikan":"Tampilkan")+" nominal Beranda");root.querySelectorAll("[data-home-money]").forEach(x=>x.textContent=dashboardVisible?x.dataset.homeMoney:"Rp ••••••");});
     root.querySelectorAll("[data-report-eye]").forEach(el=>el.onclick=()=>{reportVisible=!reportVisible;el.innerHTML=icon(reportVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(reportVisible));el.setAttribute("aria-label",(reportVisible?"Sembunyikan":"Tampilkan")+" nominal laporan");root.querySelectorAll("[data-report-money]").forEach(x=>x.textContent=reportVisible?x.dataset.reportMoney:"Rp ••••••");});
     root.querySelectorAll("[data-dist-eye]").forEach(el=>el.onclick=()=>{distVisible=!distVisible;root.querySelectorAll("[data-dist-eye]").forEach(b=>{b.innerHTML=icon(distVisible?"eye":"eyeOff");b.setAttribute("aria-pressed",String(distVisible));b.setAttribute("aria-label",(distVisible?"Sembunyikan":"Tampilkan")+" nominal");});root.querySelectorAll("[data-dist-money]").forEach(x=>x.textContent=distVisible?x.dataset.distMoney:"Rp ••••••");});
@@ -1090,12 +1099,12 @@ async function show() {
       button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const visible=incomeVisible=!incomeVisible;button.setAttribute("aria-pressed",String(visible));const label=visible?"Sembunyikan nominal pemasukan dan dana tersedia":"Tampilkan nominal pemasukan dan dana tersedia";button.setAttribute("aria-label",label);button.title=label;button.innerHTML=icon(visible?"eye":"eyeOff");button.closest('[data-module="planning"]').querySelectorAll("[data-income-amount]").forEach(el=>{el.textContent=visible?el.dataset.incomeAmount:"Rp ••••••";});});
     });
 
-    root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
+    const periodButton=root.querySelector("#period");if(periodButton)periodButton.onclick=detailBankId?()=>{location.hash=detailFrom;}:pickPeriod;
     if(detailBankId){root.querySelector("#period").disabled=true;root.querySelector("#period").title="Ubah periode melalui halaman ringkasan";}
     bindMobileMenu();
     root
       .querySelectorAll("[data-action]")
-      .forEach((b) => (b.onclick = async () => {try{await actions[b.dataset.action]?.();}catch(err){notify(err.message||"Permintaan gagal.","error");}}));
+      .forEach((b) => (b.onclick = async () => {try{await actions[b.dataset.action]?.();}catch(err){notify(err.message||"Belum berhasil. Silakan coba lagi.","error");}}));
   } catch (e) {
     if (ticket !== seq) return;
     finishPending();delete root.dataset.renderedKey;
@@ -1104,11 +1113,11 @@ async function show() {
       return;
     }
     if(e.code==="MAINTENANCE"){displayMaintenance(e.message);return;}
-    if(e.status===503){root.innerHTML='<main class="maintenance"><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div><section><small>SEDANG MAINTENANCE</small><h1>Kami segera kembali!</h1><p>Kami sedang meningkatkan layanan finplan.</p><p>Silakan coba kembali beberapa saat lagi.</p><button id="retry-maintenance">Coba lagi</button><small>Terima kasih sudah menunggu.</small></section><footer>ALBAB APPS · © '+new Date().getFullYear()+' Albab Apps. All rights reserved.</footer></main>';root.querySelector("#retry-maintenance").onclick=show;return;}
-    const box=document.createElement("section");box.className="panel fin-page-error";const heading=document.createElement("h2");heading.textContent="Data belum dapat ditampilkan";const message=document.createElement("p");message.textContent=e.message||"Periksa koneksi internet.";const b=document.createElement("button");b.textContent="Coba lagi";b.onclick=show;box.append(heading,message,b);const module=root.querySelector(".dash.module");if(module){module.replaceChildren(box);}else root.replaceChildren(box);
+    if(e.status===503){root.innerHTML='<main class="maintenance"><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div><section><small>PEMELIHARAAN SISTEM</small><h1>Kami segera kembali!</h1><p>Kami sedang meningkatkan layanan FinPlan.</p><p>Silakan coba kembali beberapa saat lagi.</p><button id="retry-maintenance">Coba lagi</button><small>Terima kasih sudah menunggu.</small></section><footer class="ui-brand">'+brandCopy()+'</footer></main>';root.querySelector("#retry-maintenance").onclick=show;return;}
+    const box=document.createElement("section");box.className="panel fin-page-error";const heading=document.createElement("h2");heading.textContent="Data belum dapat ditampilkan";const message=document.createElement("p");message.textContent=uiMessage(e.message)||"Periksa koneksi internet.";const b=document.createElement("button");b.textContent="Coba lagi";b.onclick=show;box.append(heading,message,b);const module=root.querySelector(".dash.module");if(module){module.replaceChildren(box);}else root.replaceChildren(box);
   }
 }
-window.addEventListener("hashchange", e=>{resetVisibility();historyPage=0;assetHistoryPage=0;if(location.hash.startsWith("#distribution/bank/")||e.oldURL.includes("#distribution/bank/"))window.scrollTo(0,0);show();});
+window.addEventListener("hashchange", e=>{historyPage=0;assetHistoryPage=0;if(location.hash.startsWith("#distribution/bank/")||e.oldURL.includes("#distribution/bank/"))window.scrollTo(0,0);show();});
 window.addEventListener("finplan-refresh", ()=>{clearReadCache();show();});
 window.addEventListener("finplan-maintenance",e=>displayMaintenance(e.detail));
 let maintenanceCheckRunning=false;

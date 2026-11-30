@@ -1,3 +1,4 @@
+import {uiMessage} from "./ui-standard.js?v=20261130-ui-v1";
 let activeInvalid=null,toastTimer;
 export function validationMessage(el){
  const v=el.validity||{},label=(el.getAttribute?.("aria-label")||el.labels?.[0]?.textContent?.trim()||"Kolom ini").trim().split("\n")[0];
@@ -14,7 +15,7 @@ export function validationMessage(el){
 }
 export function inlineMessage(node,message,type="error"){
  if(!node)return;
- node.textContent=String(message||"");node.dataset.finMessage=type;
+ node.textContent=type==="error"?uiMessage(message):String(message||"");node.dataset.finMessage=type;
  node.setAttribute("role",type==="error"?"alert":"status");
 }
 function clearField(el){
@@ -55,8 +56,8 @@ export function notify(message,type="success",title){
  host.replaceChildren();clearTimeout(toastTimer);
  const item=document.createElement("div");item.className="fin-toast fin-toast-"+type;item.setAttribute("role",type==="error"?"alert":"status");
  const mark=document.createElement("span");mark.className="fin-toast-mark";mark.setAttribute("aria-hidden","true");mark.textContent=type==="success"?"✓":type==="error"||type==="warning"?"!":"i";
- const body=document.createElement("div");body.className="fin-toast-body";const heading=document.createElement("strong");heading.textContent=title||labels[type];const text=document.createElement("p");text.textContent=String(message||"");body.append(heading,text);
- const close=document.createElement("button");close.type="button";close.className="fin-toast-close";close.setAttribute("aria-label","Tutup notifikasi");close.textContent="×";close.onclick=()=>{clearTimeout(toastTimer);item.remove();};
+ const body=document.createElement("div");body.className="fin-toast-body";const heading=document.createElement("strong");heading.textContent=title||labels[type];const text=document.createElement("p");text.textContent=type==="error"?uiMessage(message):String(message||"");body.append(heading,text);
+ const close=document.createElement("button");close.type="button";close.className="fin-toast-close";close.setAttribute("aria-label","Tutup notifikasi");close.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';close.onclick=()=>{clearTimeout(toastTimer);item.remove();};
  item.append(mark,body,close);host.append(item);
  if(type!=="error")toastTimer=setTimeout(()=>item.remove(),5000);
 }

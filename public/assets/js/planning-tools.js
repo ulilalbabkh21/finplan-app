@@ -21,7 +21,7 @@ export async function allocationPanel({
           { id: "FIXED", name: "Nominal tetap" },
           { id: "PERCENT", name: "Persen dari sisa dana" },
         ]) +
-        field("value", "Nominal atau persentase", "number"),
+        field("value", "Nominal atau persentase (sesuai jenis)", "number"),
       (v) => api("allocation-rules", "POST", { ...v, value: Number(v.value) }),
     );
   const total = rules.reduce((n,r)=>n+Number(r.amount||0),0);
@@ -45,7 +45,7 @@ export async function allocationPanel({
     summary +
       (categories.length
         ? action("rule-add", "Tambah aturan", add)
-        : '<a href="#master">Tambah kategori di Master Data</a>') +
+        : '<a href="#master">Buka Master Kategori</a>') +
       list +
       (issue
         ? "<p>" + esc(issue) + "</p>"
