@@ -712,3 +712,22 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 @media print{[data-module="reports"] .report-tabs,[data-module="reports"] .report-toolbar,[data-module="reports"] [data-report-eye], [data-module="reports"] header button{display:none!important}[data-module="reports"] .report-hero{color:#111;background:#fff;border:1px solid #bbb}[data-module="reports"] .panel{break-inside:avoid}[data-module="reports"] .report-scroll{overflow:visible}[data-module="reports"] .report-table{min-width:0;font-size:9pt}[data-module="reports"] .report-table td,[data-module="reports"] .report-table th{white-space:normal}}
 
 .report-trend{display:block;width:100%;max-width:720px;margin:auto}.report-trend-key{display:flex;justify-content:center;gap:14px;font-size:12px}.report-trend-key span:before{content:"";display:inline-block;width:10px;height:3px;vertical-align:middle;margin-right:5px;background:#648ebf}.report-trend-key span:nth-child(2):before{background:#c6a45c}.report-trend-key span:nth-child(3):before{background:#198754}
+
+/* Shared mobile sub-navigation. Desktop layout remains unchanged. */
+.report-tab-icon,.report-swipe-hint{display:none}
+@media(max-width:760px){
+ .dash.module{min-width:0}
+ .dash.module>.mobile-subnav{display:flex!important;grid-template-columns:none!important;position:relative;align-items:stretch;min-width:0;max-width:100%;gap:3px;padding:5px;margin:0!important;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:none;scroll-snap-type:x proximity;border:1px solid #e1e8f1;border-radius:14px;background:#fff;box-shadow:0 2px 6px #17365e08}
+ .mobile-subnav::-webkit-scrollbar{display:none}
+ .dash.module>.mobile-subnav button{flex:1 0 68px;min-width:68px!important;width:auto!important;min-height:57px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:0!important;border-radius:10px!important;background:transparent!important;color:#526780!important;padding:7px 5px!important;font-size:11px!important;line-height:1.15;font-weight:500;white-space:nowrap!important;scroll-snap-align:center;box-shadow:none!important}
+ .dash.module>.mobile-subnav button[aria-current="page"]{background:#e8f0fb!important;color:#173b70!important;font-weight:700;box-shadow:inset 0 -2px 0 #3267b5!important}
+ .dash.module>.mobile-subnav button:focus-visible{outline:2px solid #3267b5;outline-offset:-2px}
+ .mobile-subnav .ico{width:20px;height:20px;flex:none}
+ .report-tabs.mobile-subnav button{flex:1 0 80px;min-width:80px!important}
+ .report-tab-icon{display:flex;align-items:center;justify-content:center}
+ .report-swipe-hint{display:flex;align-items:center;justify-content:flex-end;gap:3px;margin-top:-9px;font-size:10px;color:#64748b}
+ .report-swipe-hint .ico{width:13px;height:13px}
+ [data-module="master"]>.mobile-subnav button,[data-module="accounts"]>.mobile-subnav button,[data-module="portfolios"]>.mobile-subnav button{flex:1 0 91px;min-width:91px!important;font-size:10px!important}
+}
+@media(min-width:580px) and (max-width:760px){.report-swipe-hint{display:none}}
+@media print{.report-swipe-hint{display:none!important}}
