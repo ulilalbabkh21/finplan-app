@@ -6,10 +6,11 @@ import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
 const root = document.querySelector("#app"),
   routes = [
-    ["dashboard", "Dashboard"],
+    ["dashboard", "Beranda"],
     ["planning", "Rencana Bulanan"],
     ["mortgage", "KPR"],
     ["allocation", "Alokasi"],
+    ["realization", "Realisasi"],
     ["distribution", "Distribusi Dana"],
     ["debts", "Hutang & Piutang"],
     ["credit-cards", "Kartu Kredit"],
@@ -20,6 +21,22 @@ const root = document.querySelector("#app"),
     ["portfolios", "Master Portofolio"],
     ["settings", "Pengaturan"],
   ];
+// Navigation presentation only; preserve all existing module routes and handlers.
+const mainMenu = [
+  ["dashboard", "Beranda"],
+  ["planning", "Rencana Bulanan"],
+  ["mortgage", "KPR"],
+  ["debts", "Hutang & Piutang"],
+  ["credit-cards", "Kartu Kredit"],
+  ["savings", "Tabungan & Investasi"],
+  ["distribution", "Distribusi Dana"],
+  ["reports", "Report"],
+  ["master", "Master Data"],
+  ["settings", "Pengaturan"],
+];
+const masterMenu = [["master","Master Kategori"],["accounts","Master Rekening"],["portfolios","Master Portofolio"]];
+const planningMenu = [["planning","Rencana Bulanan"],["allocation","Alokasi"],["realization","Realisasi"]];
+const navGroup = (id) => masterMenu.some(([k])=>k===id) ? "master" : planningMenu.some(([k])=>k===id) ? "planning" : id;
 let period = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
@@ -1095,8 +1112,18 @@ async function show() {
     }
     if(id==="master")content='<section class="panel editorial-hero soft"><small>Pos anggaran</small><strong class="amount">'+cats.filter(c=>c.active&&!c.parent_id).length+' kategori</strong><p>Kelola pos dan subpos dinamis</p></section>'+content;
     if (ticket !== seq) return;
-    const nav = routes.map(([k,n])=>menuLink(k,n,id)).join("");
-    const bottom = [["dashboard","Beranda"],["planning","Rencana"],["mortgage","KPR"],["reports","Rekap"]].map(([k,n])=>menuLink(k,n,id)).join("");
+    const activeMenu=navGroup(id);
+    const subMenu=activeMenu==="master"?masterMenu:activeMenu==="planning"?planningMenu:[];
+    if(subMenu.length){
+      const subnav='<div class="debt-nav" role="group" aria-label="'+(activeMenu==="master"?"Master Data":"Rencana Bulanan")+'" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0">'+subMenu.map(([k,n])=>{
+        const key="nav-sub-"+k;
+        actions[key]=()=>{location.hash=k;};
+        return '<button type="button" data-action="'+key+'"'+(k===id?' aria-current="page"':"")+' >'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></button>';
+      }).join("")+'</div>';
+      content=subnav+content;
+    }
+    const nav = mainMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
+    const bottom = [["dashboard","Beranda"],["planning","Rencana"],["mortgage","KPR"],["reports","Report"]].map(([k,n])=>menuLink(k,n,activeMenu)).join("");
     root.innerHTML =
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
@@ -1104,7 +1131,7 @@ async function show() {
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
       '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
-      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(id)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
+      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(activeMenu)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
 
     root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
