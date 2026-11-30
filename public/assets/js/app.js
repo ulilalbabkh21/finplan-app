@@ -352,15 +352,28 @@ async function show() {
       const obligations = id === "planning" ? await get("obligations") : [];
       const previousPeriod=()=>{const [y,m]=period.split("-").map(Number);return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0")};
       const previousDetails=id==="planning"?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
-      function budgetCalculator(input){
-        const d=document.createElement("dialog");d.className="fin-dialog budget-calculator";
-        let current=String(input.value?Number(moneyRaw(input.value)):0),stored=null,op=null,fresh=true;
-        d.innerHTML='<h2>Kalkulator</h2><output aria-live="polite" class="calc-display"></output><div class="calc-grid">'+["AC","⌫","÷","×","7","8","9","−","4","5","6","+","1","2","3","=","0",",","Simpan"].map(k=>'<button type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><button type="button" data-close>Batal</button>';
-        const out=d.querySelector("output"),draw=()=>{out.textContent=current.replace(".",",").replace(/\\B(?=(\\d{3})+(?!\\d))/g,".")};
-        const compute=()=>{if(op===null||stored===null||fresh)return;const n=Number(current),v=op==="+"?stored+n:op==="−"?stored-n:op==="×"?stored*n:n===0?NaN:stored/n;current=Number.isFinite(v)?String(Math.round(v*100)/100):"Error";stored=null;op=null;fresh=true};
-        d.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{const k=b.dataset.key;if(k==="AC"){current="0";stored=null;op=null;fresh=true}else if(k==="⌫"){current=current.slice(0,-1)||"0"}else if(k==="Simpan"){compute();if(!Number.isFinite(Number(current))||Number(current)<0){current="Error";draw();return}input.value=current.replace(".",",");input.dispatchEvent(new Event("input",{bubbles:true}));d.close();return}else if(k==="="){compute()}else if(["+","−","×","÷"].includes(k)){compute();stored=Number(current);op=k;fresh=true}else{if(fresh||current==="Error"){current="0";fresh=false}if(k===","){if(!current.includes("."))current+="."}else current=current==="0"?k:current+k}draw()});
-        d.querySelector("[data-close]").onclick=()=>d.close();d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
-      }
+      function calculatorState(initial=0){
+ let current=String(initial),stored=null,op=null,fresh=true;
+ const round=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER/100?String(Math.round((n+Math.sign(n)*Number.EPSILON)*100)/100):"Error";
+ const compute=()=>{if(op===null||stored===null||fresh)return;const n=Number(current);current=round(op==="+"?stored+n:op==="−"?stored-n:op==="×"?stored*n:n===0?NaN:stored/n);stored=null;op=null;fresh=true};
+ return {get value(){return current},get expression(){return op===null?"":stored+" "+op},press(k){
+ if(k==="AC"){current="0";stored=null;op=null;fresh=true}
+ else if(k==="⌫"){if(!fresh)current=current.slice(0,-1)||"0"}
+ else if(k==="%"){if(current==="Error")return;const n=Number(current);current=round(op==="+"||op==="−"?stored*n/100:n/100);fresh=false}
+ else if(k==="="||k==="Simpan"){compute()}
+ else if(["+","−","×","÷"].includes(k)){if(current==="Error")return;compute();if(current==="Error")return;stored=Number(current);op=k;fresh=true}
+ else {if(fresh||current==="Error"){current="0";fresh=false}if(k===","){if(!current.includes("."))current+="."}else if(current.length<16)current=current==="0"?k:current+k}
+ }};
+}
+function budgetCalculator(input){
+ const d=document.createElement("dialog");d.className="fin-dialog budget-calculator";
+ const state=calculatorState(input.value?Number(moneyRaw(input.value)):0);
+ d.innerHTML='<div class="calc-head"><h2>Kalkulator</h2><button type="button" data-close aria-label="Tutup">×</button></div><div class="calc-screen"><small data-expression></small><output aria-live="polite" class="calc-display"></output></div><div class="calc-grid">'+["AC","⌫","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",",","="].map(k=>'<button type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><div class="calc-footer"><button type="button" data-cancel>Batal</button><button type="button" data-key="Simpan">Simpan</button></div>';
+ const format=v=>{const [whole,frac]=String(v).split(".");return whole.replace(/\B(?=(\d{3})+(?!\d))/g,".")+(frac!==undefined?","+frac:"")};
+ const draw=()=>{d.querySelector("output").textContent=format(state.value);d.querySelector("[data-expression]").textContent=state.expression};
+ d.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{const k=b.dataset.key;state.press(k);draw();if(k==="Simpan"){const n=Number(state.value);if(!Number.isFinite(n)||n<0)return;input.value=state.value.replace(".",",");input.dispatchEvent(new Event("input",{bubbles:true}));d.close()}});
+ d.querySelectorAll("[data-close],[data-cancel]").forEach(b=>b.onclick=()=>d.close());d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
+}
       const planBudgetDialog=(c,x)=>{
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
