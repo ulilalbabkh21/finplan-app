@@ -804,3 +804,5 @@ test("query audit P7: budget and bank rows save together or roll back",async()=>
  assert.equal((await read("plan-details?period=2026-11"))[0].planned_amount,1200);
  assert.equal((await read("distributions?period=2026-11")).reduce((n,x)=>n+x.amount,0),1200);
 });
+
+import "./auth-v6.test.mjs";

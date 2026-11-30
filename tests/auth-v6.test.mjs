@@ -1,0 +1,7 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import render from "../public/modules/auth/index.js";
+import {passwordField,authError} from "../public/modules/auth/fields.js";
+test("login V6 preserves account actions, responsive artwork and brand",()=>{const s=render();for(const v of ["auth-v6","auth-hero","auth-mobile-hero","finplan.","SMART DIGITAL SOLUTIONS","Designed &amp; Developed by Ulil Albab","forgot-password","register-toggle","recovery-back","owner_token","name-field","confirm-field",'type="submit"','autocomplete="current-password"'])assert.ok(s.includes(v),v);assert.ok(!s.includes("DEV ·"));assert.ok(!s.includes("Lihat demo"));assert.equal((s.match(/type="submit"/g)||[]).length,1);for(const a of ["wallet","mobile-wallet","ornament","secure","albab"])assert.ok(readFileSync("public/assets/auth/"+a+".svg","utf8").includes("<svg"));});
+test("password control stays non-submit and hidden confirmation is disabled",()=>{const s=passwordField("confirm","Konfirmasi password","new-password",true);assert.match(s,/id="confirm-field" hidden/);assert.match(s,/disabled/);assert.match(s,/type="button"/);assert.match(s,/minlength="12"/);assert.match(s,/maxlength="128"/);assert.match(s,/aria-pressed="false"/);assert.equal(authError(401,"Invalid credentials"),"Email atau password salah.");assert.match(authError(429,""),/15 menit/);});

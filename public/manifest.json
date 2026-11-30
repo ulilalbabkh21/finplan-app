@@ -9,7 +9,7 @@
   "theme_color": "#132b49",
   "icons": [
     {
-      "src": "/finplan-icon.svg",
+      "src": "/finplan-icon.svg?v=20261130-login-v6",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

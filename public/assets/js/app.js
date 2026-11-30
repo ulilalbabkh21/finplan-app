@@ -2,12 +2,12 @@ import { installNotifications,notify,showFieldError,inlineMessage } from "./noti
 import {renderDashboard} from "./dashboard-view.js?v=20261130-reconcile-v2";
 let dashboardVisible=true;
 import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261130-notify-v1";
-import { mountRecovery } from "./recovery.js?v=20261130-notify-v1";
+import { mountRecovery } from "./recovery.js?v=20261130-login-v6";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-reconcile-v2";
 import { allocationPanel } from "./planning-tools.js";
 import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v2";
-import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261130-notify-v1";
+import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261130-login-v6";
 import { esc, field, select } from "./demo-store.js";
 installNotifications();
 let successfulMutations=0;
@@ -294,10 +294,7 @@ function login() {
   root.innerHTML = auth();
   authMount();
   mountRecovery(root, api, login);
-  root.querySelector("#demo")?.remove();
-  root.querySelector("#logout")?.remove();
-  const note = root.querySelector(".login > small");
-  if (note) note.textContent = "DEV · Data tersimpan di database akun Anda.";
+
 }
 async function show() {
   const ticket = ++seq;
