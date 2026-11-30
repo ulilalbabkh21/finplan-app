@@ -155,3 +155,31 @@ test("master data lifecycle, duplicates, order and user isolation", async () => 
  assert.equal((await read("accounts")).find(x=>x.id===aid).active,0);
  assert.equal((await call("accounts/"+aid,null,b,"DELETE")).status,409);
 });
+
+test("monthly planning protects distributions and uses actual carry", async()=>{
+ const call=fixture(),b={name:"QA",email:"planning@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",b)).status,201);
+ const cookie=(await call("auth/login",b)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,cookie),patch=(r,b)=>call(r,b,cookie,"PATCH");
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201);return (await x.json()).id;};
+ const income=await create("categories",{name:"Salary P2",kind:"INCOME"}),expense=await create("categories",{name:"Food P2",kind:"EXPENSE"});
+ const bank=await create("accounts",{name:"Bank P2",kind:"BANK"});
+ const plan=await create("plans",{year:2026,month:10});
+ assert.equal((await post("plans",{year:2026,month:10})).status,409);
+ await create("plans",{year:2026,month:11});
+ const inc=await create("plan-details",{plan_id:plan,category_id:income,planned_amount:1000});
+ const detail=await create("plan-details",{plan_id:plan,category_id:expense,planned_amount:500,notes:"keep"});
+ assert.equal((await post("plan-details",{plan_id:plan,category_id:expense,planned_amount:1})).status,409);
+ assert.equal((await post("distributions?period=2026-10",{detail_id:detail,account_id:bank,amount:300})).status,200);
+ assert.equal((await patch("plan-details/"+detail,{planned_amount:299})).status,409);
+ assert.equal((await patch("plan-details/"+detail,{planned_amount:400})).status,200);
+ const ds=(await (await call("plan-details?period=2026-10",null,cookie)).json()).data;
+ assert.equal(ds.find(x=>x.id===detail).notes,"keep");
+ await create("transactions",{kind:"INCOME",category_id:income,plan_detail_id:inc,amount:800,transaction_date:"2026-10-10",idempotency_key:crypto.randomUUID()});
+ await create("transactions",{kind:"EXPENSE",category_id:expense,plan_detail_id:detail,amount:200,transaction_date:"2026-10-12",idempotency_key:crypto.randomUUID()});
+ const carry=(await (await call("carry?period=2026-11",null,cookie)).json()).data;
+ assert.equal(carry.available,600);
+ assert.equal((await post("carry?period=2026-11",{amount:601})).status,409);
+ assert.equal((await post("carry?period=2026-11",{amount:600})).status,200);
+ assert.equal((await post("carry?period=2026-11",{amount:1})).status,409);
+});

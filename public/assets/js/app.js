@@ -431,13 +431,13 @@ async function show() {
           const ds=details.filter(d=>ids.has(d.category_id));
           if(!parent.active&&!ds.length)return "";
           const total=ds.reduce((n,d)=>n+d.planned_amount,0),used=ds.reduce((n,d)=>n+actual(d),0);
-          const entries=children.length?children:[parent];
+          const entries=children.some(c=>c.active||ds.some(d=>d.category_id===c.id))?children:[parent];
           const list=entries.filter(c=>c.active||ds.some(d=>d.category_id===c.id)).map(c=>{
             const existing=ds.filter(d=>d.category_id===c.id);
             const add=()=>dialog("Rencana "+c.name,field("planned_amount","Nominal anggaran","number",0),v=>api("plan-details","POST",{plan_id:p.id,category_id:c.id,planned_amount:num(v.planned_amount)}));
-            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+rp(x.planned_amount)+'</strong><small>Aktual '+rp(actual(x))+'</small><div class="plan-actions">'+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x))+action("dd"+x.id,"Hapus",()=>del("plan-details",x)):"")+(["INCOME","EXPENSE"].includes(c.kind)&&!x.obligation_id&&p.status!=="CLOSED"?action("record-"+x.id,"Realisasi",()=>txEdit(null,{kind:c.kind,category_id:c.id,plan_detail_id:x.id})):"")+'</div></div>').join(""):'<strong>'+rp(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
+            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+rp(x.planned_amount)+'</strong><small>Aktual '+rp(actual(x))+'</small><div class="plan-actions">'+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"")+(["INCOME","EXPENSE"].includes(c.kind)&&!x.obligation_id&&p.status!=="CLOSED"?action("record-"+x.id,"Realisasi",()=>txEdit(null,{kind:c.kind,category_id:c.id,plan_detail_id:x.id})):"")+'</div></div>').join(""):'<strong>'+rp(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
           }).join("");
-          const legacy=children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+rp(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
+          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+rp(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
           return '<details class="category-group plan-group" '+(parent.kind==="INCOME"?"open":"")+'><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos · Aktual '+rp(used)+'</small></div><div class="plan-group-total"><strong>'+rp(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
         content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
@@ -474,7 +474,7 @@ async function show() {
                 : o.principal - o.paid_amount,
           }))
           .filter((o) => o.remaining > 0);
-        if (due.length)
+        if (due.length && p.status!=="CLOSED")
           content += panel(
             "Usulan kewajiban",
             rows(
@@ -511,9 +511,9 @@ async function show() {
         content += panel(
           "Sisa bulan sebelumnya",
           p.carry_from_id
-            ? "Dana dibawa " + rp(p.carry_amount)
-            : source.available > 0
-              ? "Sisa dalam rencana " +
+            ? "Dana dibawa " + rp(p.carry_amount) + "<p>Nominal dicatat saat konfirmasi, tidak berubah otomatis.</p>"
+            : p.status!=="CLOSED" && source.available > 0
+              ? "Sisa dana aktual tersedia " +
                 rp(source.available) +
                 action("carry", "Bawa sisa dana", () =>
                   dialog(
