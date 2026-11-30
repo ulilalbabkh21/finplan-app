@@ -1,0 +1,33 @@
+name: FinPlan V7.2 preflight (isolated)
+on:
+  push:
+    branches: [feature/visual-theme-v72-preflight]
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify production candidate contains CSS only
+        run: |
+          test "$(git diff --name-only b55f8c57dc4e07fdb1434b1c1fc16cbc8150d3ca 6b7320ea3948fa18835ac4caf7e1e8a533a9a525)" = "public/assets/css/ui-standard.css"
+          git diff --check b55f8c57dc4e07fdb1434b1c1fc16cbc8150d3ca 6b7320ea3948fa18835ac4caf7e1e8a533a9a525
+      - name: Regression tests
+        run: node --test tests/*.test.mjs
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium --with-deps
+      - name: Compare desktop and mobile with original layout
+        run: node .github/theme-preflight.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-preflight
+          path: /tmp/finplan-theme-check/
