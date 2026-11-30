@@ -398,3 +398,12 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .bank-ui-status.partial{background:#e5eefb;color:#285488}
 @media(max-width:480px){.bank-ui-chart{gap:10px;padding:9px}.bank-ui-legend>div{font-size:11px;gap:4px}.bank-ui-row{padding:9px}.bank-ui-main{grid-template-columns:34px minmax(0,1fr) minmax(0,1.15fr) 42px;gap:6px}.bank-ui-mark{width:34px;height:34px}.bank-ui-name strong,.bank-ui-amount strong{font-size:12px}.bank-ui-metrics>div{padding:10px 7px}.bank-ui-metrics small{font-size:10px}}
 @media(max-width:340px){.bank-ui-chart{grid-template-columns:1fr}.bank-ui .dist-donut{max-width:190px}.bank-ui-statusline>small{text-align:left}.bank-ui-metrics{grid-template-columns:1fr 1fr}.bank-ui-metrics>div:first-child{grid-column:1/-1}}
+
+
+/* KPR: direct payment action, synchronized to the corresponding monthly plan */
+.kpr-direct-pay{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px;padding:12px 14px;background:#edf4fd;border:1px solid #c9dbf0;border-radius:14px}
+.kpr-direct-pay button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#173b70;color:#fff;border:0;border-radius:10px;padding:11px 20px;font-size:14px;font-weight:700;white-space:nowrap;min-height:44px;cursor:pointer}
+.kpr-direct-pay button::before{content:"✓";display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;background:#ffffff2b;border-radius:50%;font-weight:700}
+.kpr-direct-pay button:hover{background:#0d2b55}
+.kpr-direct-pay small{line-height:1.45;font-size:12px;color:#526d89}
+@media(max-width:560px){.kpr-direct-pay{flex-direction:column;align-items:stretch}.kpr-direct-pay button{width:100%}.kpr-direct-pay small{text-align:center}}
