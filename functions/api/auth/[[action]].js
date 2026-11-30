@@ -1,4 +1,3 @@
-import {verification} from '../../../server/verification.js';
 import {recover} from '../../../server/recovery.js';
 const json=(b,s=200,h={})=>Response.json(b,{status:s,headers:{'Cache-Control':'no-store',...h}});
 const hex=a=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');
@@ -22,7 +21,6 @@ export async function onRequest({request,env,params,waitUntil}){
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  const raw=await request.text();if(raw.length>8000)return json({error:'Too large'},413);
  let b;try{b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
- if(['verify-email','resend-verification'].includes(action))return await verification({action,b,env,origin:new URL(request.url).origin,hex,digest,json});
  if(['forgot-password','reset-password'].includes(action))return await recover({action,b,env,origin:new URL(request.url).origin,waitUntil,hex,digest,derive,json});
  if(action==='change-password'){
  const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
@@ -42,12 +40,21 @@ export async function onRequest({request,env,params,waitUntil}){
  if(action==='register'){
  if(env.ALLOW_DEV_REGISTRATION!=='true'&&env.ALLOW_REGISTRATION!=='true')return json({error:'Registration unavailable'},403);
  if(typeof b.name!=='string'||!b.name.trim()||b.name.length>120)return json({error:'Invalid name'},400);
- if(env.REQUIRE_EMAIL_VERIFICATION==='true'&&(!env.RESEND_API_KEY||!env.RESET_EMAIL_FROM))return json({error:'Layanan email belum tersedia.'},503);
+ if(b.confirm!==b.password)return json({error:'Konfirmasi password tidak sesuai.'},400);
+ const adminRequested=typeof b.owner_token==='string'&&b.owner_token.length>0;
+ if(adminRequested){
+ if(!env.OWNER_SETUP_TOKEN||b.owner_token.length>128)return json({error:'Token admin tidak valid.'},403);
+ const actual=await digest(b.owner_token),expected=await digest(env.OWNER_SETUP_TOKEN);
+ let diff=0;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^expected.charCodeAt(i);
+ if(diff)return json({error:'Token admin tidak valid.'},403);
+ }
  if(await db.prepare("SELECT id FROM m_user WHERE email=?").bind(email).first())return json({error:'Registrasi tidak dapat diproses. Gunakan login atau pemulihan akun.'},409);
  const id=crypto.randomUUID(),salt=hex(crypto.getRandomValues(new Uint8Array(16))),hash=salt+':'+await derive(b.password,salt);
- await db.batch([db.prepare("INSERT INTO m_user(id,email,password_hash,name,created_by,changed_by) VALUES(?,?,?,?,?,?)").bind(id,email,hash,b.name.trim(),id,id),db.prepare("INSERT INTO m_user_setting(user_id,created_by,changed_by) VALUES(?,?,?)").bind(id,id,id)]);
- if(env.RESEND_API_KEY&&env.RESET_EMAIL_FROM){await verification({action:'resend-verification',b:{email},env,origin:new URL(request.url).origin,hex,digest,json});return json({ok:true,verification:true},201);}
- return json({ok:true,verification:false},201);
+ const [created]=await db.batch([
+ db.prepare("INSERT INTO m_user(id,email,password_hash,name,role,created_by,changed_by) SELECT ?,?,?,?,?,?,? WHERE (?=0 OR NOT EXISTS(SELECT 1 FROM m_user WHERE role='ADMIN'))").bind(id,email,hash,b.name.trim(),adminRequested?'ADMIN':'USER',id,id,adminRequested?1:0),
+ db.prepare("INSERT INTO m_user_setting(user_id,created_by,changed_by) SELECT id,id,id FROM m_user WHERE id=?").bind(id)]);
+ if(!created.meta.changes)return json({error:'Setup admin sudah pernah digunakan.'},409);
+ return json({ok:true},201);
  }
  if(action!=='login')return json({error:'Not found'},404);
  const u=await db.prepare("SELECT id,password_hash,name,failed_attempts,locked_until FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
@@ -59,11 +66,10 @@ export async function onRequest({request,env,params,waitUntil}){
  return json({error:'Email atau password salah.'},401);
  }
  await db.prepare("UPDATE m_user SET failed_attempts=0,locked_until=0 WHERE id=? AND locked_until<=?").bind(u.id,now).run();
- const fresh=await db.prepare("SELECT locked_until,password_hash,email_verified_on FROM m_user WHERE id=? AND status='ACTIVE'").bind(u.id).first();
+ const fresh=await db.prepare("SELECT locked_until,password_hash FROM m_user WHERE id=? AND status='ACTIVE'").bind(u.id).first();
  if(!fresh||fresh.password_hash!==u.password_hash||fresh.locked_until>now)return json({error:'Silakan coba login kembali.'},429);
- if(env.REQUIRE_EMAIL_VERIFICATION==='true'&&!fresh.email_verified_on)return json({error:'Silakan verifikasi email terlebih dahulu.'},403);
  const token=hex(crypto.getRandomValues(new Uint8Array(32)));
- const inserted=await db.prepare("INSERT INTO s_auth_token(id,user_id,token_hash,kind,expires_on,created_by,changed_by) SELECT ?,id,?,'SESSION',datetime('now','+1 day'),id,id FROM m_user WHERE id=? AND status='ACTIVE' AND password_hash=? AND locked_until<=? AND (?=0 OR email_verified_on IS NOT NULL)").bind(crypto.randomUUID(),await digest(token),u.id,u.password_hash,now,env.REQUIRE_EMAIL_VERIFICATION==='true'?1:0).run();
+ const inserted=await db.prepare("INSERT INTO s_auth_token(id,user_id,token_hash,kind,expires_on,created_by,changed_by) SELECT ?,id,?,'SESSION',datetime('now','+1 day'),id,id FROM m_user WHERE id=? AND status='ACTIVE' AND password_hash=? AND locked_until<=?").bind(crypto.randomUUID(),await digest(token),u.id,u.password_hash,now).run();
  if(!inserted.meta.changes)return json({error:'Silakan coba login kembali.'},409);
  return json({ok:true,name:u.name},200,{'Set-Cookie':'finplan_session='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400'});
  }catch{return json({error:'Request failed'},500)}
