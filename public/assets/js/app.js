@@ -1,3 +1,4 @@
+import { renderSettings,applyTheme,maintenancePage,remindersPanel } from "./settings-view.js?v=20261130-settings-v1";
 import { mountRecovery } from "./recovery.js";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-kpr-v1";
@@ -43,6 +44,9 @@ let period = new Intl.DateTimeFormat("sv-SE", {
     month: "2-digit",
   }).format(new Date()),
   seq = 0;
+let currentSettings=null;
+function displayMaintenance(message){maintenancePage(root,message,show,login,esc,icon);}
+
 let debtTab="ALL",cardTab="ALL",assetTab="ALL",debtFilter="OPEN",cardFilter="OPEN",assetFilter="ACTIVE",assetVisible=false;
 let bankFilter="ALL",bankSort="DESC",distVisible=false;
 const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3 17 6-6 4 4 8-9m-6 0h6v6"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 5h6"/>',tx:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',chart:'<path d="M4 3v18h17M9 16v-5m5 5V6m5 10V9"/>',report:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>',refresh:'<path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/>',gold:'<path d="m5 8 14 0 3 11H2zM8 8l2-4h4l2 4"/>',logout:'<path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/>',plus:'<path d="M12 4v16M4 12h16"/>',minus:'<path d="M4 12h16"/>',chevron:'<path d="m9 5 7 7-7 7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
@@ -96,7 +100,8 @@ async function api(path, method = "GET", body) {
   }
   if (!r.ok) {
     const e = Error(j.error || "Permintaan gagal");
-    e.status = r.status;
+    e.status = r.status; e.code=j.code;
+    if(j.code==="MAINTENANCE")displayMaintenance(j.error);
     throw e;
   }
   return j.data ?? j;
@@ -205,6 +210,7 @@ function dialog(title, fields, submit) {
   return d;
 }
 function login() {
+  currentSettings=null;applyTheme("LIGHT");
   root.innerHTML = auth();
   authMount();
   mountRecovery(root, api, login);
@@ -227,8 +233,9 @@ async function show() {
       login();
       return;
     }
-    const cats = await get("categories");
+    const [cats,settings] = await Promise.all([get("categories"),api("settings")]);
     if (ticket !== seq) return;
+    currentSettings=settings;applyTheme(settings.preferences.theme);
     const actions = {};
     const action = (key, label, fn) => {
       actions[key] = fn;
@@ -553,7 +560,7 @@ async function show() {
         if(defaults?.category_id&&validCats(kind.value).some(c=>c.id===defaults.category_id)){category.value=defaults.category_id;updatePos();if(defaults.plan_detail_id&&Array.from(detail.options).some(o=>o.value===defaults.plan_detail_id))detail.value=defaults.plan_detail_id;}
       };
       const previousPeriod=()=>{const [y,m]=period.split("-").map(Number);return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0")};
-      const previousDetails=id==="planning"?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
+      const previousDetails=id==="planning"&&settings.preferences.previous_amount?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
       const planningAccounts=id==="planning"?await get("accounts"):[];
       const planningDistributions=id==="planning"?await get("distributions"):[];
       const planningDefaults=id==="planning"?await get("distribution-defaults"):[];
@@ -670,6 +677,7 @@ async function show() {
         '<section class="panel"><h2>Akses cepat</h2><div class="quick-actions"><a href="#planning">Rencana bulanan</a><a href="#mortgage">Pantau KPR</a><a href="#allocation">Alokasi otomatis</a><a href="#distribution">Distribusi dana</a><a href="#savings">Tabungan & investasi</a></div></section>'+
         '<section class="panel"><h2>Ringkasan realisasi</h2><div class="metrics">'+metric("Pendapatan aktual",actualIncome)+metric("Pengeluaran aktual",actualExpense)+metric("Dana dibawa",carry)+metric("Rencana alokasi",allocated)+metric("Setoran aset",assetOut)+metric("Pencairan aset",assetIn)+metric("Pengembalian piutang",receivable)+metric("Sisa dana operasional",carry+actualIncome-actualExpense-assetOut)+'</div></section>'+
         summaryCards([["Saldo tabungan",balanceBy("SAVING"),"Akhir periode"],["Saldo investasi",balanceBy("INVESTMENT"),"Saldo tercatat"],["Sisa hutang & kartu kredit",remainingBy("DEBT")+remainingBy("CREDIT_CARD"),"Keseluruhan"],["Sisa piutang",remainingBy("RECEIVABLE"),"Keseluruhan"],["Sisa cicilan KPR",remainingBy("KPR"),"Keseluruhan"]])+summaryCards([["Dana didistribusikan",distributed,"Bukan pengeluaran"],["Sudah transfer",transferred,"Konfirmasi pencatatan"],["Belum transfer",distributed-transferred,""]])+panel("Alokasi anggaran",rows(details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME"),d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Realisasi '+rp(actual(d))+'</small></div><strong>'+rp(d.planned_amount)+'</strong>'));
+        content=remindersPanel({preferences:settings.preferences,timezone:settings.profile.timezone,period,plan:p,details,obligations,mortgageSchedule,mortgageModel,debtNextDate,remainingDebt,esc,icon})+content;
       }
       if (id === "planning") {
         const ordered=cats.filter(c=>!c.parent_id);
@@ -700,6 +708,7 @@ async function show() {
         content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
       }
       if (id === "planning") {
+        if(settings.preferences.carry_suggestion&&p&&p.status!=="CLOSED"&&!p.carry_from_id){const preview=await get("carry");if(preview.available>0)content=panel("Sisa dana bulan sebelumnya", "<p>Dana yang bisa dibawa: "+rp(preview.available)+".</p>"+action("carry-pref","Bawa sisa dana",()=>dialog("Bawa sisa dana",field("amount","Nominal yang dibawa","number",preview.available),v=>api("carry?period="+encodeURIComponent(period),"POST",{amount:num(v.amount)}))))+content;}
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
         content='<section class="balance"><div class="split" style="align-items:center"><small>Dana belum dialokasikan</small><button type="button" class="standard-icon" data-income-toggle aria-label="Tampilkan nominal pemasukan dan dana tersedia" aria-pressed="false" title="Tampilkan nominal pemasukan dan dana tersedia">'+icon("eyeOff")+'</button></div><strong class="amount">'+rp(available-allocated)+'</strong><div class="overview-metrics"><div class="metric"><small>Dana tersedia</small><strong><span data-income-amount="'+esc(rp(available))+'">Rp ••••••</span></strong></div><div class="metric"><small>Total rencana</small><strong>'+rp(allocated)+'</strong></div></div></section>'+content;
@@ -1014,54 +1023,7 @@ async function show() {
           ),
         );
     } else {
-      const profile = await api("profile");
-      content = '<section class="panel editorial-hero soft"><small>Akun pribadi</small><h2>'+esc(profile.name)+'</h2><p>Preferensi aplikasi</p></section>' +
-        panel(
-          "Profil",
-          esc(profile.name) +
-            " · " +
-            esc(profile.timezone) +
-            action("profile", "Edit profil", () =>
-              dialog(
-                "Edit profil",
-                field("name", "Nama", "text", profile.name) +
-                  select(
-                    "timezone",
-                    "Zona waktu",
-                    kinds(["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"]),
-                    profile.timezone,
-                  ),
-                (v) => api("profile", "PATCH", v),
-              ),
-            ),
-        ) +
-        panel(
-          "Pengaturan",
-          action("password", "Ganti password", () =>
-            dialog(
-              "Ganti password",
-              field("current_password", "Password saat ini", "password") +
-                field(
-                  "password",
-                  "Password baru (minimal 12 karakter)",
-                  "password",
-                ) +
-                field("confirm", "Konfirmasi password", "password"),
-              async (v) => {
-                if (v.password !== v.confirm)
-                  throw Error("Konfirmasi password tidak sesuai");
-                await api("auth/change-password", "POST", {
-                  current_password: v.current_password,
-                  password: v.password,
-                });
-              },
-            ),
-          ) +
-            action("logout", "Logout", async () => {
-              await api("auth/logout", "POST", {});
-              login();
-            }),
-        );
+      content=await renderSettings({settings,api,actions,dialog,field,select,esc,icon});
     }
     if(id==="master")content='<section class="panel editorial-hero soft"><small>Pos anggaran</small><strong class="amount">'+cats.filter(c=>c.active&&!c.parent_id).length+' kategori</strong><p>Kelola pos dan subpos dinamis</p></section>'+content;
     if (ticket !== seq) return;
@@ -1083,7 +1045,7 @@ async function show() {
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
-      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
+      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":id==="settings"?'Atur FinPlan sesuai kebutuhanmu.':'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(activeMenu)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
@@ -1112,6 +1074,7 @@ async function show() {
       login();
       return;
     }
+    if(e.code==="MAINTENANCE"){displayMaintenance(e.message);return;}
     if(e.status===503){root.innerHTML='<main class="maintenance"><div class="brand">finplan.<small>FINANCIAL PLANNING</small></div><section><small>SEDANG MAINTENANCE</small><h1>Kami segera kembali!</h1><p>Kami sedang meningkatkan layanan finplan.</p><p>Silakan coba kembali beberapa saat lagi.</p><button id="retry-maintenance">Coba lagi</button><small>Terima kasih sudah menunggu.</small></section><footer>ALBAB APPS · © '+new Date().getFullYear()+' Albab Apps. All rights reserved.</footer></main>';root.querySelector("#retry-maintenance").onclick=show;return;}
     root.textContent = "Gagal memuat data: " + e.message;
     const b = document.createElement("button");
@@ -1122,4 +1085,7 @@ async function show() {
 }
 window.addEventListener("hashchange", e=>{if(location.hash.startsWith("#distribution/bank/")||e.oldURL.includes("#distribution/bank/"))window.scrollTo(0,0);show();});
 window.addEventListener("finplan-refresh", show);
+let maintenanceCheckRunning=false;
+async function checkMaintenance(){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;maintenanceCheckRunning=true;try{const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch{}finally{maintenanceCheckRunning=false;}}
+document.addEventListener("visibilitychange",checkMaintenance);setInterval(checkMaintenance,60000);
 show();
