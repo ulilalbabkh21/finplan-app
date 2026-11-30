@@ -38,6 +38,43 @@ export async function onRequest({request,env,params}){
     .bind(id,uid,b.name.trim(),0,b.start_date,b.monthly_amount,b.tenor,uid,uid).run();
   return r.meta.changes?json({id},201):json({error:'Gagal membuat jadwal KPR'},409);
  }
+ if(route==='mortgage-history'){
+  if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
+  const b=await request.json().catch(()=>null);
+  if(typeof b?.obligation_id!=='string'||!Array.isArray(b.rows)||b.rows.length<1||b.rows.length>24||
+     b.rows.some(x=>!Number.isSafeInteger(x.installment_no)||x.installment_no<1||
+       !Number.isSafeInteger(x.amount)||x.amount<=0||
+       typeof x.transaction_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.transaction_date)||
+       !Number.isFinite(Date.parse(x.transaction_date))||new Date(x.transaction_date).toISOString().slice(0,10)!==x.transaction_date)||
+     new Set(b.rows.map(x=>x.installment_no)).size!==b.rows.length)
+    return json({error:'Data histori tidak valid. Maksimal 24 cicilan per penyimpanan tanpa nomor berulang.'},400);
+  const m=await env.DB.prepare("SELECT id,start_date,tenor,installment_amount,opening_paid_installments,status FROM t_obligation WHERE user_id=? AND id=? AND kind='KPR'").bind(uid,b.obligation_id).first();
+  if(!m||m.status!=='ACTIVE'||!m.start_date)return json({error:'KPR tidak aktif atau tanggal mulai belum diatur'},409);
+  const rateResult=await env.DB.prepare("SELECT start_installment,monthly_amount FROM t_mortgage_rate WHERE user_id=? AND obligation_id=? ORDER BY start_installment").bind(uid,m.id).all();
+  const rates=rateResult.results,all=[];
+  for(const row of b.rows){
+   if(row.installment_no>m.tenor||row.installment_no<=m.opening_paid_installments||row.transaction_date<m.start_date||row.transaction_date>new Date().toISOString().slice(0,10))
+    return json({error:'Nomor angsuran atau tanggal pembayaran di luar histori yang valid'},400);
+   const applicable=rates.filter(x=>x.start_installment<=row.installment_no).at(-1);
+   const due=applicable?.monthly_amount??m.installment_amount;
+   if(row.amount>due)return json({error:'Pembayaran histori melebihi nominal cicilan ke-'+row.installment_no},409);
+   const existing=await env.DB.prepare("SELECT 1 AS found FROM t_transaction WHERE user_id=? AND obligation_id=? AND kind='KPR_PAYMENT' AND installment_no=? LIMIT 1").bind(uid,m.id,row.installment_no).first();
+   if(existing)return json({error:'Cicilan ke-'+row.installment_no+' sudah memiliki pembayaran; histori tidak boleh digandakan'},409);
+   const plan=await env.DB.prepare("SELECT 1 AS found FROM t_monthly_plan WHERE user_id=? AND year=? AND month=? AND status='CLOSED' LIMIT 1").bind(uid,Number(row.transaction_date.slice(0,4)),Number(row.transaction_date.slice(5,7))).first();
+   if(plan)return json({error:'Periode '+row.transaction_date.slice(0,7)+' sudah ditutup, histori tidak boleh dimasukkan'},409);
+   all.push({...row,due});
+  }
+  const statements=all.map(x=>{
+   const id=crypto.randomUUID(),token=crypto.randomUUID().replace(/-/g,'');
+   return env.DB.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,obligation_id,installment_no,idempotency_key,created_by,changed_by) SELECT ?,?,?,'KPR_PAYMENT',?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.status='ACTIVE' AND o.kind='KPR' AND o.opening_paid_installments<? AND o.tenor>=?) AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=? AND t.obligation_id=? AND t.kind='KPR_PAYMENT' AND t.installment_no=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=? AND p.year=? AND p.month=? AND p.status='CLOSED')")
+    .bind(id,uid,x.transaction_date,x.amount,m.id,x.installment_no,token,uid,uid,uid,m.id,x.installment_no,x.installment_no,uid,m.id,x.installment_no,uid,Number(x.transaction_date.slice(0,4)),Number(x.transaction_date.slice(5,7)));
+  });
+  try{
+   const results=await env.DB.batch(statements);
+   if(results.some(x=>x.meta?.changes!==1))return json({error:'Terdapat perubahan data bersamaan; periksa histori sebelum mencoba lagi'},409);
+   return json({ok:true,inserted:results.length},201);
+  }catch{return json({error:'Gagal menyimpan histori. Tidak ada data parsial yang disimpan.'},409)}
+ }
  if(route==='mortgage-rate-years'){
   if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
   const b=await request.json().catch(()=>null);
