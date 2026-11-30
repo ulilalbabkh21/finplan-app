@@ -10,6 +10,7 @@ export function mountRecovery(root, api, login) {
       : '<label>Email terdaftar<input name="email" type="email" required></label><button>Kirim link reset</button>';
     form.insertAdjacentHTML("beforeend", '<p role="status"></p>');
     root.querySelector("#register-toggle").hidden = true;
+    root.querySelector("#resend-verification").hidden = true;
     forgot.textContent = "Kembali ke login";
     forgot.onclick = login;
     form.onsubmit = async (e) => {
@@ -43,6 +44,23 @@ export function mountRecovery(root, api, login) {
     };
   };
   forgot.onclick = () => render(null);
+  const verify = /^#verify=([a-f0-9]{64})$/.exec(location.hash);
+  if (verify) {
+    history.replaceState(null, "", location.pathname);
+    root.querySelector(".auth").classList.add("auth-single");
+    root.querySelector("#auth-title").textContent = "Verifikasi email";
+    root.querySelector("#register-toggle").hidden = true;
+    root.querySelector("#resend-verification").hidden = true;
+    forgot.textContent = "Kembali ke login";
+    forgot.onclick = login;
+    form.innerHTML = '<button>Verifikasi email</button><p role="status"></p>';
+    form.onsubmit = async e => {
+      e.preventDefault(); const btn=form.querySelector("button"),msg=form.querySelector("[role=status]");btn.disabled=true;
+      try { await api("auth/verify-email","POST",{token:verify[1]});msg.textContent="Email berhasil diverifikasi. Silakan login.";btn.hidden=true; }
+      catch(err){msg.textContent=err.message;}finally{btn.disabled=false;}
+    };
+    return;
+  }
   const match = /^#reset=([a-f0-9]{64})$/.exec(location.hash);
   if (match) {
     history.replaceState(null, "", location.pathname);
