@@ -391,7 +391,7 @@ async function show() {
        (waiting.length&&open&&defaults.some(x=>targets.some(a=>a.id===x.account_id))?action("dist-auto","Gunakan rekening default",()=>dialog("Terapkan rekening default","<p>Alokasikan sisa anggaran ke rekening default yang aktif. Alokasi sebelumnya tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):"")
       );
       const banking=panel("Ringkasan Perbankan",legacyRecap||'<div class="dist-empty"><strong>Belum ada distribusi.</strong><p>Gunakan bagian Atur Distribusi ke Rekening untuk membagi anggaran berdasarkan subkategori.</p></div>');
-      return mode==="transfer"?bankingNew+(waiting.length?setup:""):overview+allocation+banking;
+      return mode==="transfer"?bankingNew+(waiting.length?setup:"")+allocation:overview+allocation+banking;
 
     }
     if (id === "master") {
@@ -685,7 +685,7 @@ async function show() {
       if (id === "planning") {
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
-        content=summaryCards([["Dana tersedia",available,"Pendapatan + dana bawaan"],["Total rencana",allocated,"Alokasi bulan ini"],["Belum dialokasikan",available-allocated,"Dana tersedia − rencana"]])+content;
+        content='<section class="balance"><small>Dana belum dialokasikan</small><strong class="amount">'+rp(available-allocated)+'</strong><div class="overview-metrics"><div class="metric"><small>Dana tersedia</small><strong>'+rp(available)+'</strong></div><div class="metric"><small>Total rencana</small><strong>'+rp(allocated)+'</strong></div></div></section>'+content;
       }
       if (id === "planning" && p) {
         const eligible = cats.filter(
@@ -715,8 +715,8 @@ async function show() {
           .filter((o) => o.remaining > 0);
         if (due.length && p.status!=="CLOSED")
           content += panel(
-            "Usulan kewajiban",
-            rows(
+            "Usulan kewajiban ("+due.length+")",
+            '<details class="category-group"><summary>Lihat kewajiban yang belum masuk anggaran</summary><div class="category-body">'+rows(
               due,
               (o) =>
                 esc(o.name) +
@@ -743,26 +743,9 @@ async function show() {
                       ),
                     )
                   : '<a href="#master">Tambah kategori kewajiban</a>'),
-            ),
+            )+'</div></details>',
           );
 
-        const assetPlanRows=details.filter(d=>!d.obligation_id&&["SAVING","INVESTMENT"].includes(cats.find(c=>c.id===d.category_id)?.kind));
-        const assetRealize=(d,a)=>{
-          const debt=obligations.find(o=>o.kind==="DEBT"&&o.account_id===a.id&&o.status==="ACTIVE"&&remainingDebt(o)>0);
-          if(debt)return payDebt(debt,details,p,d);
-          const paid=tx.filter(t=>t.plan_detail_id===d.id&&t.to_account_id===a.id).reduce((n,t)=>n+t.amount,0);
-          let parts=[];try{parts=JSON.parse(d.portfolio_allocation_json||"[]")}catch{}
-          const plannedPart=parts.find(r=>r.portfolio_id===a.id)?.amount??d.planned_amount;
-          const el=dialog("Realisasi · "+a.name,field("amount","Nominal","number",Math.max(0,plannedPart-paid))+field("transaction_date","Tanggal","date",period+"-01")+'<label>Keterangan<textarea name="notes" maxlength="1000"></textarea></label>',v=>api("asset-transactions","POST",{kind:a.kind==="SAVING"?"SAVING_DEPOSIT":"INVESTMENT_BUY",account_id:a.id,amount:num(v.amount),transaction_date:v.transaction_date,plan_detail_id:d.id,notes:v.notes||null,idempotency_key:el.dataset.requestId}));
-          debtCalculator(el.querySelector("[name=amount]"));const date=el.querySelector("[name=transaction_date]");date.min=period+"-01";const next=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5)),0));date.max=next.toISOString().slice(0,10);
-        };
-        if(assetPlanRows.length)content+=panel("Realisasi tabungan & investasi",assetPlanRows.map(d=>{
-          const accounts=planningAccounts.filter(a=>a.active&&a.portfolio_category_id===d.category_id);
-          let parts=[];try{parts=JSON.parse(d.portfolio_allocation_json||"[]")}catch{}
-          return '<div class="plan-line"><div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Realisasi '+rp(actual(d))+'</small></div></div>'+accounts.map(a=>{const paid=tx.filter(t=>t.plan_detail_id===d.id&&t.to_account_id===a.id).reduce((n,t)=>n+t.amount,0),part=parts.find(r=>r.portfolio_id===a.id);return '<div class="plan-line"><div><strong>'+esc(a.name)+'</strong><small>'+(part?'Alokasi '+rp(part.amount)+' · ':'')+'Realisasi '+rp(paid)+'</small></div>'+(p.status!=="CLOSED"?action("asset-realize-"+d.id+"-"+a.id,"Realisasi",()=>assetRealize(d,a)):"")+'</div>';}).join("")+(accounts.length?"":'<p class="muted">Hubungkan portofolio di Master Portofolio.</p>');
-        }).join(""));
-        const linkedDebts=details.filter(d=>d.obligation_id).map(d=>({d,o:obligations.find(o=>o.id===d.obligation_id)})).filter(({o})=>o&&o.kind!=="KPR"&&o.kind!=="RECEIVABLE");
-        if(linkedDebts.length)content+=panel("Pembayaran kewajiban",rows(linkedDebts,({d,o})=>'<div><strong>'+esc(o.name)+'</strong><small>Rencana '+rp(d.planned_amount)+' · Realisasi '+rp(actual(d))+' · Sisa hutang '+rp(remainingDebt(o))+'</small></div>'+splitSummary(planningBillItems.filter(x=>x.obligation_id===o.id),d.planned_amount)+(p.status!=="CLOSED"&&o.status==="ACTIVE"&&remainingDebt(o)>0?action("plan-pay-"+d.id,"Bayar",()=>payDebt(o,details,p,d)):"")));
         const source = await get("carry");
         content += panel(
           "Sisa bulan sebelumnya",
@@ -789,7 +772,7 @@ async function show() {
               : "<p>Belum ada sisa dana yang dapat dibawa.</p>",
         );
       }
-      if(id==="planning"&&p){content+=renderMortgagePlanning({schedule:await api("mortgage-schedule"),period,plan:p,action,dialog,api,rp,esc,panel});content+=await distributionPanels("planning");}
+      if(id==="planning"&&p){const budget=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME").reduce((n,d)=>n+d.planned_amount,0),allocated=planningDistributions.reduce((n,d)=>n+d.amount,0);content+=panel("Distribusi Dana",'<div class="split"><span>Sudah didistribusikan</span><strong>'+rp(allocated)+'</strong></div><div class="split"><span>Belum didistribusikan</span><strong>'+rp(Math.max(0,budget-allocated))+'</strong></div>'+(allocated>budget?'<p role="alert">Distribusi melebihi anggaran '+rp(allocated-budget)+'</p>':"")+'<div class="quick-actions"><a href="#distribution">Lihat Distribusi Dana</a></div>');}
       if (id === "allocation") {
         const moveOptions = details
           .filter(
@@ -862,7 +845,10 @@ async function show() {
         content=summaryCards([["Pendapatan aktual",income,""],["Anggaran pengeluaran",budget,""],["Realisasi pengeluaran",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian per pos",rows(linked,d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Sisa '+rp(d.planned_amount-actual(d))+'</small></div><strong>'+rp(actual(d))+'</strong>')+(unlinked?'<p>Pengeluaran tanpa pos anggaran: '+rp(unlinked)+'</p>':""))+panel("Transaksi",(p?.status!=="CLOSED"?action("tx","Tambah transaksi",()=>txEdit()):"<p>Periode terkunci.</p>")+rows(tx,item));
       }
     } else if(id==="mortgage"){
-      content=renderMortgagePage({schedule:await api("mortgage-schedule"),period,action,dialog,api,rp,esc,panel,categories:cats,accounts:await get("accounts")});
+      const schedule=await api("mortgage-schedule");
+      content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories:cats,accounts:await get("accounts")});
+      const plan=(await get("plans"))[0];
+      if(plan){const linked=renderMortgagePlanning({schedule,period,plan,action,dialog,api,rp,esc,panel});if(linked)content+='<details class="panel"><summary>Rencana pembayaran KPR periode ini</summary>'+linked+'</details>';}
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards";
       const [allObs,positions,plans,splits,billItems,portfolioAccounts]=await Promise.all([get("obligations"),get("plan-details"),get("plans"),get("obligation-splits"),get("bill-items"),get("portfolios")]);
@@ -938,6 +924,11 @@ async function show() {
         content='<section class="panel debt-panel">'+head(isCard?"Tagihan kartu kredit":"Daftar kewajiban",add)+groups.map(([label,items])=>'<h3 class="debt-group-label">'+esc(label)+' <span>'+items.length+'</span></h3>'+(items.length?items.map(card).join(""):empty("Belum ada "+label.toLowerCase()))).join("")+'</section>';
       }
       content=hero+tabbar+content;
+      if(debtPlan&&tab!=="HISTORY"&&tab!=="SPLIT"){
+        const details=positions,obligations=obs,p=debtPlan,planningBillItems=billItems,transactions=await get("transactions"),actual=d=>transactions.filter(t=>t.plan_detail_id===d.id).reduce((n,t)=>n+t.amount,0);
+        const linkedDebts=details.filter(d=>d.obligation_id).map(d=>({d,o:obligations.find(o=>o.id===d.obligation_id)})).filter(({o})=>o&&o.kind!=="KPR"&&o.kind!=="RECEIVABLE");
+        if(linkedDebts.length)content+=panel("Pembayaran kewajiban",rows(linkedDebts,({d,o})=>'<div><strong>'+esc(o.name)+'</strong><small>Rencana '+rp(d.planned_amount)+' · Realisasi '+rp(actual(d))+' · Sisa hutang '+rp(remainingDebt(o))+'</small></div>'+splitSummary(planningBillItems.filter(x=>x.obligation_id===o.id),d.planned_amount)+(p.status!=="CLOSED"&&o.status==="ACTIVE"&&remainingDebt(o)>0?action("plan-pay-"+d.id,"Bayar",()=>payDebt(o,details,p,d)):"")));
+      }
     } else if (id === "savings") {
       const [positions,allAccounts,tx,plans,presets]=await Promise.all([get("plan-details"),get("accounts"),get("transactions"),get("plans"),get("asset-allocation")]);
       const accounts=allAccounts.filter(a=>["SAVING","INVESTMENT"].includes(a.kind)),open=plans[0]?.status!=="CLOSED";
@@ -993,6 +984,24 @@ async function show() {
       content=hero+summaryCards([["Penambahan bulan ini",added,""],["Pengurangan bulan ini",removed,""]])+nav+(assetTab==="ALL"?panel("Komposisi berdasarkan jenis",rows(Object.entries(accounts.reduce((m,a)=>(m[assetTypeLabel(a)]=(m[assetTypeLabel(a)]||0)+a.balance,m),{})),([name,value])=>'<div><strong>'+esc(name)+'</strong></div><strong>'+rp(value)+'</strong>')):"")+
         panel("Alokasi investasi & tabungan",'<p>Bagikan dana dengan nominal manual dan persentase. Hasilnya masuk ke Rencana Bulanan '+esc(monthLabelFor(period))+'.</p>'+(open?action("asset-allocation","Kalkulator alokasi",allocationDialog):"<p>Periode terkunci.</p>"))+
         (assetTab==="HISTORY"?panel("Riwayat mutasi",hist):panel("Saldo per pos",assetRows||'<p>Belum ada akun. <a href="#portfolios">Tambah akun di Master Portofolio</a>.</p>'));
+      if(plans[0]&&assetTab==="ALL"){
+        const details=positions,p=plans[0],planningAccounts=allAccounts,obligations=await get("obligations"),actual=d=>tx.filter(t=>t.plan_detail_id===d.id).reduce((n,t)=>n+t.amount,0);
+        const assetPlanRows=details.filter(d=>!d.obligation_id&&["SAVING","INVESTMENT"].includes(cats.find(c=>c.id===d.category_id)?.kind));
+        const assetRealize=(d,a)=>{
+          const debt=obligations.find(o=>o.kind==="DEBT"&&o.account_id===a.id&&o.status==="ACTIVE"&&remainingDebt(o)>0);
+          if(debt)return payDebt(debt,details,p,d);
+          const paid=tx.filter(t=>t.plan_detail_id===d.id&&t.to_account_id===a.id).reduce((n,t)=>n+t.amount,0);
+          let parts=[];try{parts=JSON.parse(d.portfolio_allocation_json||"[]")}catch{}
+          const plannedPart=parts.find(r=>r.portfolio_id===a.id)?.amount??d.planned_amount;
+          const el=dialog("Realisasi · "+a.name,field("amount","Nominal","number",Math.max(0,plannedPart-paid))+field("transaction_date","Tanggal","date",period+"-01")+'<label>Keterangan<textarea name="notes" maxlength="1000"></textarea></label>',v=>api("asset-transactions","POST",{kind:a.kind==="SAVING"?"SAVING_DEPOSIT":"INVESTMENT_BUY",account_id:a.id,amount:num(v.amount),transaction_date:v.transaction_date,plan_detail_id:d.id,notes:v.notes||null,idempotency_key:el.dataset.requestId}));
+          debtCalculator(el.querySelector("[name=amount]"));const date=el.querySelector("[name=transaction_date]");date.min=period+"-01";const next=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5)),0));date.max=next.toISOString().slice(0,10);
+        };
+        if(assetPlanRows.length)content+=panel("Realisasi tabungan & investasi",assetPlanRows.map(d=>{
+          const accounts=planningAccounts.filter(a=>a.active&&a.portfolio_category_id===d.category_id);
+          let parts=[];try{parts=JSON.parse(d.portfolio_allocation_json||"[]")}catch{}
+          return '<div class="plan-line"><div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Realisasi '+rp(actual(d))+'</small></div></div>'+accounts.map(a=>{const paid=tx.filter(t=>t.plan_detail_id===d.id&&t.to_account_id===a.id).reduce((n,t)=>n+t.amount,0),part=parts.find(r=>r.portfolio_id===a.id);return '<div class="plan-line"><div><strong>'+esc(a.name)+'</strong><small>'+(part?'Alokasi '+rp(part.amount)+' · ':'')+'Realisasi '+rp(paid)+'</small></div>'+(p.status!=="CLOSED"?action("asset-realize-"+d.id+"-"+a.id,"Realisasi",()=>assetRealize(d,a)):"")+'</div>';}).join("")+(accounts.length?"":'<p class="muted">Hubungkan portofolio di Master Portofolio.</p>');
+        }).join(""));
+      }
     } else if (id === "reports") {
       const [annual, plans, accounts, monthlyTx, monthlyPlans,annualDist,monthlyDist] = await Promise.all([
         get("annual"),
@@ -1113,7 +1122,9 @@ async function show() {
     if(id==="master")content='<section class="panel editorial-hero soft"><small>Pos anggaran</small><strong class="amount">'+cats.filter(c=>c.active&&!c.parent_id).length+' kategori</strong><p>Kelola pos dan subpos dinamis</p></section>'+content;
     if (ticket !== seq) return;
     const activeMenu=navGroup(id);
-    const subMenu=activeMenu==="master"?masterMenu:activeMenu==="planning"?planningMenu:[];
+    const subMenu=activeMenu==="master"?masterMenu:[];
+    if(id==="planning"){content+=panel("Fitur tambahan",'<div class="quick-actions"><a href="#allocation">Realokasi & alokasi otomatis</a><a href="#realization">Detail realisasi</a></div>');}
+    else if(id==="allocation"||id==="realization"){content='<div class="quick-actions"><a href="#planning">Kembali ke Rencana Bulanan</a></div>'+content;}
     if(subMenu.length){
       const subnav='<div class="debt-nav" role="group" aria-label="'+(activeMenu==="master"?"Master Data":"Rencana Bulanan")+'" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0">'+subMenu.map(([k,n])=>{
         const key="nav-sub-"+k;
