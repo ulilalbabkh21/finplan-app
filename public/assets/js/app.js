@@ -406,11 +406,11 @@ async function show() {
       const labels={CASH:"Tunai",BANK:"Bank",SAVING:"Tabungan",INVESTMENT:"Investasi",CREDIT_CARD:"Kartu kredit"};
       const choices=Object.entries(labels).map(([id,name])=>({id,name}));
       const accEdit=x=>dialog(x?"Edit rekening":"Tambah rekening",
-        field("name","Nama rekening","text",x?.name||"")+(x?'<p class="muted">Jenis: '+esc(labels[x.kind])+'</p>':select("kind","Jenis rekening",choices)),
-        v=>api("accounts"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),kind:x?.kind||v.kind,opening_balance:x?.opening_balance??0,target_amount:x?.target_amount??null}));
-      const status=x=>dialog(x.active?"Nonaktifkan rekening":"Aktifkan rekening","<p>"+esc(x.name)+"</p><p>Riwayat tetap tersimpan.</p>",()=>api("accounts/"+x.id,"PATCH",{name:x.name,kind:x.kind,opening_balance:x.opening_balance,target_amount:x.target_amount,active:x.active?0:1}));
+        field("name","Nama rekening","text",x?.name||"")+'<label>Nomor rekening (opsional)<input name="account_number" inputmode="numeric" maxlength="40" placeholder="Isi nomor rekening jika ada" value="'+esc(x?.account_number||"")+'"></label>'+(x?'<p class="muted">Jenis: '+esc(labels[x.kind])+'</p>':select("kind","Jenis rekening",choices)),
+        v=>api("accounts"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),kind:x?.kind||v.kind,account_number:v.account_number.trim(),opening_balance:x?.opening_balance??0,target_amount:x?.target_amount??null}));
+      const status=x=>dialog(x.active?"Nonaktifkan rekening":"Aktifkan rekening","<p>"+esc(x.name)+"</p><p>Riwayat tetap tersimpan.</p>",()=>api("accounts/"+x.id,"PATCH",{name:x.name,kind:x.kind,account_number:x.account_number??"",opening_balance:x.opening_balance,target_amount:x.target_amount,active:x.active?0:1}));
       content=panel("Master Rekening",action("acc","Tambah rekening",()=>accEdit())+
-        (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Edit",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
+        (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+(x.account_number?' · No. '+esc(x.account_number):' · Nomor belum diisi')+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Edit",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
     } else if(id==="distribution"){
       content=await distributionPanels(detailBankId?"detail":"transfer");
     } else if (
@@ -818,7 +818,7 @@ async function show() {
         content=summaryCards([["Pendapatan aktual",income,""],["Anggaran pengeluaran",budget,""],["Realisasi pengeluaran",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian per pos",rows(linked,d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Sisa '+rp(d.planned_amount-actual(d))+'</small></div><strong>'+rp(actual(d))+'</strong>')+(unlinked?'<p>Pengeluaran tanpa pos anggaran: '+rp(unlinked)+'</p>':""))+panel("Transaksi",(p?.status!=="CLOSED"?action("tx","Tambah transaksi",()=>txEdit()):"<p>Periode terkunci.</p>")+rows(tx,item));
       }
     } else if(id==="mortgage"){
-      content=renderMortgagePage({schedule:await api("mortgage-schedule"),period,action,dialog,api,rp,esc,panel,categories:cats});
+      content=renderMortgagePage({schedule:await api("mortgage-schedule"),period,action,dialog,api,rp,esc,panel,categories:cats,accounts:await get("accounts")});
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards";
       const [allObs,positions,plans,splits,billItems]=await Promise.all([get("obligations"),get("plan-details"),get("plans"),get("obligation-splits"),get("bill-items")]);
