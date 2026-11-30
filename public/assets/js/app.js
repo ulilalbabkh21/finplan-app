@@ -166,6 +166,14 @@ const summaryCards = items=>'<section class="metrics editorial-metrics">'+items.
 const heroCard=(label,value,note,tone)=>'<section class="panel editorial-hero '+tone+'"><small>'+esc(label)+'</small><strong class="amount">'+rp(value)+'</strong><p>'+esc(note)+'</p></section>';
 const opt = (arr) => arr.map((x) => ({ id: x.id, name: x.name }));
 const kinds = (arr) => arr.map((x) => ({ id: x, name: x }));
+// Same available-minus-allocated calculation as the monthly plan; clamp only the calculator input.
+function planBudgetOverview(details,categories,plan){
+  const incomeIds=new Set(categories.filter(c=>c.kind==="INCOME").map(c=>c.id));
+  const income=details.filter(d=>incomeIds.has(d.category_id)).reduce((n,d)=>n+d.planned_amount,0);
+  const available=income+(plan?.carry_amount||0);
+  const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-income;
+  return {available,allocated,remaining:available-allocated};
+}
 const num = (v) => {
   const n = Number(v);
   if (!Number.isSafeInteger(n) || n < 0) throw Error("Nominal tidak valid");
@@ -665,8 +673,7 @@ async function show() {
       ]);
 
       const planBudgetDialog=(c,x)=>{
-        const available=planned("INCOME")+(p?.carry_amount||0);
-        const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
+        const {available,allocated}=planBudgetOverview(details,cats,p);
         const remaining=available-allocated,old=x?.planned_amount||0,sign=c.kind==="INCOME"?1:-1;
         const prior=previousDetails.find(z=>z.category_id===c.id&&!z.obligation_id);
         const initial=x?.planned_amount??prior?.planned_amount??"";
@@ -779,8 +786,7 @@ async function show() {
       }
       if (id === "planning") {
         if(settings.preferences.carry_suggestion&&p&&p.status!=="CLOSED"&&!p.carry_from_id){const preview=await get("carry");if(preview.available>0)content=panel("Sisa dana bulan sebelumnya", "<p>Dana yang bisa dibawa: "+rp(preview.available)+".</p>"+action("carry-pref","Bawa sisa dana",()=>dialog("Bawa sisa dana",field("amount","Nominal yang dibawa","number",preview.available),v=>api("carry?period="+encodeURIComponent(period),"POST",{amount:num(v.amount)}))))+content;}
-        const available=planned("INCOME")+(p?.carry_amount||0);
-        const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
+        const {available,allocated}=planBudgetOverview(details,cats,p);
         content='<section class="balance"><div class="split" style="align-items:center"><small>Dana belum dialokasikan</small><button type="button" class="standard-icon" data-income-toggle aria-label="'+(incomeVisible?"Sembunyikan":"Tampilkan")+' nominal pemasukan dan dana tersedia" aria-pressed="'+incomeVisible+'" title="'+(incomeVisible?"Sembunyikan":"Tampilkan")+' nominal pemasukan dan dana tersedia">'+icon(incomeVisible?"eye":"eyeOff")+'</button></div><strong class="amount"><span data-income-amount="'+esc(rp(available-allocated))+'">'+(incomeVisible?rp(available-allocated):"Rp ••••••")+'</span></strong><div class="overview-metrics"><div class="metric"><small>Dana tersedia</small><strong><span data-income-amount="'+esc(rp(available))+'">'+(incomeVisible?rp(available):"Rp ••••••")+'</span></strong></div><div class="metric"><small>Total rencana</small><strong><span data-income-amount="'+esc(rp(allocated))+'">'+(incomeVisible?rp(allocated):"Rp ••••••")+'</span></strong></div></div></section>'+content;
       }
       if (id === "allocation") {
@@ -957,8 +963,8 @@ async function show() {
       const assetCats=accounts.filter(a=>a.active&&a.portfolio_type&&cats.some(c=>c.id===a.portfolio_category_id&&c.active&&["SAVING","INVESTMENT"].includes(c.kind)&&!cats.some(z=>z.active&&z.parent_id===c.id)));
       const allocationDialog=()=>{
         if(!accounts.some(a=>a.active)){location.hash="portfolios";return;}
-        const d=dialog("Kalkulator alokasi · "+monthLabelFor(period),field("amount","Total dana (Rp)","number",positions.filter(p=>assetCats.some(c=>c.portfolio_category_id===p.category_id)).reduce((n,p)=>n+p.planned_amount,0))+
-          '<div class="asset-alloc-top" data-top></div><p class="muted">Nominal manual bersifat tetap. Persentase dihitung dari dana setelah nominal manual dikurangi.</p><div class="asset-alloc-rows"><div class="asset-alloc-tablehead"><span>Portofolio</span><span>Metode</span><span>Nilai</span><span>Hasil (Rp)</span></div>'+accounts.filter(a=>a.active).map(c=>{const ready=assetCats.some(a=>a.id===c.id),pref=presets.find(p=>p.portfolio_id===c.id);return '<section class="asset-alloc-row" data-category="'+esc(c.id)+'" data-ready="'+(ready?"1":"0")+'"><div class="asset-alloc-name"><strong>'+esc(c.name)+'</strong><small>'+esc(assetTypeLabel(c))+(ready?' · '+esc(catName(c.portfolio_category_id)):' · Belum dipetakan')+'</small>'+(!ready?'<a href="#portfolios" data-map-link>Lengkapi master</a>':"")+'</div><label class="asset-alloc-method"><span>Metode</span><select aria-label="Metode '+esc(c.name)+'" '+(!ready?"disabled":"")+'>'+[{id:"OFF",name:"Tidak dialokasikan"},{id:"MANUAL",name:"Manual"},{id:"PERCENT",name:"Persentase"}].map(o=>'<option value="'+o.id+'" '+((ready?(pref?.mode||"OFF"):"OFF")===o.id?"selected":"")+'>'+o.name+'</option>').join("")+'</select></label><label data-value-label><span data-unit>Nilai</span><input aria-label="Nilai '+esc(c.name)+'" data-val inputmode="decimal" value="'+esc(pref?.mode==="PERCENT"?String(pref.value/100).replace(".",","):pref?.value??0)+'"></label><div class="asset-alloc-result"><small>Hasil alokasi</small><strong data-result>Rp0</strong></div></section>';}).join("")+'</div><div class="asset-alloc-totals" data-totals></div><label class="asset-check"><input type="checkbox" name="remember" checked> Simpan pengaturan untuk bulan berikutnya</label><label class="asset-check" data-replace hidden><input type="checkbox" name="replace"> Saya setuju memperbarui nominal anggaran yang sudah ada</label>',async v=>{
+        const d=dialog("Kalkulator alokasi · "+monthLabelFor(period),field("amount","Total dana (Rp)","number",Math.max(0,planBudgetOverview(positions,cats,plans[0]).remaining))+
+          '<p class="muted">Default dari dana belum dialokasikan pada periode ini. Nominal dapat diubah sesuai kebutuhan.</p><div class="asset-alloc-top" data-top></div><p class="muted">Nominal manual bersifat tetap. Persentase dihitung dari dana setelah nominal manual dikurangi.</p><div class="asset-alloc-rows"><div class="asset-alloc-tablehead"><span>Portofolio</span><span>Metode</span><span>Nilai</span><span>Hasil (Rp)</span></div>'+accounts.filter(a=>a.active).map(c=>{const ready=assetCats.some(a=>a.id===c.id),pref=presets.find(p=>p.portfolio_id===c.id);return '<section class="asset-alloc-row" data-category="'+esc(c.id)+'" data-ready="'+(ready?"1":"0")+'"><div class="asset-alloc-name"><strong>'+esc(c.name)+'</strong><small>'+esc(assetTypeLabel(c))+(ready?' · '+esc(catName(c.portfolio_category_id)):' · Belum dipetakan')+'</small>'+(!ready?'<a href="#portfolios" data-map-link>Lengkapi master</a>':"")+'</div><label class="asset-alloc-method"><span>Metode</span><select aria-label="Metode '+esc(c.name)+'" '+(!ready?"disabled":"")+'>'+[{id:"OFF",name:"Tidak dialokasikan"},{id:"MANUAL",name:"Manual"},{id:"PERCENT",name:"Persentase"}].map(o=>'<option value="'+o.id+'" '+((ready?(pref?.mode||"OFF"):"OFF")===o.id?"selected":"")+'>'+o.name+'</option>').join("")+'</select></label><label data-value-label><span data-unit>Nilai</span><input aria-label="Nilai '+esc(c.name)+'" data-val inputmode="decimal" value="'+esc(pref?.mode==="PERCENT"?String(pref.value/100).replace(".",","):pref?.value??0)+'"></label><div class="asset-alloc-result"><small>Hasil alokasi</small><strong data-result>Rp0</strong></div></section>';}).join("")+'</div><div class="asset-alloc-totals" data-totals></div><label class="asset-check"><input type="checkbox" name="remember" checked> Simpan pengaturan untuk bulan berikutnya</label><label class="asset-check" data-replace hidden><input type="checkbox" name="replace"> Saya setuju memperbarui nominal anggaran yang sudah ada</label>',async v=>{
             const model=compute();if(!model.valid)throw Error(model.error);if(model.changed&&!v.replace)throw Error("Konfirmasi perubahan anggaran terlebih dahulu.");
             await api("asset-allocation","POST",{period,total:model.total,rows:model.rows.map(r=>({portfolio_id:r.category_id,mode:r.mode,value:r.value})),expected:[...new Set(model.rows.map(r=>assetCats.find(a=>a.id===r.category_id).portfolio_category_id))].map(category_id=>({category_id,amount:positions.find(p=>p.category_id===category_id&&!p.obligation_id)?.planned_amount??null})),remember:!!v.remember});
           });

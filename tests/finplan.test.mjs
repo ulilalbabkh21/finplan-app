@@ -1049,3 +1049,16 @@ test("single full pending bank allocation follows budget atomically; partial, sp
  assert.equal((await patch("plan-details/"+actual,{planned_amount:200000})).status,409);assert.equal((await getDist(actual))[0].amount,100000);
  assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
 });
+
+test("allocation calculator defaults to the same unallocated balance as monthly planning, including carry and all expenses",()=>{
+ const s=readFileSync("public/assets/js/app.js","utf8");
+ const start=s.indexOf("function planBudgetOverview("),end=s.indexOf("const num = (v) =>",start);
+ assert.ok(start>=0&&end>start);
+ const overview=new Function(s.slice(start,end)+";return planBudgetOverview")();
+ const cats=[{id:"income",kind:"INCOME"},{id:"expense",kind:"EXPENSE"},{id:"asset",kind:"SAVING"},{id:"debt",kind:"OBLIGATION"},{id:"investment",kind:"INVESTMENT"}];
+ const details=[{category_id:"income",planned_amount:2000000},{category_id:"expense",planned_amount:300000},{category_id:"asset",planned_amount:400000},{category_id:"debt",planned_amount:500000},{category_id:"investment",planned_amount:100000}];
+ assert.deepEqual(overview(details,cats,{carry_amount:100000}),{available:2100000,allocated:1300000,remaining:800000});
+ assert.equal(overview([],cats,undefined).remaining,0);
+ assert.equal(overview(details.slice(1),cats,{carry_amount:0}).remaining,-1300000);
+ assert.match(s,/field\("amount","Total dana \(Rp\)","number",Math\.max\(0,planBudgetOverview\(positions,cats,plans\[0\]\)\.remaining\)\)/);
+});
