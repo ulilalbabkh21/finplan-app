@@ -149,10 +149,10 @@ function mortgageHistoryControls({mortgage,model,action,dialog,api,rp,esc}){
 }
 
 const defaultDate=p=>p+"-01";
-export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories=[]}){
+export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories=[],accounts=[]}){
  const mortgages=schedule.mortgages||[];
  if(!mortgages.length)return panel("Mulai KPR",
-  '<div class="kpr-empty"><p>Masukkan tanggal mulai, tenor, dan cicilan awal. Setelah itu jadwal otomatis terbentuk. Pembayaran hanya dicatat dari Rencana Bulanan.</p>'+
+  '<div class="kpr-empty"><p>Masukkan tanggal mulai, tenor, dan cicilan awal. Setelah itu jadwal otomatis terbentuk. Kamu juga bisa bayar langsung dari halaman KPR.</p>'+
   action("kpr-create","Tambah KPR",()=>dialog("Tambah jadwal KPR",
    '<label>Nama KPR<input name="name" required maxlength="120" placeholder="Contoh: Rumah utama"></label>'+
    '<label>Mulai cicilan<input name="start_date" type="date" required value="'+defaultDate(period)+'"></label>'+
@@ -181,28 +181,43 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
    ?action("kpr-pay-"+m.id,"Bayar",()=>{
     if(!choices.length)throw Error("Buat subkategori KPR aktif di Master Kategori terlebih dahulu.");
     const chosen=unpaid[0];
-    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const dueDate=x=>x.period?x.period+"-"+pad(Number(m.start_date.slice(8))||10):period+"-10";
+    const destinationAccounts=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
+    if(!destinationAccounts.length)throw Error("Tambahkan rekening tujuan di Master Rekening terlebih dahulu.");
     const options=unpaid.map(x=>'<option value="'+x.installment_no+'">Cicilan ke-'+x.installment_no+' · '+(x.period||"—")+' · Sisa '+rp(x.remaining)+'</option>').join("");
     const cats=choices.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join("");
-    const markup='<p class="muted">Konfirmasi pembayaran yang benar-benar sudah dilakukan. Rencana Bulanan pada bulan tanggal bayar akan otomatis dibuat/diperbarui dan ditandai terbayar.</p>'+
+    const banks=destinationAccounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+(a.account_number?' · '+esc(a.account_number):' · nomor belum diisi')+'</option>').join("");
+    const markup='<p class="muted">Pilih cicilan, rekening tujuan, dan tanggal bayar. Rencana Bulanan otomatis mengikuti bulan yang kamu pilih.</p>'+
      '<label>Cicilan<select name="installment_no" required>'+options+'</select></label>'+
      '<label>Subkategori perencanaan<select name="category_id" required>'+cats+'</select></label>'+
+     '<label>Rekening tujuan<select name="account_id" required>'+banks+'</select></label>'+
+     '<small class="muted" data-account-hint></small>'+
      '<label>Nominal dibayar (Rp)<input name="amount" data-amount type="text" required inputmode="numeric" value="'+chosen.remaining.toLocaleString("id-ID")+'"></label>'+
-     '<label>Tanggal pembayaran<input name="transaction_date" type="date" required min="'+esc(m.start_date)+'" max="'+today+'" value="'+today+'"></label>'+
-     '<p class="muted">Jika rencana bulan tersebut belum ada, sistem membuat periode dan pos KPR secara otomatis. Transfer rekening tidak dikonfirmasi otomatis.</p>';
+     '<label>Tanggal pembayaran<input name="transaction_date" type="date" required min="'+esc(m.start_date)+'" value="'+dueDate(chosen)+'"></label>'+
+     '<p class="muted">Boleh memilih tanggal bulan depan. Rekening otomatis masuk ke Distribusi Dana; konfirmasi transfer bank tetap terpisah.</p>';
     const d=dialog("Bayar cicilan KPR · "+m.name,markup,async v=>{
      const row=model.rows.find(x=>x.installment_no===Number(v.installment_no)),amount=money(v.amount);
      if(!row||!Number.isSafeInteger(amount)||amount<=0||amount>row.remaining)throw Error("Nominal pembayaran melebihi sisa cicilan.");
-     if(!v.transaction_date||v.transaction_date<m.start_date||v.transaction_date>today)throw Error("Tanggal pembayaran tidak valid.");
-     const result=await api("mortgage-pay","POST",{obligation_id:m.id,installment_no:row.installment_no,category_id:v.category_id,transaction_date:v.transaction_date,amount,idempotency_key:d.dataset.requestId});
-     return result;
+     if(!v.transaction_date||v.transaction_date<m.start_date)throw Error("Tanggal pembayaran tidak valid.");
+     return api("mortgage-pay","POST",{obligation_id:m.id,installment_no:row.installment_no,category_id:v.category_id,account_id:v.account_id,transaction_date:v.transaction_date,amount,idempotency_key:d.dataset.requestId});
     });
     if(preferred)d.querySelector('[name="category_id"]').value=preferred.id;
-    const number=d.querySelector('[name="installment_no"]'),amount=d.querySelector('[name="amount"]');
-    number.onchange=()=>{const row=model.rows.find(x=>x.installment_no===Number(number.value));amount.value=row?.remaining.toLocaleString("id-ID")||"0";amount.dispatchEvent(new Event("input",{bubbles:true}));};
+    const accountSelect=d.querySelector('[name="account_id"]'),accountHint=d.querySelector("[data-account-hint]");
+    const refreshAccount=()=>{
+     const account=destinationAccounts.find(a=>a.id===accountSelect.value);
+     accountHint.textContent=account?.account_number?"Nomor rekening tujuan: "+account.account_number:"Nomor rekening belum diisi. Isi lewat Master Rekening ya.";
+    };
+    accountSelect.onchange=refreshAccount;refreshAccount();
+    const number=d.querySelector('[name="installment_no"]'),amount=d.querySelector('[name="amount"]'),paymentDate=d.querySelector('[name="transaction_date"]');
+    number.onchange=()=>{
+     const row=model.rows.find(x=>x.installment_no===Number(number.value));
+     amount.value=row?.remaining.toLocaleString("id-ID")||"0";
+     amount.dispatchEvent(new Event("input",{bubbles:true}));
+     if(row?.period)paymentDate.value=dueDate(row);
+    };
    })
    :"";
-  const paymentAction=pay?'<div class="kpr-direct-pay">'+pay+'<small>Pembayaran otomatis masuk ke Rencana Bulanan sesuai tanggal bayar.</small></div>':"";
+  const paymentAction=pay?'<div class="kpr-direct-pay">'+pay+'<div class="kpr-payment-note kpr-compact-note"><span class="kpr-circle">✓</span><div><strong>Praktis, kan?</strong><p>Setelah kamu bayar di sini, datanya otomatis masuk ke Perencanaan sesuai bulan pembayaran, lho! Rekening tujuan juga ikut terisi.</p></div></div></div>':"";
   const rates=(schedule.rates||[]).filter(r=>r.obligation_id===m.id);
   const years=mortgageYearRanges(model);
   const yearEditor=yearRangesEditor({mortgage:m,model,action,dialog,api,rp,esc});
@@ -219,10 +234,7 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
   const scheduleHtml='<section class="panel kpr-schedule"><h2>Jadwal Cicilan</h2><p class="muted">Pilih tahun cicilan untuk melihat rincian bulanan dan status dari Rencana Pembayaran.</p>'+
     groups.map((group,j)=>'<details '+(j===activeGroup?'open':'')+'><summary><span>Tahun ke-'+(j+1)+'</span><strong>'+rp(group.reduce((n,x)=>n+x.amount,0))+'</strong></summary>'+
      group.map(x=>'<div class="kpr-schedule-line"><div><strong>Cicilan ke-'+x.installment_no+'</strong><small>'+esc(x.period||"Tanggal mulai belum tersedia")+'</small></div><div><strong>'+rp(x.amount)+'</strong><small class="'+(x.status==="PAID"?"kpr-paid":"")+'">'+(x.status==="PAID"?"Lunas":x.status==="PARTIAL"?"Sebagian "+rp(x.paid):"Belum dibayar")+'</small></div></div>').join("")+'</details>').join("")+'</section>';
-  const paymentNote=panel("Histori Pembayaran KPR",
-   '<div class="kpr-payment-note"><span class="kpr-circle">✓</span><div><strong>Input pembayaran lama langsung di KPR</strong><p>Untuk cicilan sebelum menggunakan FinPlan, catat pembayaran historis di sini. Pembayaran baru tetap dapat dikonfirmasi dari Rencana Bulanan. Keduanya menggunakan data pembayaran yang sama.</p></div></div>'+
-   mortgageHistoryControls({mortgage:m,model,action,dialog,api,rp,esc})+
-   '<p class="muted">Selesaikan pengaturan nominal cicilan per tahun sebelum mengimpor pembayaran historis. Pembayaran yang sudah tersimpan tidak boleh diimpor ulang.</p>');
+  const paymentNote='<details class="panel kpr-old-input"><summary>Input cicilan terdahulu (opsional)</summary><p class="muted">Kalau ada cicilan lama yang belum tercatat, kamu bisa melengkapinya di sini.</p>'+mortgageHistoryControls({mortgage:m,model,action,dialog,api,rp,esc})+'</details>';
   return summary+currentCard+paymentAction+configuration+scheduleHtml+paymentNote;
  }).join("");
  return cards;
