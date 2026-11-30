@@ -74,6 +74,7 @@ function pickPeriod(){
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
 Object.assign(paths,{
+ dashboardNav:'<rect x="3" y="3" width="10" height="10" rx="2"/><rect x="16" y="3" width="5" height="10" rx="1.5"/><rect x="3" y="16" width="5" height="5" rx="1.5"/><rect x="11" y="16" width="10" height="5" rx="1.5"/>',
  planNav:'<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M8 10h8m-8 4h8m-8 4h5"/>',
  mortgageNav:'<path d="m2 11 10-8 10 8M5 10v11h14V10"/><circle cx="12" cy="14" r="2.2"/><path d="M12 16.2V21"/>',
  debtNav:'<circle cx="12" cy="7" r="4"/><path d="M10.5 7h3m-1.5-1.5v3M3 16h5l3 2h5a2 2 0 0 0 0-4h-4l-3-2H3m0 9h11l7-4"/>',
@@ -89,7 +90,7 @@ Object.assign(paths,{
  assetTab:'<path d="M3 18h18M5 15l5-5 4 3 6-8m-5 0h5v5"/>',
  bankTransferTab:'<path d="M3 8h17l-4-4m4 4-4 4M21 16H4l4 4m-4-4 4-4"/>'
 });
-const menuIcons={dashboard:"home",planning:"planNav",mortgage:"mortgageNav",allocation:"chart",distribution:"distributionNav",realization:"tx",debts:"debtNav","credit-cards":"credit",savings:"savingNav",reports:"reportsNav",master:"database",accounts:"bank",portfolios:"portfolioNav",settings:"settings"};
+const menuIcons={dashboard:"dashboardNav",planning:"planNav",mortgage:"mortgageNav",allocation:"chart",distribution:"distributionNav",realization:"tx",debts:"debtNav","credit-cards":"credit",savings:"savingNav",reports:"reportsNav",master:"database",accounts:"bank",portfolios:"portfolioNav",settings:"settings"};
 const subMenuIcons={master:"categoryNav",accounts:"bank",portfolios:"portfolioNav"};
 const menuLink=(k,n,id)=>'<a href="#'+k+'" '+(k===id?'aria-current="page"':'')+'>'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></a>';
 const rp = (n) =>
