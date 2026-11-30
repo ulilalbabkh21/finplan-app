@@ -1,5 +1,6 @@
 // Shared schedule and one-page UI. Actual payments are recorded only from monthly planning.
 const pad=n=>String(n).padStart(2,"0");
+const money=v=>Number(String(v).replace(/\./g,"").replace(",","."));
 export function monthFor(startDate,index){
  if(!startDate||!Number.isInteger(index)||index<1)return null;
  const [year,month]=startDate.slice(0,7).split("-").map(Number);
@@ -36,7 +37,7 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
    '<label>Mulai cicilan<input name="start_date" type="date" required value="'+defaultDate(period)+'"></label>'+
    '<label>Tenor (bulan)<input name="tenor" type="number" min="1" max="600" required value="120"></label>'+
    '<label>Cicilan bulanan awal (Rp)<input name="monthly_amount" type="text" data-amount required inputmode="numeric" placeholder="6.069.884"></label>',
-   v=>api("mortgage-schedule","POST",{name:v.name,start_date:v.start_date,tenor:Number(v.tenor),monthly_amount:Number(v.monthly_amount)})))+'</div>');
+   v=>api("mortgage-schedule","POST",{name:v.name,start_date:v.start_date,tenor:Number(v.tenor),monthly_amount:money(v.monthly_amount)})))+'</div>');
  const cards=mortgages.map(m=>{
   const model=mortgageModel(schedule,m,period),current=model.current;
   const finished=model.rows.filter(x=>x.status==="PAID").length;
@@ -85,7 +86,7 @@ export function renderMortgagePlanning({schedule,period,plan,action,dialog,api,r
       '<label>Nominal dibayar<input name="amount" type="text" data-amount required value="'+balance+'"></label>'+
       '<label>Tanggal bayar<input name="transaction_date" type="date" required value="'+defaultDate(period)+'"></label>'+
       '<p class="muted">Hanya konfirmasi jika cicilan benar-benar sudah dibayar. Data langsung memperbarui menu KPR.</p>',
-      v=>api("obligation-payments","POST",{obligation_id:m.id,installment_no:row.installment_no,amount:Number(v.amount),transaction_date:v.transaction_date,idempotency_key:d.dataset.requestId}));
+      v=>api("obligation-payments","POST",{obligation_id:m.id,installment_no:row.installment_no,amount:money(v.amount),transaction_date:(v.transaction_date.slice(0,7)===period?v.transaction_date:(()=>{throw Error("Tanggal pembayaran harus berada dalam periode yang dipilih.");})()),idempotency_key:d.dataset.requestId}));
    }):"";
   return '<div class="kpr-plan-row"><div><strong>'+esc(m.name)+' · Cicilan ke-'+row.installment_no+'</strong><small>'+status+' · Angsuran '+rp(row.amount)+'</small><small>Sisa pembayaran '+rp(balance)+'</small></div>'+button+'</div>';
  }).filter(Boolean).join("");
