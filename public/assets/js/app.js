@@ -675,8 +675,9 @@ async function show() {
         const validAccounts=planningAccounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
         const accountDefault=[c.id,c.parent_id].map(id=>planningDefaults.find(d=>d.category_id===id)?.account_id).find(id=>validAccounts.some(a=>a.id===id))||"";
         const savedDetailId=x?.id||null;
+        const autoFull=!!(x&&old>0&&current.length===1&&!current[0].transferred_on&&current[0].amount===old&&validAccounts.some(a=>a.id===current[0].account_id));
         const bankSection=c.kind==="INCOME"?"":'<section class="plan-bank-box"><div class="plan-bank-heading"><strong>Distribusi ke rekening</strong><small>Opsional · Tetapkan rekening tujuan bersama anggaran</small></div>'+
-          (current.length?'<div class="plan-bank-existing"><small>Distribusi yang sudah tersimpan (ubah melalui rincian distribusi):</small>'+current.map(t=>'<div class="split"><span>'+esc(t.account_name)+(t.account_number?' · '+esc(t.account_number):'')+' '+(t.transferred_on?'· Sudah transfer':'· Belum transfer')+'</span><strong>'+rp(t.amount)+'</strong></div>').join("")+'</div>':'')+
+          (current.length?'<div class="plan-bank-existing"><small>'+ (autoFull?'Alokasi penuh ke rekening ini mengikuti nominal anggaran selama belum ditransfer.':'Distribusi yang sudah tersimpan (ubah melalui rincian distribusi):') +'</small>'+current.map(t=>'<div class="split"><span>'+esc(t.account_name)+(t.account_number?' · '+esc(t.account_number):'')+' '+(t.transferred_on?'· Sudah transfer':'· Belum transfer')+'</span><strong'+(autoFull?' data-auto-bank-amount':'')+'>'+rp(t.amount)+'</strong></div>').join("")+'</div>':'')+
           (validAccounts.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(accountDefault&&!x?'checked':'')+'> Tentukan rekening tujuan sekarang</label><div class="plan-bank-controls" hidden><div class="plan-bank-rows"></div><button type="button" data-add-bank>Pecah ke rekening lain</button><div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Nominal dapat dibagi ke beberapa rekening, maksimal sejumlah sisa anggaran. Konfirmasi transfer dilakukan nanti per rekening.</small></div>':
           '<p class="muted">Belum ada rekening tujuan aktif. Anggaran tetap dapat disimpan; tambahkan rekening melalui Master Rekening.</p>')+
           '</section>';
@@ -697,7 +698,7 @@ async function show() {
               if(new Set(portions.map(z=>z.account_id)).size!==portions.length)throw Error("Satu rekening cukup ditambahkan sekali untuk subkategori ini.");
               if(portions.reduce((n,z)=>n+z.amount,0)+committed>newAmount)throw Error("Total distribusi tidak boleh melebihi anggaran.");
             }
-            const payload={plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:newAmount,distributions:portions};
+            const payload={plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:newAmount,distributions:portions,...(x?{expected_planned_amount:old}:{})};
             await api("plan-details"+(savedDetailId?"/"+savedDetailId:""),savedDetailId?"PATCH":"POST",payload);
           });
         const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
@@ -707,11 +708,14 @@ async function show() {
           const n=input.value===""?old:Number(moneyRaw(input.value));
           out.textContent=rp(remaining+sign*(n-old));
           out.classList.toggle("negative",remaining+sign*(n-old)<0);
+          const preview=d.querySelector("[data-auto-bank-amount]");
+          const effectiveCommitted=autoFull&&!toggle?.checked?Math.max(0,n):committed;
+          if(preview)preview.textContent=rp(effectiveCommitted);
           if(bankRows){
             const auto=bankRows.querySelector('input[data-autofill="1"]');
             if(auto){auto.value=String(Math.max(0,entered()-committed));formatMoneyInput(auto);}
             const used=[...bankRows.querySelectorAll(".plan-bank-row input")].reduce((v,i)=>v+(Number(moneyRaw(i.value))||0),0);
-            const rest=entered()-committed-used;
+            const rest=entered()-effectiveCommitted-(toggle?.checked?used:0);
             const label=d.querySelector("[data-bank-remainder]");
             label.textContent=rp(rest);
             label.classList.toggle("negative",rest<0);
