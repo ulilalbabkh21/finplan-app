@@ -17,6 +17,7 @@ const root = document.querySelector("#app"),
     ["reports", "Rekap Tahunan"],
     ["master", "Master Kategori"],
     ["accounts", "Master Rekening"],
+    ["portfolios", "Master Portofolio"],
     ["settings", "Pengaturan"],
   ];
 let period = new Intl.DateTimeFormat("sv-SE", {
@@ -49,7 +50,7 @@ function pickPeriod(){
  d.querySelector("[data-close]").onclick=()=>d.close();};
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
-const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",distribution:"wallet",realization:"tx",debts:"wallet","credit-cards":"credit",savings:"trend",reports:"chart",master:"database",accounts:"wallet",settings:"settings"};
+const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",distribution:"wallet",realization:"tx",debts:"wallet","credit-cards":"credit",savings:"trend",reports:"chart",master:"database",accounts:"wallet",portfolios:"trend",settings:"settings"};
 const menuLink=(k,n,id)=>'<a href="#'+k+'" '+(k===id?'aria-current="page"':'')+'>'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></a>';
 const rp = (n) =>
   new Intl.NumberFormat("id-ID", {
@@ -401,6 +402,15 @@ async function show() {
         return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
       }).join("");
       content=panel("Master kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||"<p>Belum ada kategori.</p>")+'</div>');
+    } else if(id==="portfolios"){
+      const assets=await get("portfolios"),types=[["TABUNGAN","Tabungan"],["SAHAM","Saham"],["REKSA_DANA","Reksa Dana"],["EMAS","Emas"],["DEPOSITO","Deposito"],["OBLIGASI","Obligasi"],["LAINNYA","Lainnya"]].map(([id,name])=>({id,name}));
+      const masterForm=x=>{
+        const d=dialog(x?"Edit portofolio":"Tambah portofolio",field("name","Nama portofolio","text",x?.name||"")+select("portfolio_type","Jenis portofolio",types,x?.portfolio_type||(x?.kind==="SAVING"?"TABUNGAN":"LAINNYA"))+select("portfolio_category_id","Subkategori anggaran",[{id:"",name:"Pilih subkategori"}])+field("opening_balance","Saldo awal (Rp)","number",x?.opening_balance??0)+'<label>Keterangan<textarea name="portfolio_notes" maxlength="1000">'+esc(x?.portfolio_notes||"")+'</textarea></label>'+select("active","Status",[{id:"1",name:"Aktif"},{id:"0",name:"Nonaktif"}],String(x?.active??1)),v=>api("portfolios"+(x?"/"+x.id:""),x?"PATCH":"POST",{...v,opening_balance:num(v.opening_balance),active:Number(v.active)}));
+        d.classList.add("debt-form");debtCalculator(d.querySelector("[name=opening_balance]"));
+        const type=d.querySelector("[name=portfolio_type]"),cat=d.querySelector("[name=portfolio_category_id]");
+        const sync=()=>{const k=type.value==="TABUNGAN"?"SAVING":"INVESTMENT",old=cat.value||x?.portfolio_category_id;cat.replaceChildren(new Option("Pilih subkategori",""),...cats.filter(c=>c.active&&c.kind===k&&!cats.some(z=>z.active&&z.parent_id===c.id)).map(c=>new Option(catName(c.id),c.id)));cat.value=[...cat.options].some(o=>o.value===old)?old:"";cat.required=true;};type.onchange=sync;sync();
+      };
+      content=panel("Master Portofolio",'<p class="muted">Kelola pos tabungan dan investasi. Data lama dapat dilengkapi mapping kategori tanpa membuat akun baru.</p>'+action("portfolio-add","Tambah akun",()=>masterForm())+(assets.length?rows(assets,x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(types.find(t=>t.id===x.portfolio_type)?.name||"Belum diklasifikasi")+' · '+esc(x.portfolio_category_id?catName(x.portfolio_category_id):"Belum dipetakan")+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div>'+action("portfolio-edit-"+x.id,"Edit",()=>masterForm(x))):'<p>Belum ada portofolio.</p>'));
     } else if(id==="accounts"){
       const accounts=await get("accounts");
       const labels={CASH:"Tunai",BANK:"Bank",SAVING:"Tabungan",INVESTMENT:"Investasi",CREDIT_CARD:"Kartu kredit"};
@@ -932,7 +942,7 @@ async function show() {
       const mutation=x=>{
         const options=x.kind==="SAVING"?["SAVING_DEPOSIT","SAVING_WITHDRAWAL"]:["INVESTMENT_BUY","INVESTMENT_SELL"];
         const eligible=positions.filter(p=>!p.obligation_id&&cats.find(c=>c.id===p.category_id)?.kind===x.kind);
-        const matching=eligible.find(p=>cats.find(c=>c.id===p.category_id)?.name.toLowerCase()===x.name.toLowerCase());
+        const matching=eligible.find(p=>x.portfolio_category_id?p.category_id===x.portfolio_category_id:cats.find(c=>c.id===p.category_id)?.name.toLowerCase()===x.name.toLowerCase());
         const d=dialog("Mutasi · "+x.name,'<p>Saldo tercatat: <strong>'+rp(x.balance)+'</strong></p>'+select("kind","Jenis",options.map(k=>({id:k,name:labels[k]})))+field("amount","Nominal","number")+'<div data-allocation>'+select("plan_detail_id","Pos anggaran (opsional)",[{id:"",name:"Di luar rencana"},...eligible.map(p=>({id:p.id,name:catName(p.category_id)}))],matching?.id||"")+'</div>'+field("transaction_date","Tanggal","date",period+"-01")+'<label>Keterangan<textarea name="notes" maxlength="1000"></textarea></label>',v=>api("asset-transactions","POST",{kind:v.kind,amount:num(v.amount),account_id:x.id,transaction_date:v.transaction_date,notes:v.notes||null,plan_detail_id:["SAVING_DEPOSIT","INVESTMENT_BUY"].includes(v.kind)?v.plan_detail_id||null:null,idempotency_key:d.dataset.requestId}));
         d.classList.add("debt-form");debtCalculator(d.querySelector("[name=amount]"));
         const k=d.querySelector("[name=kind]"),date=d.querySelector("[name=transaction_date]"),allocation=d.querySelector("[data-allocation]");
@@ -948,7 +958,7 @@ async function show() {
       const hist=rows(history,t=>'<div><strong>'+esc(labels[t.kind])+' · '+rp(t.cost_basis??t.amount)+'</strong><small>'+esc(t.transaction_date)+' · '+esc(accounts.find(a=>a.id===(t.from_account_id||t.to_account_id))?.name||"Aset")+'</small>'+(t.notes?'<small>'+esc(t.notes)+'</small>':"")+'</div>'+(open&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.obligation_id?action("delete-asset-"+t.id,"Hapus",()=>dialog("Koreksi mutasi","<p>Hapus pencatatan ini? Hanya mutasi terakhir yang tidak terkunci dapat dihapus.</p>",()=>api("asset-transactions/"+t.id,"DELETE"))):""));
       content=hero+summaryCards([["Penambahan bulan ini",added,""],["Pengurangan bulan ini",removed,""]])+nav+
         panel("Alokasi investasi & tabungan",'<p>Bagikan dana dengan nominal manual dan persentase. Hasilnya masuk ke Rencana Bulanan '+esc(monthLabelFor(period))+'.</p>'+(open?action("asset-allocation","Kalkulator alokasi",allocationDialog):"<p>Periode terkunci.</p>"))+
-        (assetTab==="HISTORY"?panel("Riwayat mutasi",hist):panel("Saldo per pos",assetRows||'<p>Belum ada akun. <a href="#accounts">Tambah akun di Master Rekening</a>.</p>'));
+        (assetTab==="HISTORY"?panel("Riwayat mutasi",hist):panel("Saldo per pos",assetRows||'<p>Belum ada akun. <a href="#portfolios">Tambah akun di Master Portofolio</a>.</p>'));
     } else if (id === "reports") {
       const [annual, plans, accounts, monthlyTx, monthlyPlans,annualDist,monthlyDist] = await Promise.all([
         get("annual"),
