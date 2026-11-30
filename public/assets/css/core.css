@@ -221,3 +221,45 @@ dialog.fin-dialog.budget-calculator{box-sizing:border-box;width:min(360px,calc(1
 [data-module="distribution"] .dist-audit-row strong{color:#193a64;font-variant-numeric:tabular-nums}
 @media(max-width:760px){[data-module="distribution"] .dist-chart-layout{grid-template-columns:1fr;gap:12px}[data-module="distribution"] .dist-donut{max-width:215px}[data-module="distribution"] .dist-chart-legends{width:100%}[data-module="distribution"] .dist-chart-footer strong{font-size:12px}[data-module="distribution"] .dist-bank-amount strong{font-size:19px}}
 @media(max-width:380px){[data-module="distribution"] .dist-chart-footer{grid-template-columns:1fr 1fr}[data-module="distribution"] .dist-bank-top{flex-wrap:wrap}[data-module="distribution"] .dist-bank-actions button{flex:1}}
+
+
+/* KPR single page – consistent with FinPlan navy style */
+.module[data-module="mortgage"] .kpr-hero{padding:23px;border-radius:19px;background:linear-gradient(135deg,#173b70,#102943);color:#fff;margin-bottom:14px}
+.kpr-hero>small{display:block;color:#d1e1f4;font-size:13px;margin-bottom:7px}
+.kpr-hero .kpr-big{display:block;font-size:clamp(23px,4.6vw,35px);line-height:1.25;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpr-progress{height:9px;border-radius:99px;background:#4a658b;margin-top:18px;overflow:hidden}
+.kpr-progress i{height:100%;display:block;background:#add0ff;border-radius:99px}
+.kpr-progress-label{display:flex;justify-content:space-between;gap:10px;color:#d2e3f6;margin:8px 0 17px;font-size:12px}
+.kpr-totals{border-top:1px solid #4f698b;padding-top:15px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kpr-totals div{display:flex;flex-direction:column;gap:6px}
+.kpr-totals small{font-size:11px;color:#d1e1f4}
+.kpr-totals strong{font-size:15px;color:white;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpr-highlights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
+.kpr-highlights>div{background:white;border:1px solid #dce5f0;padding:15px;border-radius:14px;display:flex;flex-direction:column;gap:7px;min-width:0}
+.kpr-highlights small{color:#64748b;font-size:12px}
+.kpr-highlights strong{font-size:18px;color:#173b70;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpr-highlights span{font-size:11px;color:#687b90}
+.module[data-module="mortgage"] .kpr-config .split{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #e6edf5}
+.module[data-module="mortgage"] .kpr-config .split strong{color:#183b69;font-variant-numeric:tabular-nums}
+.module[data-module="mortgage"] .kpr-config>small{display:block;color:#617890;margin:12px 0;font-size:12px}
+.module[data-module="mortgage"] .kpr-schedule>p{font-size:12px}
+.kpr-schedule details{border:1px solid #dce5f0;margin:10px 0;border-radius:12px;overflow:hidden}
+.kpr-schedule details>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center;background:#f4f7fc;padding:15px;font-weight:650;color:#183b69}
+.kpr-schedule details>summary::-webkit-details-marker{display:none}
+.kpr-schedule details>summary strong{font-variant-numeric:tabular-nums}
+.kpr-schedule-line{padding:12px 15px;display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e8eef6}
+.kpr-schedule-line>div:last-child{text-align:right}
+.kpr-schedule-line strong{display:block;color:#223f62;font-size:13px;font-variant-numeric:tabular-nums}
+.kpr-schedule-line small{display:block;color:#748297;font-size:11px;margin-top:5px}
+.kpr-schedule-line small.kpr-paid{color:#147448;font-weight:600}
+.kpr-payment-note{display:flex;align-items:start;gap:12px;background:#eef5fc;border-radius:12px;padding:14px}
+.kpr-payment-note .kpr-circle{display:flex;align-items:center;justify-content:center;color:#fff;background:#24754c;border-radius:50%;width:25px;height:25px;flex-shrink:0}
+.kpr-payment-note strong{font-size:14px;color:#173b70}
+.kpr-payment-note p{font-size:12px;color:#58708b;line-height:1.6;margin:6px 0 0}
+.kpr-plan-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:13px;border:1px solid #dce5f1;border-radius:12px;margin:10px 0;background:#f8fbff}
+.kpr-plan-row>div{min-width:0}
+.kpr-plan-row strong{display:block;color:#183b6d;font-size:14px}
+.kpr-plan-row small{display:block;color:#6b7e95;font-size:12px;margin-top:6px}
+.kpr-plan-row button,.kpr-config button,.kpr-empty button{background:#173b70;color:white;border-radius:10px}
+.kpr-empty p{color:#64748b;line-height:1.6}
+@media(max-width:500px){.kpr-totals strong{font-size:13px}.kpr-highlights strong{font-size:16px}.kpr-highlights>div{padding:12px}.kpr-plan-row button{width:100%}.kpr-progress-label{flex-wrap:wrap}}
