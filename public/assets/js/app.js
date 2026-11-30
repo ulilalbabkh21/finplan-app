@@ -217,63 +217,13 @@ async function show() {
     } else if(id==="accounts"){
       const accounts=await get("accounts");
       const labels={CASH:"Tunai",BANK:"Bank",SAVING:"Tabungan",INVESTMENT:"Investasi",CREDIT_CARD:"Kartu kredit"};
-      const choices=ks=>ks.map(k=>({id:k,name:labels[k]}));
-      const accEdit = (x) =>
-        edit(
-          "accounts",
-          x,
-          field("name", "Nama rekening", "text", x?.name || "") +
-            (x
-              ? "<p>Jenis: " +
-                esc(labels[x.kind]) +
-                " · Saldo awal: " +
-                rp(x.opening_balance) +
-                "</p>"
-              : select(
-                  "kind",
-                  "Jenis",
-                  choices([
-                    "CASH",
-                    "BANK",
-                    "SAVING",
-                    "INVESTMENT",
-                    "CREDIT_CARD",
-                  ]),
-                ) +
-                '<label>Saldo awal (Rp)<input required name="opening_balance" type="number" step="1" value="0"></label>') +
-            '<label>Target (opsional)<input name="target_amount" type="number" min="0" step="1" value="' +
-            esc(x?.target_amount ?? "") +
-            '"></label>',
-          (v) => {
-            const opening = x ? x.opening_balance : Number(v.opening_balance);
-            if (!Number.isSafeInteger(opening))
-              throw Error("Saldo awal tidak valid");
-            return {
-              name: v.name.trim(),
-              kind: x?.kind || v.kind,
-              opening_balance: opening,
-              target_amount:
-                v.target_amount === "" ? null : num(v.target_amount),
-            };
-          },
-        );
-      content =
-        panel(
-          "Master Rekening",
-          action("acc", "Tambah rekening", () => accEdit()) +
-            rows(
-              accounts,
-              (x) =>
-                esc(x.name) +
-                " · " +
-                esc(labels[x.kind]) +
-                " · " +
-                rp(x.opening_balance) +
-                action("a" + x.id, "Edit", () => accEdit(x)) +
-                " · " + (x.active?"Aktif":"Nonaktif") + action("da" + x.id, x.active?"Nonaktifkan":"Aktifkan", () => dialog(x.active?"Nonaktifkan akun":"Aktifkan akun","<p>"+esc(x.name)+"</p><p>Riwayat tetap tersimpan.</p>",()=>api("accounts/"+x.id,"PATCH",{name:x.name,kind:x.kind,opening_balance:x.opening_balance,target_amount:x.target_amount,active:x.active?0:1}))),
-            ),
-        );
-
+      const choices=Object.entries(labels).map(([id,name])=>({id,name}));
+      const accEdit=x=>dialog(x?"Edit rekening":"Tambah rekening",
+        field("name","Nama rekening","text",x?.name||"")+(x?'<p class="muted">Jenis: '+esc(labels[x.kind])+'</p>':select("kind","Jenis rekening",choices)),
+        v=>api("accounts"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),kind:x?.kind||v.kind,opening_balance:x?.opening_balance??0,target_amount:x?.target_amount??null}));
+      const status=x=>dialog(x.active?"Nonaktifkan rekening":"Aktifkan rekening","<p>"+esc(x.name)+"</p><p>Riwayat tetap tersimpan.</p>",()=>api("accounts/"+x.id,"PATCH",{name:x.name,kind:x.kind,opening_balance:x.opening_balance,target_amount:x.target_amount,active:x.active?0:1}));
+      content=panel("Master Rekening",action("acc","Tambah rekening",()=>accEdit())+
+        (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Edit",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
     } else if(id==="distribution"){
       const [plans,details,accounts,dist,defaults]=await Promise.all([get("plans"),get("plan-details"),get("accounts"),get("distributions"),get("distribution-defaults")]);
       const p=plans[0],eligible=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME");
