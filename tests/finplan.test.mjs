@@ -560,3 +560,27 @@ test("integrated investment installment uses mapped portfolio, reuses budget, pr
  assert.equal((await read("obligations")).find(o=>o.id===debt).paid_amount,1000000);
  assert.equal((await read("transactions?period=2026-12")).length,1);
 });
+
+test("two credit card bills share category totals while preserving separate debt rows, bank allocations and split bill",async()=>{
+ let db;const call=fixture(x=>{db=x}),u={name:"QA Card",email:"card-pay-group@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const parent=await create("categories",{name:"QA Kewajiban",kind:"OBLIGATION",parent_id:null,sort_order:1});
+ const cat=await create("categories",{name:"Kartu Kredit",kind:"OBLIGATION",parent_id:parent,sort_order:1});
+ const bni=await create("accounts",{name:"BNI QA",kind:"BANK",opening_balance:0});
+ const mandiri=await create("accounts",{name:"Mandiri QA",kind:"BANK",opening_balance:0});
+ const a=await create("obligations",{name:"CC BNI",kind:"CREDIT_CARD",principal:2500000,due_date:"2026-12-10",bill_items:[{name:"A",description:"Belanja A",amount:1500000},{name:"B",description:"Belanja B",amount:1000000}]});
+ const b=await create("obligations",{name:"CC Mandiri",kind:"CREDIT_CARD",principal:1500000,due_date:"2026-12-15"});
+ const first={obligation_id:a,category_id:cat,account_id:bni,transaction_date:"2026-12-10",amount:1000000,idempotency_key:crypto.randomUUID()};
+ let r=await post("card-pay",first);assert.equal(r.status,201,await r.clone().text());
+ assert.equal((await post("card-pay",first)).status,200);
+ r=await post("card-pay",{...first,amount:1500000,idempotency_key:crypto.randomUUID()});assert.equal(r.status,201,await r.clone().text());
+ r=await post("card-pay",{...first,obligation_id:b,account_id:mandiri,transaction_date:"2026-12-15",amount:1500000,idempotency_key:crypto.randomUUID()});assert.equal(r.status,201,await r.clone().text());
+ const rows=await read("plan-details?period=2026-12");assert.equal(rows.length,2);assert.equal(rows.reduce((n,x)=>n+x.planned_amount,0),4000000);assert.ok(rows.every(x=>x.category_id===cat));
+ const ds=await read("distributions?period=2026-12");assert.equal(ds.filter(x=>x.account_id===bni).reduce((n,x)=>n+x.amount,0),2500000);assert.equal(ds.filter(x=>x.account_id===mandiri).reduce((n,x)=>n+x.amount,0),1500000);
+ assert.equal((await read("bill-items")).filter(x=>x.obligation_id===a).length,2);
+ const tx=await read("transactions?period=2026-12");assert.equal(tx.filter(x=>x.kind==="CREDIT_CARD_PAYMENT").length,3);
+ assert.equal((await read("plan-details?period=2026-11")).length,0);
+ assert.equal((await post("card-pay",{...first,amount:1,idempotency_key:crypto.randomUUID()})).status,409);
+});
