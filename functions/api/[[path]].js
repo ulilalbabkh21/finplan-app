@@ -49,10 +49,12 @@ export async function onRequest({request,env,params}){
   if(typeof b?.obligation_id!=='string'||typeof b?.category_id!=='string'||
    !Number.isSafeInteger(inst)||inst<1||!Number.isSafeInteger(amount)||amount<=0||
    typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||
-   new Date(date).toISOString().slice(0,10)!==date||date>new Date().toISOString().slice(0,10)||
-   typeof token!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(token))
+   new Date(date).toISOString().slice(0,10)!==date||typeof token!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(token))
    return json({error:'Nomor cicilan, nominal, tanggal, atau token tidak valid'},400);
   const db=env.DB,year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
+  if(b.account_id!=null&&typeof b.account_id!=='string')return json({error:'Rekening tujuan tidak valid'},400);
+  const account=b.account_id?await db.prepare("SELECT id,account_number FROM m_account WHERE id=? AND user_id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')").bind(b.account_id,uid).first():null;
+  if(b.account_id&&!account)return json({error:'Rekening tujuan tidak aktif atau tidak ditemukan'},409);
   const existing=await db.prepare("SELECT id,obligation_id,amount,installment_no,transaction_date,plan_detail_id FROM t_transaction WHERE user_id=? AND idempotency_key=?").bind(uid,token).first();
   if(existing)return existing.obligation_id===b.obligation_id&&existing.amount===amount&&existing.installment_no===inst&&existing.transaction_date===date&&existing.plan_detail_id?json({id:existing.id,already_saved:true}):json({error:'Token pembayaran sudah digunakan'},409);
   const o=await db.prepare("SELECT id,kind,status,start_date,tenor,opening_paid_installments,installment_amount FROM t_obligation WHERE user_id=? AND id=?").bind(uid,b.obligation_id).first();
@@ -62,6 +64,10 @@ export async function onRequest({request,env,params}){
   const plan=await db.prepare("SELECT id,status FROM t_monthly_plan WHERE user_id=? AND year=? AND month=?").bind(uid,year,month).first();
   if(plan?.status==='CLOSED')return json({error:'Rencana Bulanan periode pembayaran sudah ditutup'},409);
   const oldDetail=plan?await db.prepare("SELECT id,category_id FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=? AND obligation_id=?").bind(uid,plan.id,o.id).first():null;
+  if(oldDetail&&account){
+   const linked=await db.prepare("SELECT DISTINCT account_id FROM t_fund_distribution WHERE user_id=? AND plan_detail_id=?").bind(uid,oldDetail.id).all();
+   if(linked.results.some(a=>a.account_id!==account.id))return json({error:'Pos KPR bulan ini sudah memiliki distribusi ke rekening berbeda. Ubah dahulu di Distribusi Dana.'},409);
+  }
   if(oldDetail&&oldDetail.category_id!==b.category_id)return json({error:'Pos KPR bulan tersebut sudah terhubung ke subkategori lain; gunakan subkategori yang sama'},409);
   const rate=await db.prepare("SELECT monthly_amount FROM t_mortgage_rate WHERE user_id=? AND obligation_id=? AND start_installment<=? ORDER BY start_installment DESC LIMIT 1").bind(uid,o.id,inst).first();
   const due=rate?.monthly_amount??o.installment_amount;
@@ -82,8 +88,14 @@ export async function onRequest({request,env,params}){
   statements.push(db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,installment_no,idempotency_key,notes,created_by,changed_by) SELECT CASE WHEN "+guard+" THEN ? ELSE NULL END,?,?,'KPR_PAYMENT',?,?,(SELECT d.id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=? LIMIT 1),?,?,?,'Pembayaran KPR dari menu KPR',?,?")
    .bind(uid,o.id,date,inst,inst,amount,amount,inst,inst,uid,year,month,uid,o.id,b.category_id,year,month,amount,uid,token,
     transactionId,uid,date,amount,b.category_id,uid,o.id,year,month,o.id,inst,token,uid,uid));
+  if(account){
+   const targetAmount=due;
+   const distributionGuard="EXISTS(SELECT 1 FROM m_account a WHERE a.user_id=? AND a.id=? AND a.active=1 AND a.kind IN ('BANK','CASH','SAVING','INVESTMENT')) AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.user_id=? AND d.obligation_id=? AND d.category_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND d.planned_amount>=? AND NOT EXISTS(SELECT 1 FROM t_fund_distribution f WHERE f.user_id=d.user_id AND f.plan_detail_id=d.id))";
+   statements.push(db.prepare("INSERT INTO t_fund_distribution(id,user_id,plan_detail_id,account_id,amount,created_by,changed_by) SELECT CASE WHEN "+distributionGuard+" THEN ? ELSE NULL END,?,(SELECT d.id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=?),?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM t_fund_distribution f JOIN t_monthly_plan_detail d ON d.id=f.plan_detail_id AND d.user_id=f.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE f.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=?)")
+    .bind(uid,account.id,uid,o.id,b.category_id,year,month,targetAmount,crypto.randomUUID(),uid,uid,o.id,year,month,account.id,targetAmount,uid,uid,uid,o.id,year,month));
+  }
   try{await db.batch(statements)}catch{return json({error:'Pembayaran tidak tersimpan. Periksa saldo cicilan, subkategori, dan status periode; tidak ada perubahan parsial.'},409)}
-  return json({id:transactionId,period:date.slice(0,7),plan_id:planId},201);
+  return json({id:transactionId,period:date.slice(0,7),plan_id:planId,account_id:account?.id??null},201);
  }
  if(route==='mortgage-history'){
   if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
