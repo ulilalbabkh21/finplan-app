@@ -9,7 +9,7 @@ import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-ui-v1";
 import { allocationPanel } from "./planning-tools.js?v=20261130-ui-v1";
 import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v2";
-import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261130-ui-v1";
+import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261201-albab-brand";
 import { esc, field, select } from "./demo-store.js";
 installNotifications();
 let successfulMutations=0,lastServerCheck=0;let historyPage=0,assetHistoryPage=0;

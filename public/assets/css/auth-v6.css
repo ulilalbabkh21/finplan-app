@@ -70,3 +70,22 @@
  .auth-v6.auth-single .auth-login{margin:0 auto}
 }
 @media(max-width:340px){.auth-v6 .auth-mobile-hero{padding:16px;min-height:156px;height:156px}.auth-v6 .auth-mobile-hero p{max-width:235px}}
+
+/* Albab Apps login credit — Gold Tracker auth V2 typography and spacing.
+   FinPlan keeps its own navy logo and palette; only the credit block changes. */
+.auth-v6 .auth-brand-slot{width:100%;min-width:0;margin:30px 0 0}
+.auth-v6 .auth-branding.albab-brand{margin:0 auto;width:100%;max-width:none;min-width:0;padding:18px 0 0;border-top:1px solid var(--ui-line,#dce5f0);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.45;color:var(--ui-muted,#63738b)}
+.auth-v6 .auth-branding.albab-brand .albab-mark{display:block;width:36px;height:36px;margin:0 0 2px;flex-shrink:0}
+.auth-v6 .auth-branding.albab-brand strong{font-size:15px;font-weight:750;letter-spacing:.07em;line-height:1.3;color:var(--ui-navy,#173b70)}
+.auth-v6 .auth-branding.albab-brand .albab-tagline{font-size:9px;letter-spacing:.13em;font-weight:650;color:var(--ui-navy,#173b70)}
+.auth-v6 .auth-branding.albab-brand .albab-rule{display:block;width:40px;height:1px;background:var(--ui-line,#dce5f0);margin:2px 0}
+.auth-v6 .auth-branding.albab-brand .albab-byline{font-size:11px;font-weight:500;letter-spacing:0;color:var(--ui-text,#1b2b41)}
+.auth-v6 .auth-branding.albab-brand .albab-copyright{font-size:10px;letter-spacing:0;overflow-wrap:anywhere;color:var(--ui-muted,#63738b)}
+.auth-v6.auth-single .auth-brand-slot{display:none}
+@media(max-width:760px){
+ .auth-v6 .auth-brand-slot{margin:auto 0 calc(-16px + env(safe-area-inset-bottom,0px));padding-top:22px}
+}
+@media(max-height:700px) and (max-width:760px){
+ .auth-v6 .auth-brand-slot{padding-top:16px}
+ .auth-v6 .auth-branding.albab-brand{padding-top:14px}
+}
