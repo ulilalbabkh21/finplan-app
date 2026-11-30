@@ -170,7 +170,11 @@ async function show() {
     let content = "";
     const catName = (id) => cats.find((c) => c.id === id)?.name || "—";
     if (id === "master") {
-      const accounts = await get("accounts");
+      const [accounts,defaults] = await Promise.all([get("accounts"),get("distribution-defaults")]);
+      const targets=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
+      const defaultAccount=x=>accounts.find(a=>a.id===defaults.find(d=>d.category_id===x.id)?.account_id);
+      const defaultAction=x=>x.kind==="INCOME"?"":action("md-"+x.id,"Rekening default",()=>dialog("Rekening default · "+x.name,select("account_id","Rekening tujuan",[{id:"",name:"Tanpa default"},...targets],targets.some(a=>a.id===defaultAccount(x)?.id)?defaultAccount(x).id:""),v=>api("distribution-defaults","POST",{category_id:x.id,account_id:v.account_id})));
+      const defaultLabel=x=>{const a=defaultAccount(x);return a?`<small>Rekening default: ${esc(a.name)}${a.active?"":" (nonaktif)"}</small>`:"";};
       const labels = {
         INCOME: "Pendapatan",
         EXPENSE: "Pengeluaran",
@@ -190,10 +194,10 @@ async function show() {
           v=>api("categories"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),sort_order:num(v.sort_order),kind:kind||v.kind,parent_id:x?x.parent_id:parent?.id||null}));
       };
       const statusAction=x=>action("status-"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>dialog(x.active?"Nonaktifkan kategori":"Aktifkan kategori",'<p>'+esc(x.name)+'</p><p>Riwayat transaksi dan anggaran tetap tersimpan.</p>',()=>api("categories/"+x.id,"PATCH",{name:x.name,kind:x.kind,parent_id:x.parent_id,active:x.active?0:1})));
-      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+'</div></div>';
+      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+(x.active?defaultAction(x):"")+defaultLabel(x)+'</div></div>';
       const categoryCards=cats.filter(x=>!x.parent_id).map(x=>{
         const children=cats.filter(c=>c.parent_id===x.id);
-        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
+        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+(x.active?defaultAction(x):"")+defaultLabel(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
       }).join("");
       const accEdit = (x) =>
         edit(
@@ -240,7 +244,7 @@ async function show() {
           "Akun",
           action("acc", "Tambah akun", () => accEdit()) +
             rows(
-              accounts.filter((x) => x.active),
+              accounts,
               (x) =>
                 esc(x.name) +
                 " · " +
@@ -248,7 +252,7 @@ async function show() {
                 " · " +
                 rp(x.opening_balance) +
                 action("a" + x.id, "Edit", () => accEdit(x)) +
-                action("da" + x.id, "Nonaktifkan", () => del("accounts", x)),
+                " · " + (x.active?"Aktif":"Nonaktif") + action("da" + x.id, x.active?"Nonaktifkan":"Aktifkan", () => dialog(x.active?"Nonaktifkan akun":"Aktifkan akun","<p>"+esc(x.name)+"</p><p>Riwayat tetap tersimpan.</p>",()=>api("accounts/"+x.id,"PATCH",{name:x.name,kind:x.kind,opening_balance:x.opening_balance,target_amount:x.target_amount,active:x.active?0:1}))),
             ),
         );
 
@@ -258,7 +262,7 @@ async function show() {
       const targets=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
       const sum=xs=>xs.reduce((n,x)=>n+x.amount,0),budget=eligible.reduce((n,x)=>n+x.planned_amount,0),allocated=sum(dist),sent=sum(dist.filter(x=>x.transferred_on));
       const endpoint="distributions?period="+encodeURIComponent(period),itemEndpoint=x=>"distributions/"+x.id+"?period="+encodeURIComponent(period);
-      const defaultFor=c=>{const key=defaults.find(x=>x.category_id===c?.id)?.account_id||defaults.find(x=>x.category_id===c?.parent_id)?.account_id;return targets.some(a=>a.id===key)?key:"";};
+      const defaultFor=c=>{const keys=[defaults.find(x=>x.category_id===c?.id)?.account_id,defaults.find(x=>x.category_id===c?.parent_id)?.account_id];return keys.find(key=>targets.some(a=>a.id===key))||"";};
       const setDefault=c=>dialog("Rekening default · "+c.name,select("account_id","Rekening tujuan",[{id:"",name:"Tanpa default"},...targets],defaults.find(x=>x.category_id===c.id)?.account_id||""),v=>api("distribution-defaults","POST",{category_id:c.id,account_id:v.account_id}));
       const add=(d,c)=>dialog("Distribusi "+(d?catName(d.category_id):c.name),select("account_id","Rekening tujuan",[{id:"",name:"Pilih rekening"},...targets],defaultFor(d?cats.find(x=>x.id===d.category_id):c))+(d?'<label>Nominal (kosong = seluruh sisa)<input name="amount" type="number" min="1" step="1"></label>':'<p>Seluruh sisa anggaran kategori dan subkategori akan dialokasikan.</p>'),v=>api(endpoint,"POST",{account_id:v.account_id,amount:v.amount?Number(v.amount):null,...(d?{detail_id:d.id}:{category_id:c.id})}));
       const open=p&&p.status!=="CLOSED";

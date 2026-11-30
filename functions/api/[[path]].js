@@ -21,6 +21,7 @@ export async function onRequest({request,env,params}){
  if(request.method==='GET'){const x=await db.prepare('SELECT category_id,account_id FROM m_distribution_default WHERE user_id=?').bind(uid).all();return json({data:x.results});}
  const raw=await request.text();if(raw.length>16000)return json({error:'Payload terlalu besar'},413);let b;try{b=JSON.parse(raw)}catch{return json({error:'JSON tidak valid'},400);}
  if(request.method!=='POST'||typeof b?.category_id!=='string')return json({error:'Data tidak valid'},400);
+ if(b.account_id!=null&&typeof b.account_id!=='string')return json({error:'Rekening tidak valid'},400);
  if(!b.account_id){await db.prepare('DELETE FROM m_distribution_default WHERE user_id=? AND category_id=?').bind(uid,b.category_id).run();return json({ok:true});}
  const x=await db.prepare("INSERT INTO m_distribution_default(user_id,category_id,account_id,created_by,changed_by) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1 AND kind!='INCOME') AND EXISTS(SELECT 1 FROM m_account WHERE user_id=? AND id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')) ON CONFLICT(user_id,category_id) DO UPDATE SET account_id=excluded.account_id,changed_by=excluded.changed_by,changed_on=CURRENT_TIMESTAMP").bind(uid,b.category_id,b.account_id,uid,uid,uid,b.category_id,uid,b.account_id).run();
  return x.meta.changes?json({ok:true}):json({error:'Kategori atau rekening tidak aktif'},409);
@@ -212,17 +213,34 @@ export async function onRequest({request,env,params}){
  if(!kinds.includes(b.kind))return json({error:'Invalid kind'},400);
  if(request.method==='POST'&&id||request.method==='PATCH'&&!id)return json({error:'Invalid route'},400);
  const key=id||crypto.randomUUID();
+ if(b.active!==undefined&&![0,1].includes(b.active))return json({error:'Status tidak valid'},400);
+ const db=env.DB,name=b.name.trim();
  if(resource==='categories'){
  if(b.sort_order!==undefined&&(!Number.isSafeInteger(b.sort_order)||b.sort_order<1||b.sort_order>999999))return json({error:'Nomor urut harus 1–999999'},400);
+ if(b.parent_id!=null&&typeof b.parent_id!=='string')return json({error:'Induk tidak valid'},400);
  const parent=b.parent_id||null;
- if(parent){const p=await env.DB.prepare('SELECT id,parent_id,kind FROM m_category WHERE user_id=? AND id=? AND active=1').bind(uid,parent).first();if(!p||p.parent_id||p.kind!==b.kind||parent===key)return json({error:'Invalid parent'},400);}
- if(request.method==='POST')await env.DB.prepare('INSERT INTO m_category(id,user_id,name,kind,parent_id,sort_order,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?)').bind(key,uid,b.name.trim(),b.kind,parent,b.sort_order??1,uid,uid).run();
- else {if(b.active!==undefined&&![0,1].includes(b.active))return json({error:'Status tidak valid'},400);const r=await env.DB.prepare('UPDATE m_category SET name=?,active=COALESCE(?,active),sort_order=COALESCE(?,sort_order),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND parent_id IS ? AND (COALESCE(?,1)!=0 OR NOT EXISTS(SELECT 1 FROM m_category c WHERE c.user_id=m_category.user_id AND c.parent_id=m_category.id AND c.active=1))').bind(b.name.trim(),b.active??null,b.sort_order??null,uid,uid,key,b.kind,parent,b.active??null).run();if(!r.meta.changes)return json({error:'Not found or structural change prohibited'},409);}
+ if(parent===key)return json({error:'Induk tidak valid'},400);
+ const duplicate="NOT EXISTS(SELECT 1 FROM m_category d WHERE d.user_id=? AND d.kind=? AND d.parent_id IS ? AND lower(trim(d.name))=lower(?) AND d.id<>?)";
+ const uniqueArgs=[uid,b.kind,parent,name,key];
+ if(request.method==='POST'){
+ const r=await db.prepare("INSERT INTO m_category(id,user_id,name,kind,parent_id,sort_order,created_by,changed_by) SELECT ?,?,?,?,?,?,?,? WHERE "+duplicate+" AND (? IS NULL OR EXISTS(SELECT 1 FROM m_category p WHERE p.user_id=? AND p.id=? AND p.parent_id IS NULL AND p.kind=? AND p.active=1))").bind(key,uid,name,b.kind,parent,b.sort_order??1,uid,uid,...uniqueArgs,parent,uid,parent,b.kind).run();
+ if(!r.meta.changes)return json({error:'Nama kategori sudah ada atau induk tidak aktif / tidak valid'},409);
+ }else{
+ const r=await db.prepare("UPDATE m_category SET name=?,active=COALESCE(?,active),sort_order=COALESCE(?,sort_order),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND parent_id IS ? AND "+duplicate+" AND (COALESCE(?,active)=0 OR parent_id IS NULL OR EXISTS(SELECT 1 FROM m_category p WHERE p.user_id=m_category.user_id AND p.id=m_category.parent_id AND p.parent_id IS NULL AND p.kind=m_category.kind AND p.active=1)) AND (COALESCE(?,active)!=0 OR NOT EXISTS(SELECT 1 FROM m_category c WHERE c.user_id=m_category.user_id AND c.parent_id=m_category.id AND c.active=1))").bind(name,b.active??null,b.sort_order??null,uid,uid,key,b.kind,parent,...uniqueArgs,b.active??null,b.active??null).run();
+ if(!r.meta.changes)return json({error:'Nama sudah ada, induk tidak aktif, subkategori masih aktif, atau perubahan struktur tidak diizinkan'},409);
+ }
  }else{
  const opening=b.opening_balance??0,target=b.target_amount??null;
- if(!Number.isSafeInteger(opening)||target!==null&&(!Number.isSafeInteger(target)||target<0))return json({error:'Invalid amount'},400);
- if(request.method==='POST')await env.DB.prepare('INSERT INTO m_account(id,user_id,name,kind,opening_balance,target_amount,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?)').bind(key,uid,b.name.trim(),b.kind,opening,target,uid,uid).run();
- else {const r=await env.DB.prepare('UPDATE m_account SET name=?,target_amount=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND opening_balance=?').bind(b.name.trim(),target,uid,uid,key,b.kind,opening).run();if(!r.meta.changes)return json({error:'Not found or structural change prohibited'},409);}
+ if(!Number.isSafeInteger(opening)||target!==null&&(!Number.isSafeInteger(target)||target<0))return json({error:'Nominal tidak valid'},400);
+ const duplicate="NOT EXISTS(SELECT 1 FROM m_account d WHERE d.user_id=? AND d.kind=? AND lower(trim(d.name))=lower(?) AND d.id<>?)";
+ const uniqueArgs=[uid,b.kind,name,key];
+ if(request.method==='POST'){
+ const r=await db.prepare("INSERT INTO m_account(id,user_id,name,kind,opening_balance,target_amount,created_by,changed_by) SELECT ?,?,?,?,?,?,?,? WHERE "+duplicate).bind(key,uid,name,b.kind,opening,target,uid,uid,...uniqueArgs).run();
+ if(!r.meta.changes)return json({error:'Nama akun sudah ada untuk jenis ini'},409);
+ }else{
+ const r=await db.prepare("UPDATE m_account SET name=?,target_amount=?,active=COALESCE(?,active),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND opening_balance=? AND "+duplicate).bind(name,target,b.active??null,uid,uid,key,b.kind,opening,...uniqueArgs).run();
+ if(!r.meta.changes)return json({error:'Nama akun sudah ada atau perubahan struktur tidak diizinkan'},409);
+ }
  }
  return json({id:key},request.method==='POST'?201:200);
  }

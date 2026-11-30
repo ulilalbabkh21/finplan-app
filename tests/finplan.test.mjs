@@ -37,11 +37,11 @@ function fixture() {
       }
     },
   };
-  return async (route, body, cookie = "") => {
+  return async (route, body, cookie = "", method = body ? "POST" : "GET") => {
     const isAuth = route.startsWith("auth/");
     const origin = "https://finplan.test";
     const request = new Request(origin + "/api/" + route, {
-      method: body ? "POST" : "GET",
+      method,
       headers: {
         Origin: origin,
         Cookie: cookie,
@@ -116,4 +116,42 @@ test("card participants create separate receivables and repayments preserve pers
     false,
   );
   assert.equal((await pay(card.id, 500001)).status, 409);
+});
+
+test("master data lifecycle, duplicates, order and user isolation", async () => {
+ const call=fixture();
+ async function register(email){const b={name:"QA",email,password:"finplan-test-pass"};assert.equal((await call("auth/register",b)).status,201);return (await call("auth/login",b)).headers.get("set-cookie").split(";")[0];}
+ const a=await register("master-a@example.invalid"), b=await register("master-b@example.invalid");
+ const post=(route,body,cookie=a)=>call(route,body,cookie);
+ const patch=(route,body,cookie=a)=>call(route,body,cookie,"PATCH");
+ const read=async(route,cookie=a)=>(await (await call(route,null,cookie)).json()).data;
+ const root={name:"QA P1",kind:"EXPENSE",sort_order:7,parent_id:null};
+ const r=await post("categories",root);assert.equal(r.status,201);const id=(await r.json()).id;
+ assert.equal((await post("categories",{...root,name:" qa p1 "})).status,409);
+ assert.equal((await post("categories",root,b)).status,201);
+ const child={name:"QA Sub",kind:"EXPENSE",parent_id:id,sort_order:2};
+ const c=await post("categories",child);assert.equal(c.status,201);const cid=(await c.json()).id;
+ assert.equal((await post("categories",child,b)).status,409);
+ assert.equal((await patch("categories/"+id,{...root,active:0})).status,409);
+ assert.equal((await patch("categories/"+cid,{...child,active:0})).status,200);
+ assert.equal((await patch("categories/"+id,{...root,active:0})).status,200);
+ assert.equal((await patch("categories/"+cid,{...child,active:1})).status,409);
+ assert.equal((await patch("categories/"+cid,{...child,name:"QA Sub edited"})).status,200);
+ assert.equal((await patch("categories/"+id,{...root,active:1})).status,200);
+ assert.equal((await patch("categories/"+cid,{...child,active:1})).status,200);
+ assert.equal((await patch("categories/"+id,{...root,sort_order:4})).status,200);
+ assert.equal((await read("categories")).find(x=>x.id===id).sort_order,4);
+ assert.equal((await patch("categories/"+id,root,b)).status,409);
+ const bank={name:"QA Bank",kind:"BANK",opening_balance:1000,target_amount:null};
+ const ar=await post("accounts",bank);assert.equal(ar.status,201);const aid=(await ar.json()).id;
+ assert.equal((await post("accounts",{...bank,name:"qa bank"})).status,409);
+ assert.equal((await post("distribution-defaults",{category_id:cid,account_id:aid})).status,200);
+ assert.equal((await post("distribution-defaults",{category_id:cid,account_id:aid},b)).status,409);
+ assert.equal((await patch("accounts/"+aid,{...bank,active:0})).status,200);
+ assert.equal((await read("accounts")).find(x=>x.id===aid).active,0);
+ assert.equal((await patch("accounts/"+aid,{...bank,active:1})).status,200);
+ assert.equal((await read("distribution-defaults")).find(x=>x.category_id===cid).account_id,aid);
+ assert.equal((await call("accounts/"+aid,null,a,"DELETE")).status,200);
+ assert.equal((await read("accounts")).find(x=>x.id===aid).active,0);
+ assert.equal((await call("accounts/"+aid,null,b,"DELETE")).status,409);
 });
