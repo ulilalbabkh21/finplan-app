@@ -302,6 +302,7 @@ async function show() {
       ];
       const txEdit = (x, preset) => {
         const defaults = x || preset;
+        const validCats=k=>cats.filter(c=>c.kind===k&&(c.active||c.id===x?.category_id));
         const form = edit(
           "transactions",
           x,
@@ -342,7 +343,7 @@ async function show() {
             amount: num(v.amount),
             plan_detail_id: v.plan_detail_id || null,
             notes: v.notes || null,
-            idempotency_key: document.querySelector("dialog").dataset.requestId,
+            idempotency_key: form.dataset.requestId,
           }),
         );
         const kind = form.querySelector("[name=kind]"),
@@ -352,6 +353,7 @@ async function show() {
           node.replaceChildren(...items.map((i) => new Option(i.name, i.id)));
           if (items.some((i) => i.id === value)) node.value = value;
         };
+        const dateField=form.querySelector("[name=transaction_date]");
         const updatePos = () =>
           setOptions(
             detail,
@@ -359,7 +361,7 @@ async function show() {
               { id: "", name: "Tanpa alokasi" },
               ...details
                 .filter(
-                  (d) => d.category_id === category.value && !d.obligation_id,
+                  (d) => dateField.value.slice(0,7)===period && d.category_id === category.value && !d.obligation_id,
                 )
                 .map((d) => ({ id: d.id, name: catName(d.category_id) })),
             ],
@@ -368,14 +370,16 @@ async function show() {
         const updateCategory = () => {
           setOptions(
             category,
-            opt(cats.filter((c) => c.active && c.kind === kind.value)),
+            opt(validCats(kind.value)),
             category.value,
           );
           updatePos();
         };
         kind.onchange = updateCategory;
         category.onchange = updatePos;
+        dateField.onchange=updatePos;
         updateCategory();
+        if(defaults?.category_id&&validCats(kind.value).some(c=>c.id===defaults.category_id)){category.value=defaults.category_id;updatePos();if(defaults.plan_detail_id&&Array.from(detail.options).some(o=>o.value===defaults.plan_detail_id))detail.value=defaults.plan_detail_id;}
       };
       const obligations = id === "planning" ? await get("obligations") : [];
       const detailEdit = (x) =>
@@ -595,28 +599,15 @@ async function show() {
           rp,
         });
       }
-      if (id === "realization")
-        content = panel(
-          "Transaksi",
-          action("tx", "Tambah transaksi", () => txEdit()) +
-            rows(
-              tx,
-              (x) =>
-                esc(x.transaction_date) +
-                " · " +
-                esc(x.kind) +
-                " · " +
-                rp(x.amount) +
-                (["INCOME", "EXPENSE"].includes(x.kind)
-                  ? action("t" + x.id, "Edit", () => txEdit(x)) +
-                    action("dt" + x.id, "Hapus", () => del("transactions", x))
-                  : ""),
-            ),
-        );
-      if(id==="realization"){
+      if (id === "realization") {
+        const labels={INCOME:"Pendapatan",EXPENSE:"Pengeluaran",DEBT_PAYMENT:"Bayar hutang",KPR_PAYMENT:"Cicilan KPR",CREDIT_CARD_PAYMENT:"Bayar kartu kredit",RECEIVABLE_PAYMENT:"Pengembalian piutang",SAVING_DEPOSIT:"Setoran tabungan",SAVING_WITHDRAWAL:"Penarikan tabungan",INVESTMENT_BUY:"Pembelian investasi",INVESTMENT_SELL:"Penjualan investasi",TRANSFER:"Transfer",ADJUSTMENT:"Penyesuaian"};
+        const editable=x=>p?.status!=="CLOSED"&&["INCOME","EXPENSE"].includes(x.kind)&&!x.obligation_id&&!x.from_account_id&&!x.to_account_id&&!x.related_transaction_id&&!x.has_related&&!x.split_id;
+        const item=x=>'<div><strong>'+esc(labels[x.kind]||x.kind)+' · '+rp(x.amount)+'</strong><small>'+esc(x.transaction_date)+' · '+esc(catName(x.category_id))+(x.plan_detail_id?' · Terhubung anggaran':' · Tanpa pos anggaran')+'</small>'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div>'+(editable(x)?action("t"+x.id,"Edit",()=>txEdit(x))+action("dt"+x.id,"Hapus",()=>dialog("Hapus transaksi","<p>"+esc(labels[x.kind])+" · "+rp(x.amount)+"</p><p>Realisasi periode akan dihitung ulang.</p>",()=>api("transactions/"+x.id,"DELETE"))):"");
         const used=sum(tx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)));
-        const budget=details.filter(d=>["EXPENSE","OBLIGATION"].includes(cats.find(c=>c.id===d.category_id)?.kind)).reduce((n,d)=>n+d.planned_amount,0);
-        content=summaryCards([["Anggaran pengeluaran",budget,""],["Realisasi",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian",rows(details.filter(d=>["EXPENSE","OBLIGATION"].includes(cats.find(c=>c.id===d.category_id)?.kind)),d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+'</small></div><strong>'+rp(actual(d))+'</strong>'))+content;
+        const income=sum(tx.filter(t=>t.kind==="INCOME")),budget=planned("EXPENSE")+planned("OBLIGATION");
+        const unlinked=sum(tx.filter(t=>t.kind==="EXPENSE"&&!t.plan_detail_id));
+        const linked=details.filter(d=>["EXPENSE","OBLIGATION"].includes(cats.find(c=>c.id===d.category_id)?.kind));
+        content=summaryCards([["Pendapatan aktual",income,""],["Anggaran pengeluaran",budget,""],["Realisasi pengeluaran",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian per pos",rows(linked,d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Sisa '+rp(d.planned_amount-actual(d))+'</small></div><strong>'+rp(actual(d))+'</strong>')+(unlinked?'<p>Pengeluaran tanpa pos anggaran: '+rp(unlinked)+'</p>':""))+panel("Transaksi",(p?.status!=="CLOSED"?action("tx","Tambah transaksi",()=>txEdit()):"<p>Periode terkunci.</p>")+rows(tx,item));
       }
     } else if (["mortgage", "debts"].includes(id)) {
       const obs = (await get("obligations")).filter((x) =>

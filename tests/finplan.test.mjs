@@ -213,3 +213,24 @@ test("distribution split, default, edit and confirmation lifecycle", async()=>{
  rows=await read(endpoint);assert.equal(rows.filter(x=>x.transferred_on).length,2);
  assert.equal((await read("transactions"+q)).length,0);
 });
+
+test("realization validates period, idempotency and user ownership",async()=>{
+ const call=fixture(),b={name:"QA",email:"realization@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",b)).status,201);
+ const cookie=(await call("auth/login",b)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,cookie),patch=(r,b)=>call(r,b,cookie,"PATCH"),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201);return (await x.json()).id;};
+ const c=await create("categories",{name:"P4 Meals",kind:"EXPENSE"}),p=await create("plans",{year:2026,month:11}),d=await create("plan-details",{plan_id:p,category_id:c,planned_amount:100});
+ const tx={kind:"EXPENSE",category_id:c,plan_detail_id:d,amount:150,transaction_date:"2026-11-15",idempotency_key:crypto.randomUUID(),notes:"over budget"};
+ assert.equal((await post("transactions",{...tx,transaction_date:"2026-12-01"})).status,409);
+ const id=await create("transactions",tx);
+ assert.equal((await post("transactions",tx)).status,200);
+ assert.equal((await post("transactions",{...tx,amount:160})).status,409);
+ assert.equal((await read("transactions?period=2026-11")).length,1);
+ assert.equal((await patch("transactions/"+id,{...tx,amount:120})).status,200);
+ assert.equal((await patch("categories/"+c,{name:"P4 Meals",kind:"EXPENSE",active:0})).status,200);
+ assert.equal((await patch("transactions/"+id,{...tx,amount:110})).status,200);
+ assert.equal((await post("transactions",{...tx,idempotency_key:crypto.randomUUID()})).status,409);
+ assert.equal((await call("transactions/"+id,null,cookie,"DELETE")).status,200);
+ assert.equal((await read("transactions?period=2026-11")).length,0);
+});
