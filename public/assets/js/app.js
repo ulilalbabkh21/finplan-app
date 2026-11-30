@@ -1019,11 +1019,11 @@ async function show() {
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
-      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
+      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(id)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
-    root.querySelector('[data-action="debt-tab-'+debtTab+'"]')?.setAttribute("aria-current","page");
+
     root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
     if(detailBankId){root.querySelector("#period").disabled=true;root.querySelector("#period").title="Ubah periode melalui halaman ringkasan";}
     const toggle=root.querySelector("#menu-toggle"),sheet=root.querySelector("#menu-sheet"),overlay=root.querySelector("#menu-overlay");
