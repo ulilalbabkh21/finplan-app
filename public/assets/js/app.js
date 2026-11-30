@@ -1,4 +1,5 @@
 import { mountRecovery } from "./recovery.js";
+import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
 import { allocationPanel, exportAnnual } from "./planning-tools.js";
 import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
@@ -208,11 +209,67 @@ async function show() {
           return '<div class="plan-line"><div><strong>'+esc(catName(d.category_id))+'</strong><small>Anggaran '+rp(d.planned_amount)+' · Sisa '+rp(left)+'</small>'+(left<0?'<p role="alert">Distribusi melebihi anggaran sebesar '+rp(-left)+'. Histori transfer tetap tersimpan.</p>':'')+(targets.length?action('default-detail-'+d.id,'Rekening default',()=>setDefault(cats.find(x=>x.id===d.category_id))):'')+xs.map(x=>'<div class="distribution-entry"><span>'+esc(x.account_name)+' · '+rp(x.amount)+' · '+(x.transferred_on?'Sudah transfer':'Belum transfer')+'</span>'+(open&&!x.transferred_on?(targets.length?action("edit-dist-"+x.id,"Edit",()=>editDist(x)):"")+action("remove-"+x.id,"Hapus",()=>dialog("Hapus distribusi","<p>Hapus alokasi ini?</p>",()=>api(itemEndpoint(x),"DELETE"))):"")+'</div>').join("")+'</div>'+(open&&left>0&&targets.length?action("add-dist-"+d.id,"+ Distribusi",()=>add(d,null)):"")+'</div>';
         }).join("")+'</div></details>';
       }).join("");
-      const recap=accounts.filter(a=>dist.some(x=>x.account_id===a.id)).map(a=>{
-        const xs=dist.filter(x=>x.account_id===a.id),pending=xs.filter(x=>!x.transferred_on),paid=sum(xs)-sum(pending);
-        const detail=()=>{const d=dialog("Detail distribusi · "+a.name,'<p>'+esc(monthLabelFor(period))+'</p><div class="split"><span>Total</span><strong>'+rp(sum(xs))+'</strong></div><div class="split"><span>Sudah transfer</span><strong>'+rp(paid)+'</strong></div><div class="split"><span>Belum transfer</span><strong>'+rp(sum(pending))+'</strong></div>'+xs.map(x=>{const c=cats.find(c=>c.id===eligible.find(d=>d.id===x.plan_detail_id)?.category_id);return '<div class="distribution-entry"><span>'+esc(c?.parent_id?catName(c.parent_id)+" / "+c.name:c?.name||"Pos anggaran")+' · '+(x.transferred_on?'Sudah transfer · '+stamp(x.transferred_on):'Belum transfer')+'</span><strong>'+rp(x.amount)+'</strong>'+(open&&x.transferred_on?'<button type="button" data-reverse="'+esc(x.id)+'">Batalkan konfirmasi</button>':'')+'</div>'}).join("")+'<h3>Riwayat konfirmasi</h3>'+(audit.filter(v=>v.account_id===a.id).map(v=>'<div class="split"><span>'+esc(v.event==='CONFIRMED'?'Dikonfirmasi':'Konfirmasi dibatalkan')+' · '+esc(stamp(v.created_on))+'</span><strong>'+rp(v.amount)+'</strong></div>').join("")||'<p>Belum ada riwayat.</p>')+'<p class="muted">Konfirmasi hanya mencatat status distribusi, tidak otomatis mengubah saldo rekening atau mencatat pengeluaran.</p>',()=>Promise.resolve());d.querySelector("button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";d.querySelectorAll("[data-reverse]").forEach(b=>b.onclick=()=>{const x=xs.find(v=>v.id===b.dataset.reverse);if(!x)return;d.close();dialog("Batalkan konfirmasi transfer",'<p>Batalkan status konfirmasi '+rp(x.amount)+' pada '+esc(a.name)+'?</p><p>Histori koreksi disimpan. Jika uang benar-benar sudah ditransfer, lakukan koreksi saldo melalui transaksi rekening secara terpisah.</p>',()=>api(itemEndpoint(x),"PATCH",{cancel_transfer:true,expected_transferred_on:x.transferred_on}));});};
-        return '<div class="distribution-recap"><strong>'+esc(a.name)+'</strong><div class="split"><span>Total</span><strong>'+rp(sum(xs))+'</strong></div><div class="split"><span>Sudah transfer</span><strong>'+rp(paid)+'</strong></div><div class="split"><span>Belum transfer</span><strong>'+rp(sum(pending))+'</strong></div>'+action("bank-detail-"+a.id,"Lihat detail",detail)+(mode==="transfer"&&open&&pending.length?action("confirm-bank-"+a.id,"Konfirmasi transfer",()=>dialog("Konfirmasi transfer "+a.name,"<p>Total "+rp(sum(pending))+"</p><p>Pastikan transfer telah dilakukan.</p>",()=>api("distributions/bank?period="+encodeURIComponent(period),"PATCH",{account_id:a.id,expected_amount:sum(pending)}))):"")+(pending.length?action("copy-"+a.id,"Salin nominal",()=>navigator.clipboard.writeText(String(sum(pending)))):"")+'</div>';
+      const bankModel=bankAllocationBreakdown(accounts,dist,budget);
+      const bankSegments=bankDonutSegments(bankModel.rows);
+      const showBankDetail=id=>{
+        const el=document.getElementById("dist-bank-"+id);
+        if(el){el.open=true;el.scrollIntoView({behavior:"smooth",block:"start"});}
+      };
+      const percentLabel=n=>n.toLocaleString("id-ID",{maximumFractionDigits:1})+"%";
+      const confirmBank=bank=>dialog("Konfirmasi transfer · "+bank.name,
+        '<p>Apakah transfer ke <strong>'+esc(bank.name)+'</strong> sebesar <strong>'+rp(bank.pending)+'</strong> sudah dilakukan?</p><p class="muted">Konfirmasi ini mencatat status distribusi per rekening. Saldo bank dan realisasi tidak berubah secara otomatis.</p>',
+        ()=>api("distributions/bank?period="+encodeURIComponent(period),"PATCH",{account_id:bank.id,expected_amount:bank.pending}));
+      const cancelTransfer=(bank,x)=>dialog("Batalkan konfirmasi transfer",
+        '<p>Batalkan konfirmasi '+rp(x.amount)+' pada '+esc(bank.name)+'?</p><p class="muted">Riwayat koreksi tetap disimpan. Jika uang benar-benar sudah ditransfer, catat koreksi saldo secara terpisah.</p>',
+        ()=>api(itemEndpoint(x),"PATCH",{cancel_transfer:true,expected_transferred_on:x.transferred_on}));
+      const chartRows=bankSegments.map(bank=>
+        '<div class="dist-chart-legend">'+action("chart-bank-"+bank.id,
+        '<span class="dist-swatch" style="background:'+bank.color+'"></span>'+bank.name,
+        ()=>showBankDetail(bank.id))+
+        '<div class="dist-legend-value"><strong>'+rp(bank.total)+'</strong><small>'+percentLabel(bank.percentage)+'</small></div></div>'
+      ).join("");
+      const circumference=2*Math.PI*79;
+      const donut=bankSegments.length?
+        '<svg class="dist-donut" viewBox="0 0 210 210" role="img" aria-label="Proporsi alokasi per rekening, total '+rp(allocated)+'">'+
+        '<circle cx="105" cy="105" r="79" fill="none" stroke="#e8eef6" stroke-width="25"/>'+
+        bankSegments.map(bank=>'<circle cx="105" cy="105" r="79" fill="none" stroke="'+bank.color+'" stroke-width="25" stroke-dasharray="'+Math.max(0,bank.fraction*circumference-(bankSegments.length>1?2:0)).toFixed(3)+' '+circumference.toFixed(3)+'" stroke-dashoffset="'+(-bank.start*circumference).toFixed(3)+'" transform="rotate(-90 105 105)"><title>'+esc(bank.name)+' · '+percentLabel(bank.percentage)+'</title></circle>').join("")+
+        '<text x="105" y="92" text-anchor="middle" class="dist-donut-caption">Sudah dialokasikan</text><text x="105" y="117" text-anchor="middle" class="dist-donut-total">'+rp(allocated)+'</text><text x="105" y="136" text-anchor="middle" class="dist-donut-sub">'+percentLabel(bankModel.allocationPercentage)+' dari anggaran</text></svg>':
+        '<div class="dist-chart-empty"><strong>0%</strong><small>Belum ada alokasi rekening</small></div>';
+      const chart=panel("Alokasi Dana per Bank",
+        '<p class="dist-chart-intro">Persentase dihitung dari dana yang sudah dialokasikan ke rekening tujuan.</p>'+
+        '<div class="dist-chart-layout"><div class="dist-donut-wrap">'+donut+'</div><div class="dist-chart-legends">'+
+        (chartRows||'<p class="muted">Alokasikan anggaran melalui Rencana Bulanan agar perbandingan antarbank tampil di sini.</p>')+
+        '</div></div>'+
+        '<div class="dist-chart-footer"><div><small>Total anggaran</small><strong>'+rp(budget)+'</strong></div><div><small>Sudah dialokasikan</small><strong>'+rp(allocated)+'</strong></div><div><small>Belum dialokasikan</small><strong>'+rp(Math.max(0,budget-allocated))+'</strong></div></div>'
+      );
+      const recap=bankModel.rows.map(bank=>{
+        const stat=bank.pending===0?"Sudah transfer":bank.transferred>0?"Sebagian transfer":"Belum transfer";
+        return '<div class="dist-bank-card"><div class="dist-bank-top"><div class="dist-bank-name"><span class="dist-bank-icon">'+icon("wallet")+'</span><div><strong>'+esc(bank.name)+'</strong><small>'+percentLabel(bank.percentage)+' dari dana dialokasikan</small></div></div><span class="dist-bank-status '+(bank.pending===0?"done":bank.transferred>0?"partial":"pending")+'">'+stat+'</span></div>'+
+          '<div class="dist-bank-amount"><small>Total alokasi</small><strong>'+rp(bank.total)+'</strong></div>'+
+          '<div class="dist-bank-progress" role="progressbar" aria-label="Transfer '+esc(bank.name)+'" aria-valuenow="'+Math.round(bank.transferPercentage)+'" aria-valuemin="0" aria-valuemax="100"><span style="width:'+bank.transferPercentage.toFixed(2)+'%"></span></div>'+
+          '<div class="dist-bank-values"><div><small>Sudah transfer</small><strong>'+rp(bank.transferred)+'</strong></div><div><small>Belum transfer</small><strong>'+rp(bank.pending)+'</strong></div></div>'+
+          '<div class="dist-bank-actions">'+action("bank-detail-"+bank.id,"Lihat detail",()=>showBankDetail(bank.id))+
+          (mode==="transfer"&&open&&bank.pending>0?action("confirm-bank-"+bank.id,"Konfirmasi transfer",()=>confirmBank(bank)):"")+'</div></div>';
       }).join("");
+      const detailBlocks=bankModel.rows.map(bank=>{
+        const items=bank.entries.map(x=>{
+          const c=cats.find(v=>v.id===eligible.find(d=>d.id===x.plan_detail_id)?.category_id);
+          const label=c?.parent_id?catName(c.parent_id)+" / "+c.name:c?.name||"Pos anggaran";
+          return '<div class="dist-detail-row"><div><strong>'+esc(label)+'</strong><small>'+(x.transferred_on?'Sudah transfer · '+stamp(x.transferred_on):'Belum transfer')+'</small></div><div><strong>'+rp(x.amount)+'</strong>'+
+          (open&&x.transferred_on?action("reverse-"+x.id,"Batalkan konfirmasi",()=>cancelTransfer(bank,x)):"")+'</div></div>';
+        }).join("");
+        const history=audit.filter(v=>v.account_id===bank.id&&bank.entries.some(x=>x.id===v.distribution_id));
+        return '<details class="dist-bank-detail" id="dist-bank-'+esc(bank.id)+'"><summary><span>'+icon("wallet")+' <strong>'+esc(bank.name)+'</strong><small>'+bank.entries.length+' pos · '+percentLabel(bank.percentage)+'</small></span>'+icon("chevron")+'</summary>'+
+          '<div class="dist-detail-content"><div class="dist-detail-amount"><small>Total distribusi</small><strong>'+rp(bank.total)+'</strong></div>'+
+          '<div class="dist-bank-values"><div><small>Sudah transfer</small><strong>'+rp(bank.transferred)+'</strong></div><div><small>Belum transfer</small><strong>'+rp(bank.pending)+'</strong></div></div>'+
+          '<h3>Rincian subkategori</h3>'+items+
+          '<details class="dist-audit"><summary>Riwayat konfirmasi ('+history.length+')</summary>'+
+          (history.map(v=>'<div class="dist-audit-row"><span>'+esc(v.event==="CONFIRMED"?"Dikonfirmasi":"Konfirmasi dibatalkan")+' · '+esc(stamp(v.created_on))+'</span><strong>'+rp(v.amount)+'</strong></div>').join("")||'<p>Belum ada riwayat konfirmasi.</p>')+'</details>'+
+          '<div class="dist-bank-actions">'+(open&&bank.pending>0?action("detail-confirm-"+bank.id,"Konfirmasi transfer",()=>confirmBank(bank)):"")+
+          (bank.pending>0?action("copy-"+bank.id,"Salin nominal",()=>navigator.clipboard.writeText(String(bank.pending))):"")+'</div>'+
+          '<p class="muted">Konfirmasi distribusi tidak otomatis memengaruhi saldo atau realisasi pengeluaran.</p></div></details>';
+      }).join("");
+      const bankDetailPanel=bankModel.rows.length?panel("Detail Distribusi",'<p class="muted">Pilih rekening untuk melihat asal anggaran, status, dan riwayat transfer.</p>'+detailBlocks):"";
       const distributionLine=(label,value)=>'<div class="split" style="gap:12px;align-items:center;justify-content:space-between;padding:8px 0"><span>'+esc(label)+'</span><strong style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">'+rp(value)+'</strong></div>';
       const percent=budget>0?Math.min(100,Math.max(0,allocated/budget*100)):0;
       const overview=panel("Ringkasan distribusi",distributionLine("Total anggaran",budget)+distributionLine("Sudah dialokasikan",allocated)+distributionLine("Belum dialokasikan",Math.max(0,budget-allocated))+(allocated>budget?'<p role="alert">Distribusi melebihi anggaran '+rp(allocated-budget)+'.</p>':'')+distributionLine("Sudah transfer",sent)+distributionLine("Belum transfer",allocated-sent)+'<progress style="width:100%;accent-color:#18365b" max="100" value="'+percent+'"></progress><small>'+Math.round(percent)+'% anggaran dialokasikan</small>'+(mode==="planning"&&open&&eligible.some(d=>d.planned_amount>sum(dist.filter(x=>x.plan_detail_id===d.id))&&defaultFor(cats.find(c=>c.id===d.category_id)))?action("apply-default-distributions","Terapkan rekening default",()=>dialog("Distribusi sesuai default","<p>Seluruh sisa anggaran yang memiliki rekening default aktif akan dialokasikan. Distribusi lama tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):""));const allocation=panel("Distribusi Dana",!p?'<p>Buat perencanaan terlebih dahulu.</p>':(!targets.length?'<p>Tambahkan rekening aktif di Master Rekening.</p>':'')+(groups||'<p>Belum ada anggaran.</p>'));const waiting=eligible.map(d=>({...d,remaining:Math.max(0,d.planned_amount-sum(dist.filter(x=>x.plan_detail_id===d.id)))})).filter(d=>d.remaining>0);
@@ -228,7 +285,7 @@ async function show() {
        (waiting.length&&open&&defaults.some(x=>targets.some(a=>a.id===x.account_id))?action("dist-auto","Gunakan rekening default",()=>dialog("Terapkan rekening default","<p>Alokasikan sisa anggaran ke rekening default yang aktif. Alokasi sebelumnya tidak diubah.</p>",()=>api("distributions/defaults?period="+encodeURIComponent(period),"POST",{}))):"")
       );
       const banking=panel("Ringkasan Perbankan",recap||'<div class="dist-empty"><strong>Belum ada distribusi.</strong><p>Gunakan bagian Atur Distribusi ke Rekening untuk membagi anggaran berdasarkan subkategori.</p></div>');
-      return mode==="transfer"?overview+setup+banking:overview+allocation+banking;
+      return mode==="transfer"?chart+banking+bankDetailPanel+(waiting.length?setup:""):overview+allocation+banking;
 
     }
     if (id === "master") {
