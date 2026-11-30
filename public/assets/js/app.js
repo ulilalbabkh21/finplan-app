@@ -525,7 +525,7 @@ async function show() {
         const children=cats.filter(c=>c.parent_id===x.id);
         return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Ubah kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
       }).join("");
-      content=panel("Master Kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||"<div class="ui-empty"><strong>Belum ada kategori.</strong><p>Yuk, buat kategori pertamamu!</p></div>")+'</div>');
+      content=panel("Master Kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||'<div class="ui-empty"><strong>Belum ada kategori.</strong><p>Yuk, buat kategori pertamamu!</p></div>')+'</div>');
     } else if(id==="portfolios"){
       const assets=await get("portfolios"),types=[["TABUNGAN","Tabungan"],["SAHAM","Saham"],["REKSA_DANA","Reksa dana"],["EMAS","Emas"],["DEPOSITO","Deposito"],["OBLIGASI","Obligasi"],["LAINNYA","Lainnya"]].map(([id,name])=>({id,name}));
       const masterForm=x=>{
