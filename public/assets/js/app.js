@@ -47,6 +47,7 @@ let debtTab="ALL",cardTab="ALL",assetTab="ALL";
 let bankFilter="ALL",bankSort="DESC";
 const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3 17 6-6 4 4 8-9m-6 0h6v6"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 5h6"/>',tx:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',chart:'<path d="M4 3v18h17M9 16v-5m5 5V6m5 10V9"/>',report:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>',refresh:'<path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/>',gold:'<path d="m5 8 14 0 3 11H2zM8 8l2-4h4l2 4"/>',logout:'<path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/>',plus:'<path d="M12 4v16M4 12h16"/>',minus:'<path d="M4 12h16"/>',chevron:'<path d="m9 5 7 7-7 7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
 Object.assign(paths,{back:'<path d="m12 5-7 7 7 7M5 12h15"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',print:'<path d="M6 8V3h12v5M6 17H3V9h18v8h-3M6 14h12v7H6z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',edit:'<path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/>'});
+paths.eyeOff='<path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 5.2A11 11 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.5M6.3 6.4C3.6 8.4 2 12 2 12s4 7 10 7a10 10 0 0 0 4.2-.9"/>';
 const icon=n=>'<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[n]+'</svg>';
 
 Object.assign(paths,{calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',power:'<path d="M12 2v10M6 5a9 9 0 1 0 12 0"/>',restore:'<path d="M3 12a9 9 0 1 1 3 7M3 5v7h7"/>',trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>'});
@@ -542,8 +543,6 @@ async function show() {
         updateCategory();
         if(defaults?.category_id&&validCats(kind.value).some(c=>c.id===defaults.category_id)){category.value=defaults.category_id;updatePos();if(defaults.plan_detail_id&&Array.from(detail.options).some(o=>o.value===defaults.plan_detail_id))detail.value=defaults.plan_detail_id;}
       };
-      const obligations = id === "planning" ? await get("obligations") : [];
-      const planningBillItems=id==="planning"?await get("bill-items"):[];
       const previousPeriod=()=>{const [y,m]=period.split("-").map(Number);return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0")};
       const previousDetails=id==="planning"?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
       const planningAccounts=id==="planning"?await get("accounts"):[];
@@ -671,14 +670,16 @@ async function show() {
           const ds=details.filter(d=>ids.has(d.category_id));
           if(!parent.active&&!ds.length)return "";
           const total=ds.reduce((n,d)=>n+d.planned_amount,0);
+          const isIncome=parent.kind==="INCOME";
+          const amountView=n=>isIncome?'<span data-income-amount="'+esc(rp(n))+'">Rp ••••••</span>':rp(n);
           const entries=children.some(c=>c.active||ds.some(d=>d.category_id===c.id))?children:[parent];
           const list=entries.filter(c=>c.active||ds.some(d=>d.category_id===c.id)).map(c=>{
             const existing=ds.filter(d=>d.category_id===c.id);
             const add=()=>planBudgetDialog(c,null);
-            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+rp(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+'<div class="plan-actions">'+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"")+'</div></div>').join(""):'<strong>'+rp(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
+            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+amountView(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+'<div class="plan-actions">'+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"")+'</div></div>').join(""):'<strong>'+amountView(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
           }).join("");
-          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+rp(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
-          return '<details class="category-group plan-group" '+(parent.kind==="INCOME"?"open":"")+'><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small></div><div class="plan-group-total"><strong>'+rp(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
+          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+amountView(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
+          return '<details class="category-group plan-group"><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small></div><div class="plan-group-total"><strong>'+amountView(total)+'</strong>'+(isIncome?'<button type="button" class="standard-icon" data-income-toggle aria-label="Tampilkan nominal pemasukan" aria-pressed="false" title="Tampilkan nominal pemasukan">'+icon("eye")+'</button>':"")+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
         content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
       }
@@ -687,92 +688,6 @@ async function show() {
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
         content='<section class="balance"><small>Dana belum dialokasikan</small><strong class="amount">'+rp(available-allocated)+'</strong><div class="overview-metrics"><div class="metric"><small>Dana tersedia</small><strong>'+rp(available)+'</strong></div><div class="metric"><small>Total rencana</small><strong>'+rp(allocated)+'</strong></div></div></section>'+content;
       }
-      if (id === "planning" && p) {
-        const eligible = cats.filter(
-          (c) => c.active && c.kind === "OBLIGATION",
-        );
-        const due = obligations
-          .filter(
-            (o) =>
-              o.kind !== "RECEIVABLE" && !o.account_id &&
-              o.status === "ACTIVE" &&
-              !details.some((d) => d.obligation_id === o.id) &&
-              (!o.start_date || o.start_date <= period + "-31") &&
-              (o.kind === "KPR" || (o.installment_amount ? o.due_date?.slice(0,7)<=period : o.due_date?.slice(0, 7) === period)),
-          )
-          .map((o) => ({
-            ...o,
-            remaining:
-              o.kind === "KPR"
-                ? Math.min(
-                    o.installment_amount,
-                    o.installment_amount *
-                      (o.tenor - o.opening_paid_installments) -
-                      o.paid_amount,
-                  )
-                : debtInstallment(o),
-          }))
-          .filter((o) => o.remaining > 0);
-        if (due.length && p.status!=="CLOSED")
-          content += panel(
-            "Usulan kewajiban ("+due.length+")",
-            '<details class="category-group"><summary>Lihat kewajiban yang belum masuk anggaran</summary><div class="category-body">'+rows(
-              due,
-              (o) =>
-                esc(o.name) +
-                " · " +
-                rp(o.remaining) + splitSummary(planningBillItems.filter(x=>x.obligation_id===o.id),o.remaining) +
-                (eligible.length
-                  ? action("suggest-" + o.id, "Tambahkan ke rencana", () =>
-                      dialog(
-                        "Konfirmasi pos kewajiban",
-                        select("category_id", "Kategori kewajiban", eligible) +
-                          field(
-                            "planned_amount",
-                            "Anggaran",
-                            "number",
-                            o.remaining,
-                          ),
-                        (v) =>
-                          api("plan-details", "POST", {
-                            plan_id: p.id,
-                            category_id: v.category_id,
-                            obligation_id: o.id,
-                            planned_amount: num(v.planned_amount),
-                          }),
-                      ),
-                    )
-                  : '<a href="#master">Tambah kategori kewajiban</a>'),
-            )+'</div></details>',
-          );
-
-        const source = await get("carry");
-        content += panel(
-          "Sisa bulan sebelumnya",
-          p.carry_from_id
-            ? "Dana dibawa " + rp(p.carry_amount) + "<p>Nominal dicatat saat konfirmasi, tidak berubah otomatis.</p>"
-            : p.status!=="CLOSED" && source.available > 0
-              ? "Sisa dana aktual tersedia " +
-                rp(source.available) +
-                action("carry", "Bawa sisa dana", () =>
-                  dialog(
-                    "Konfirmasi sisa dana aktual",
-                    field(
-                      "amount",
-                      "Nominal yang dibawa",
-                      "number",
-                      source.available,
-                    ),
-                    (v) =>
-                      api("carry?period=" + period, "POST", {
-                        amount: num(v.amount),
-                      }),
-                  ),
-                )
-              : "<p>Belum ada sisa dana yang dapat dibawa.</p>",
-        );
-      }
-      if(id==="planning"&&p){const budget=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME").reduce((n,d)=>n+d.planned_amount,0),allocated=planningDistributions.reduce((n,d)=>n+d.amount,0);content+=panel("Distribusi Dana",'<div class="split"><span>Sudah didistribusikan</span><strong>'+rp(allocated)+'</strong></div><div class="split"><span>Belum didistribusikan</span><strong>'+rp(Math.max(0,budget-allocated))+'</strong></div>'+(allocated>budget?'<p role="alert">Distribusi melebihi anggaran '+rp(allocated-budget)+'</p>':"")+'<div class="quick-actions"><a href="#distribution">Lihat Distribusi Dana</a></div>');}
       if (id === "allocation") {
         const moveOptions = details
           .filter(
@@ -1123,8 +1038,7 @@ async function show() {
     if (ticket !== seq) return;
     const activeMenu=navGroup(id);
     const subMenu=activeMenu==="master"?masterMenu:[];
-    if(id==="planning"){content+=panel("Fitur tambahan",'<div class="quick-actions"><a href="#allocation">Realokasi & alokasi otomatis</a><a href="#realization">Detail realisasi</a></div>');}
-    else if(id==="allocation"||id==="realization"){content='<div class="quick-actions"><a href="#planning">Kembali ke Rencana Bulanan</a></div>'+content;}
+    if(id==="allocation"||id==="realization"){content='<div class="quick-actions"><a href="#planning">Kembali ke Rencana Bulanan</a></div>'+content;}
     if(subMenu.length){
       const subnav='<div class="debt-nav" role="group" aria-label="'+(activeMenu==="master"?"Master Data":"Rencana Bulanan")+'" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0">'+subMenu.map(([k,n])=>{
         const key="nav-sub-"+k;
@@ -1144,6 +1058,9 @@ async function show() {
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(activeMenu)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
+    root.querySelectorAll("[data-income-toggle]").forEach(button=>{
+      button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const visible=button.getAttribute("aria-pressed")!=="true";button.setAttribute("aria-pressed",String(visible));const label=visible?"Sembunyikan nominal pemasukan":"Tampilkan nominal pemasukan";button.setAttribute("aria-label",label);button.title=label;button.innerHTML=icon(visible?"eyeOff":"eye");button.closest(".plan-group").querySelectorAll("[data-income-amount]").forEach(el=>{el.textContent=visible?el.dataset.incomeAmount:"Rp ••••••";});});
+    });
 
     root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
     if(detailBankId){root.querySelector("#period").disabled=true;root.querySelector("#period").title="Ubah periode melalui halaman ringkasan";}
