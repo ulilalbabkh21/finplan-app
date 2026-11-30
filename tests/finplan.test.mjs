@@ -155,8 +155,8 @@ test("master data lifecycle, duplicates, order and user isolation", async () => 
  assert.equal((await read("accounts")).find(x=>x.id===aid).active,0);
  assert.equal((await patch("accounts/"+aid,{...bank,active:1})).status,200);
  assert.equal((await read("distribution-defaults")).find(x=>x.category_id===cid).account_id,aid);
- assert.equal((await call("accounts/"+aid,null,a,"DELETE")).status,200);
- assert.equal((await read("accounts")).find(x=>x.id===aid).active,0);
+ assert.equal((await call("accounts/"+aid,null,a,"DELETE")).status,409);
+ assert.equal((await read("accounts")).find(x=>x.id===aid).active,1);
  assert.equal((await call("accounts/"+aid,null,b,"DELETE")).status,409);
 });
 
@@ -958,4 +958,56 @@ test("performance: report returns identical annual source data for each month an
  const a=await read("2026-01"),b=await read("2026-12");
  assert.deepEqual({...a,period:"2026-12"},b);
  assert.equal(b.plans[0].amount,123456);
+});
+
+test("master hard delete only unused records, including inactive children, mapped portfolio and JSON/audit relations",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"QA",email:"master-delete-v2@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data,del=(r)=>call(r,null,cookie,"DELETE");
+ const create=async(r,b)=>{const z=await post(r,b);assert.equal(z.status,201,await z.clone().text());return (await z.json()).id;};
+ const root=await create("categories",{name:"Unused parent",kind:"SAVING"}),sub=await create("categories",{name:"Unused child",kind:"SAVING",parent_id:root});
+ const unused=await create("accounts",{name:"Unused bank",kind:"BANK"});
+ const portfolio=await create("portfolios",{name:"Gold for education",portfolio_type:"EMAS",portfolio_category_id:sub,opening_balance:0,active:1});
+ assert.equal((await read("master-usage/categories")).find(x=>x.id===root).can_delete,0);
+ assert.equal((await read("master-usage/categories")).find(x=>x.id===sub).can_delete,0);
+ assert.equal((await read("master-usage/portfolios")).find(x=>x.id===portfolio).can_delete,1);
+ assert.equal((await del("categories/"+root)).status,409);
+ assert.equal((await del("categories/"+sub)).status,409);
+ const uid=db.prepare("SELECT user_id FROM m_account WHERE id=?").get(portfolio).user_id;
+ db.prepare("UPDATE m_user_setting SET asset_allocation_json=? WHERE user_id=?").run(JSON.stringify([{portfolio_id:portfolio,mode:"MANUAL",value:1}]),uid);
+ assert.equal((await del("portfolios/"+portfolio)).status,409);
+ assert.equal((await del("accounts/"+portfolio)).status,409);
+ db.prepare("UPDATE m_user_setting SET asset_allocation_json='[]' WHERE user_id=?").run(uid);
+ assert.equal((await del("portfolios/"+portfolio)).status,200);
+ assert.ok(!(await read("portfolios")).some(x=>x.id===portfolio));
+ assert.equal((await call("categories/"+sub,{name:"Unused child",kind:"SAVING",parent_id:root,active:0},cookie,"PATCH")).status,200);
+ assert.equal((await del("categories/"+root)).status,409);
+ assert.equal((await del("categories/"+sub)).status,200);
+ assert.equal((await del("categories/"+root)).status,200);
+ assert.equal((await read("master-usage/accounts")).find(x=>x.id===unused).can_delete,1);
+ assert.equal((await del("portfolios/"+unused)).status,409);
+ assert.equal((await del("accounts/"+unused)).status,200);
+ assert.ok(!(await read("accounts")).some(x=>x.id===unused));
+ const auditBank=await create("accounts",{name:"Audit bank",kind:"BANK"});
+ db.prepare("INSERT INTO t_fund_transfer_audit(id,user_id,distribution_id,account_id,amount,event,created_by) VALUES(?,?,?,?,?,'CANCELLED',?)").run(crypto.randomUUID(),uid,"old-distribution",auditBank,100,uid);
+ assert.equal((await read("master-usage/accounts")).find(x=>x.id===auditBank).can_delete,0);
+ assert.equal((await del("accounts/"+auditBank)).status,409);
+ assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
+});
+test("all portfolio types accept zero and either active asset budget kind; mapped investment deposits remain balanced",async()=>{
+ const call=fixture(),u={name:"QA",email:"portfolio-mapping-v2@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const z=await post(r,b);assert.equal(z.status,201,await z.clone().text());return (await z.json()).id;};
+ const root=await create("categories",{name:"Tabungan & Investasi",kind:"SAVING"}),sub=await create("categories",{name:"Pendidikan",kind:"SAVING",parent_id:root}),bank=await create("accounts",{name:"Bank",kind:"BANK"});
+ const ids={};for(const type of ["TABUNGAN","SAHAM","REKSA_DANA","EMAS","DEPOSITO","OBLIGASI","LAINNYA"])ids[type]=await create("portfolios",{name:type,portfolio_type:type,portfolio_category_id:sub,opening_balance:0,active:1});
+ const list=await read("portfolios");assert.equal(list.length,7);assert.ok(list.every(x=>x.opening_balance===0&&x.portfolio_category_id===sub));assert.equal(list.find(x=>x.id===ids.EMAS).kind,"INVESTMENT");
+ assert.equal((await post("portfolios",{name:"Invalid parent",portfolio_type:"EMAS",portfolio_category_id:root,opening_balance:0,active:1})).status,409);
+ const req={account_id:ids.EMAS,bank_id:bank,amount:100000,transaction_date:"2026-12-10",idempotency_key:crypto.randomUUID()};
+ const z=await post("asset-deposit",req);assert.equal(z.status,201,await z.clone().text());
+ const d=await read("plan-details?period=2026-12");assert.equal(d[0].category_id,sub);assert.equal(d[0].planned_amount,100000);
+ assert.equal((await read("transactions?period=2026-12"))[0].kind,"INVESTMENT_BUY");
+ assert.equal((await read("accounts?period=2026-12")).find(x=>x.id===ids.EMAS).balance,100000);
+ assert.equal((await call("portfolios/"+ids.EMAS,null,cookie,"DELETE")).status,409);
+ assert.equal((await read("master-usage/portfolios")).find(x=>x.id===ids.EMAS).can_delete,0);
 });

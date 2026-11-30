@@ -1,7 +1,9 @@
+import {deleteMaster} from './master-data.js';
 const types=['TABUNGAN','SAHAM','REKSA_DANA','EMAS','DEPOSITO','OBLIGASI','LAINNYA'];
 export async function portfolios({request,env,uid,json,route}){
  const db=env.DB,id=route.split('/')[1];
  if(request.method==='GET'&&!id)return json({data:(await db.prepare("SELECT id,name,kind,opening_balance,active,portfolio_type,portfolio_category_id,portfolio_notes FROM m_account WHERE user_id=? AND kind IN ('SAVING','INVESTMENT') ORDER BY name,id").bind(uid).all()).results});
+ if(request.method==='DELETE'&&id)return await deleteMaster({db,uid,resource:'portfolios',id,json});
  if(!['POST','PATCH'].includes(request.method)||!!id!==(request.method==='PATCH'))return json({error:'Metode tidak tersedia'},405);
  const b=await request.json().catch(()=>null);
  if(!b||typeof b.name!=='string'||!b.name.trim()||b.name.length>120||!types.includes(b.portfolio_type)||typeof b.portfolio_category_id!=='string'||!Number.isSafeInteger(b.opening_balance)||b.opening_balance<0||![0,1].includes(b.active)||typeof (b.portfolio_notes??'')!=='string'||(b.portfolio_notes??'').length>1000)return json({error:'Data portofolio tidak valid'},400);

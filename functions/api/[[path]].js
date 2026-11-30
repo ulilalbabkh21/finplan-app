@@ -1,6 +1,7 @@
 import {isCarryProtected,carryProtectedMessage} from '../../server/carry-protection.js';
 import {paymentFingerprint} from '../../server/payment-fingerprint.js';
 import { portfolios } from '../../server/portfolios.js';
+import { masterUsage,deleteMaster } from '../../server/master-data.js';
 import { assetAllocation } from '../../server/asset-allocation.js';
 import { allocation } from '../../server/allocation.js';
 import { debtPay } from '../../server/debt-pay.js';
@@ -30,6 +31,7 @@ export async function onRequest({request,env,params}){
 
 
  if(route==='settings'||route.startsWith('settings/'))return await settingsRoute({request,db:env.DB,uid,role:session.role,hash,route,json,system:{maintenance_enabled:session.maintenance_enabled,maintenance_message:session.maintenance_message,changed_on:session.changed_on}});
+ if(request.method==='GET'&&/^master-usage\/(categories|accounts|portfolios)$/.test(route))return await masterUsage({db:env.DB,uid,resource:route.split('/')[1],json});
  if(/^portfolios(?:\/[^/]+)?$/.test(route))return await portfolios({request,env,uid,json,route});
  if(route==='report-data')return await reportData({request,env,uid,json});
  if(route==='asset-deposit')return await assetDeposit({request,env,uid,json});
@@ -434,9 +436,7 @@ export async function onRequest({request,env,params}){
  if(rest.length||!['categories','accounts'].includes(resource))return json({error:'Not found'},404);
  const table=resource==='categories'?'m_category':'m_account';
  if(request.method==='DELETE'){
- if(!id)return json({error:'ID required'},400);
- const guard=resource==='categories'?' AND NOT EXISTS(SELECT 1 FROM m_category c WHERE c.user_id=m_category.user_id AND c.parent_id=m_category.id AND c.active=1)':'';const r=await env.DB.prepare('UPDATE '+table+' SET active=0,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=?'+guard).bind(uid,uid,id).run();
- return r.meta.changes?json({ok:true}):json({error:'Data tidak ditemukan atau masih memiliki subkategori aktif'},409);
+ return await deleteMaster({db:env.DB,uid,resource,id,json});
  }
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  let b;try{const raw=await request.text();if(raw.length>16000)return json({error:'Too large'},413);b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
