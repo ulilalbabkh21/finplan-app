@@ -2,7 +2,7 @@
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>finplan. | Financial Planning</title><link rel="stylesheet" href="/assets/css/core.css?v=20261129-report-security"><meta name="theme-color" content="#132b49"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/finplan-icon.svg" type="image/svg+xml"><script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(e=>console.warn('PWA registration failed',e)));}</script></head>
 <body><div id="app"><main style="padding:24px;font-family:system-ui"><h1>FINPLAN</h1><p id="startup-status" role="status">Memuat aplikasi…</p><button onclick="location.reload()">Muat ulang</button></main></div>
 <script type="module">
-import('/assets/js/app.js?v=20261130-debts-p5').catch(error=>{
+import('/assets/js/app.js?v=20261130-debts-p5-correction').catch(error=>{
  const status=document.getElementById('startup-status');
  if(status)status.textContent='Aplikasi gagal dimuat: '+error.message;
  console.error(error);

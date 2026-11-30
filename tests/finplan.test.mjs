@@ -248,6 +248,10 @@ test("debt settlement, split history and correction preserve balances",async()=>
  assert.equal((await post("obligation-payments",pay)).status,200);
  assert.equal((await post("obligation-payments",{...pay,idempotency_key:crypto.randomUUID()})).status,409);
  assert.equal((await read("obligation-splits"))[0].paid_amount,500);
+ assert.equal((await call("obligation-payments/"+tid,{amount:300,expected_amount:500},cookie,"PATCH")).status,200);
+ assert.equal((await read("obligation-splits"))[0].paid_amount,300);
+ assert.equal((await call("obligation-payments/"+tid,{amount:501,expected_amount:300},cookie,"PATCH")).status,409);
+ assert.equal((await call("obligation-payments/"+tid,{amount:200,expected_amount:500},cookie,"PATCH")).status,409);
  assert.equal((await read("obligations")).find(o=>o.id===id).paid_amount,0);
  assert.equal((await call("obligation-payments/"+tid,null,cookie,"DELETE")).status,200);
  assert.equal((await read("obligation-splits"))[0].paid_amount,0);
