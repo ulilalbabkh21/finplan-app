@@ -156,7 +156,7 @@ async function show() {
     const actions = {};
     const action = (key, label, fn) => {
       actions[key] = fn;
-      const glyph=({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","Hapus":"trash"}[label]);
+      const glyph=({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","+ Isi":"plus","Hapus":"trash"}[label]);
       return glyph?'<button type="button" class="master-icon standard-icon '+glyph+'" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon(glyph)+'</button>':btn(key,label);
     };
     const edit = (resource, x, fields, convert) =>
@@ -382,36 +382,21 @@ async function show() {
         if(defaults?.category_id&&validCats(kind.value).some(c=>c.id===defaults.category_id)){category.value=defaults.category_id;updatePos();if(defaults.plan_detail_id&&Array.from(detail.options).some(o=>o.value===defaults.plan_detail_id))detail.value=defaults.plan_detail_id;}
       };
       const obligations = id === "planning" ? await get("obligations") : [];
-      const detailEdit = (x) =>
-        edit(
-          "plan-details",
-          x,
-          (x
-            ? ""
-            : select(
-                "category_id",
-                "Kategori",
-                opt(cats.filter((c) => c.active)),
-              ) +
-              select("obligation_id", "Kewajiban terkait (opsional)", [
-                { id: "", name: "Tanpa kewajiban" },
-                ...obligations.filter(
-                  (o) => o.kind !== "RECEIVABLE" && o.status === "ACTIVE",
-                ),
-              ])) +
-            field(
-              "planned_amount",
-              "Anggaran",
-              "number",
-              x?.planned_amount ?? "",
-            ),
-          (v) => ({
-            ...v,
-            plan_id: p.id,
-            obligation_id: v.obligation_id || null,
-            planned_amount: num(v.planned_amount),
-          }),
-        );
+      const planBudgetDialog=(c,x)=>{
+        const available=planned("INCOME")+(p?.carry_amount||0);
+        const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
+        const remaining=available-allocated,old=x?.planned_amount||0,sign=c.kind==="INCOME"?1:-1;
+        const d=dialog((x?"Edit rencana ":"Rencana ")+c.name,
+          (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
+          '<label>Nominal anggaran (Rp)<input required name="planned_amount" type="number" min="0" step="1" inputmode="numeric" placeholder="Masukkan nominal"></label>'+
+          '<div class="plan-remaining"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div>',
+          v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount)}));
+        const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
+        input.addEventListener("input",()=>{const n=input.value===""?old:Number(input.value);out.textContent=rp(remaining+sign*(n-old));out.classList.toggle("negative",remaining+sign*(n-old)<0);});
+        input.focus();
+        return d;
+      };
+      const detailEdit=x=>planBudgetDialog(cats.find(c=>c.id===x.category_id),x);
       if (id === "dashboard") {
         const income = planned("INCOME"), carry = p?.carry_amount || 0;
         const allocated = details.reduce((n,d)=>n+d.planned_amount,0)-income;
@@ -439,23 +424,22 @@ async function show() {
           const ids=new Set([parent.id,...children.map(c=>c.id)]);
           const ds=details.filter(d=>ids.has(d.category_id));
           if(!parent.active&&!ds.length)return "";
-          const total=ds.reduce((n,d)=>n+d.planned_amount,0),used=ds.reduce((n,d)=>n+actual(d),0);
+          const total=ds.reduce((n,d)=>n+d.planned_amount,0);
           const entries=children.some(c=>c.active||ds.some(d=>d.category_id===c.id))?children:[parent];
           const list=entries.filter(c=>c.active||ds.some(d=>d.category_id===c.id)).map(c=>{
             const existing=ds.filter(d=>d.category_id===c.id);
-            const add=()=>dialog("Rencana "+c.name,field("planned_amount","Nominal anggaran","number",0),v=>api("plan-details","POST",{plan_id:p.id,category_id:c.id,planned_amount:num(v.planned_amount)}));
-            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+rp(x.planned_amount)+'</strong><small>Aktual '+rp(actual(x))+'</small><div class="plan-actions">'+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"")+(["INCOME","EXPENSE"].includes(c.kind)&&!x.obligation_id&&p.status!=="CLOSED"?action("record-"+x.id,"Realisasi",()=>txEdit(null,{kind:c.kind,category_id:c.id,plan_detail_id:x.id})):"")+'</div></div>').join(""):'<strong>'+rp(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
+            const add=()=>planBudgetDialog(c,null);
+            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+rp(x.planned_amount)+'</strong><div class="plan-actions">'+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"")+'</div></div>').join(""):'<strong>'+rp(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
           }).join("");
           const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+rp(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Edit",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
-          return '<details class="category-group plan-group" '+(parent.kind==="INCOME"?"open":"")+'><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos · Aktual '+rp(used)+'</small></div><div class="plan-group-total"><strong>'+rp(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
+          return '<details class="category-group plan-group" '+(parent.kind==="INCOME"?"open":"")+'><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small></div><div class="plan-group-total"><strong>'+rp(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
         content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
       }
       if (id === "planning") {
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
-        const used=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME").reduce((n,d)=>n+actual(d),0);
-        content=summaryCards([["Dana tersedia",available,"Pendapatan + dana bawaan"],["Total rencana",allocated,"Alokasi bulan ini"],["Belum dialokasikan",available-allocated,"Dana tersedia − rencana"],["Realisasi",used,"Aktual pos anggaran"]])+content;
+        content=summaryCards([["Dana tersedia",available,"Pendapatan + dana bawaan"],["Total rencana",allocated,"Alokasi bulan ini"],["Belum dialokasikan",available-allocated,"Dana tersedia − rencana"]])+content;
       }
       if (id === "planning" && p) {
         const eligible = cats.filter(
