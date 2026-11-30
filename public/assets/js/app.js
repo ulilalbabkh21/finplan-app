@@ -409,7 +409,7 @@ function budgetCalculator(input){
         const committed=current.reduce((n,t)=>n+t.amount,0);
         const validAccounts=planningAccounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
         const accountDefault=[c.id,c.parent_id].map(id=>planningDefaults.find(d=>d.category_id===id)?.account_id).find(id=>validAccounts.some(a=>a.id===id))||"";
-        let savedDetailId=x?.id||null;
+        let savedDetailId=x?.id||null;const savedPortions=[];
         const bankSection=c.kind==="INCOME"?"":'<section class="plan-bank-box"><div class="plan-bank-heading"><strong>Distribusi ke rekening</strong><small>Opsional · Tetapkan rekening tujuan bersama anggaran</small></div>'+
           (current.length?'<div class="plan-bank-existing"><small>Distribusi yang sudah tersimpan (ubah melalui rincian distribusi):</small>'+current.map(t=>'<div class="split"><span>'+esc(t.account_name)+' '+(t.transferred_on?'· Sudah transfer':'· Belum transfer')+'</span><strong>'+rp(t.amount)+'</strong></div>').join("")+'</div>':'')+
           (validAccounts.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(accountDefault&&!x?'checked':'')+'> Tentukan rekening tujuan sekarang</label><div class="plan-bank-controls" hidden><div class="plan-bank-rows"></div><button type="button" data-add-bank>Pecah ke rekening lain</button><div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Nominal dapat dibagi ke beberapa rekening, maksimal sejumlah sisa anggaran. Konfirmasi transfer dilakukan nanti per rekening.</small></div>':
@@ -433,11 +433,13 @@ function budgetCalculator(input){
               if(portions.reduce((n,z)=>n+z.amount,0)+committed>newAmount)throw Error("Total distribusi tidak boleh melebihi anggaran.");
             }
             const payload={plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:newAmount};
-            const result=await api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",payload);
+            const result=await api("plan-details"+(savedDetailId?"/"+savedDetailId:""),savedDetailId?"PATCH":"POST",payload);
             savedDetailId=savedDetailId||result.id;
             try {
               for(const portion of portions){
+                if(savedPortions.some(z=>z.account_id===portion.account_id&&z.amount===portion.amount))continue;
                 await api("distributions?period="+encodeURIComponent(period),"POST",{detail_id:savedDetailId,...portion});
+                savedPortions.push(portion);
               }
             }catch(err){
               // The budget and earlier rows may already be committed; never silently retry them.
@@ -452,6 +454,8 @@ function budgetCalculator(input){
           out.textContent=rp(remaining+sign*(n-old));
           out.classList.toggle("negative",remaining+sign*(n-old)<0);
           if(bankRows){
+            const auto=bankRows.querySelector('input[data-autofill="1"]');
+            if(auto){auto.value=String(Math.max(0,entered()-committed));formatMoneyInput(auto);}
             const used=[...bankRows.querySelectorAll(".plan-bank-row input")].reduce((v,i)=>v+(Number(moneyRaw(i.value))||0),0);
             const rest=entered()-committed-used;
             const label=d.querySelector("[data-bank-remainder]");
@@ -467,7 +471,8 @@ function budgetCalculator(input){
           bankRows.append(row);
           if(first&&accountDefault)row.querySelector("select").value=accountDefault;
           mountMoney(row.querySelector("input"));
-          row.querySelector("input").addEventListener("input",refresh);
+          row.querySelector("input").dataset.autofill=first?"1":"0";
+          row.querySelector("input").addEventListener("input",()=>{row.querySelector("input").dataset.autofill="0";refresh();});
           row.querySelector("[data-remove-bank]").onclick=()=>{row.remove();refresh();};
           refresh();
         };
