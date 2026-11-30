@@ -2,6 +2,7 @@ import { portfolios } from '../../server/portfolios.js';
 import { assetAllocation } from '../../server/asset-allocation.js';
 import { allocation } from '../../server/allocation.js';
 import { debtPay } from '../../server/debt-pay.js';
+import { assetDeposit } from '../../server/asset-deposit.js';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function onRequest({request,env,params}){
  if(!env.DB)return json({error:'Unavailable'},503);
@@ -21,6 +22,7 @@ export async function onRequest({request,env,params}){
 
 
  if(/^portfolios(?:\/[^/]+)?$/.test(route))return await portfolios({request,env,uid,json,route});
+ if(route==='asset-deposit')return await assetDeposit({request,env,uid,json});
  if(route==='asset-allocation')return await assetAllocation({request,env,uid,json});
  if(route==='mortgage-schedule'){
   if(request.method==='GET'){
@@ -268,7 +270,7 @@ export async function onRequest({request,env,params}){
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  let b;try{b=await request.json()}catch{return json({error:'Invalid JSON'},400)}
  if(!b||!['SAVING_DEPOSIT','SAVING_WITHDRAWAL','INVESTMENT_BUY','INVESTMENT_SELL'].includes(b.kind)||typeof b.account_id!=='string'||!Number.isSafeInteger(b.amount)||b.amount<=0||typeof b.idempotency_key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(b.idempotency_key)||typeof b.transaction_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.transaction_date)||!Number.isFinite(Date.parse(b.transaction_date))||new Date(b.transaction_date).toISOString().slice(0,10)!==b.transaction_date)return json({error:'Invalid asset transaction'},400);
- const db=env.DB,deposit=['SAVING_DEPOSIT','INVESTMENT_BUY'].includes(b.kind),accountKind=b.kind.startsWith('SAVING')?'SAVING':'INVESTMENT',cost=b.amount,detail=b.plan_detail_id??null,date=b.transaction_date;
+ const db=env.DB,deposit=['SAVING_DEPOSIT','INVESTMENT_BUY'].includes(b.kind),accountKind=b.kind.startsWith('SAVING')?'SAVING':'INVESTMENT',cost=b.kind==='INVESTMENT_SELL'?(b.cost_basis??b.amount):b.amount,detail=b.plan_detail_id??null,date=b.transaction_date;
  if(!Number.isSafeInteger(cost)||cost<=0||!deposit&&detail!==null||detail!==null&&typeof detail!=='string')return json({error:'Invalid cost or allocation'},400);
  const notes=b.notes??null;if(notes!==null&&(typeof notes!=='string'||notes.length>1000))return json({error:'Keterangan tidak valid'},400);
  const from=deposit?null:b.account_id,to=deposit?b.account_id:null,key=crypto.randomUUID();

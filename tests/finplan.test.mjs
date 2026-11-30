@@ -584,3 +584,25 @@ test("two credit card bills share category totals while preserving separate debt
  assert.equal((await read("plan-details?period=2026-11")).length,0);
  assert.equal((await post("card-pay",{...first,amount:1,idempotency_key:crypto.randomUUID()})).status,409);
 });
+
+test("portfolio deposits integrate future monthly plans, bank and shared category without duplicate payments",async()=>{
+ let db;const call=fixture(x=>{db=x}),u={name:"QA Asset",email:"asset-integrated@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const parent=await create("categories",{name:"QA Investasi",kind:"INVESTMENT",parent_id:null,sort_order:1});
+ const cat=await create("categories",{name:"QA Emas",kind:"INVESTMENT",parent_id:parent,sort_order:1});
+ const asset=await create("portfolios",{name:"Emas A",portfolio_type:"EMAS",portfolio_category_id:cat,opening_balance:0,active:1});
+ const asset2=await create("portfolios",{name:"Emas B",portfolio_type:"EMAS",portfolio_category_id:cat,opening_balance:0,active:1});
+ const bank=await create("accounts",{name:"QA Bank",kind:"BANK",opening_balance:10000000});
+ const body={account_id:asset,bank_id:bank,transaction_date:"2026-12-10",amount:1000000,idempotency_key:crypto.randomUUID()};
+ let res=await post("asset-deposit",body);assert.equal(res.status,201,await res.clone().text());assert.equal((await post("asset-deposit",body)).status,200);
+ res=await post("asset-deposit",{...body,account_id:asset2,amount:500000,idempotency_key:crypto.randomUUID()});assert.equal(res.status,201,await res.clone().text());
+ const rows=await read("plan-details?period=2026-12");assert.equal(rows.length,1);assert.equal(rows[0].planned_amount,1500000);
+ const accounts=await read("accounts?period=2026-12");assert.equal(accounts.find(a=>a.id===asset).balance,1000000);assert.equal(accounts.find(a=>a.id===asset2).balance,500000);assert.equal(accounts.find(a=>a.id===bank).balance,10000000);
+ assert.equal((await read("distributions?period=2026-12")).reduce((n,d)=>n+d.amount,0),1500000);assert.equal((await read("plan-details?period=2026-11")).length,0);
+ const sale={kind:"INVESTMENT_SELL",account_id:asset,transaction_date:"2027-01-10",amount:600000,cost_basis:400000,idempotency_key:crypto.randomUUID()};
+ res=await post("asset-transactions",sale);assert.equal(res.status,201,await res.clone().text());assert.equal((await read("accounts?period=2027-01")).find(a=>a.id===asset).balance,600000);
+ db.prepare("UPDATE t_monthly_plan SET status='CLOSED' WHERE id=?").run(rows[0].plan_id);
+ assert.equal((await post("asset-deposit",{...body,idempotency_key:crypto.randomUUID()})).status,409);
+});

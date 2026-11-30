@@ -611,3 +611,31 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 [data-module="planning"] .plan-subgroup[open]>summary>.ico{transform:rotate(90deg)}
 [data-module="planning"] .plan-subgroup-body{margin:0 6px 8px;padding:0 8px;background:#f4f7fb;border-radius:8px}
 @media(max-width:430px){[data-module="planning"] .plan-subgroup>summary{padding:8px 4px;gap:5px}[data-module="planning"] .plan-subgroup>summary>strong{font-size:12px}}
+
+/* Portfolio dashboard */
+[data-module="savings"] .asset-hero{background:linear-gradient(118deg,#102b50,#24548b);border-radius:18px;color:#fff}
+.asset-hero .split{display:flex;justify-content:space-between;align-items:center}
+.asset-hero [data-asset-eye]{color:#fff;background:#ffffff15;border:0;min-width:40px;min-height:40px}
+.asset-hero>div:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.asset-hero>div:last-child>span:last-child{grid-column:1/-1}
+.asset-chart{display:flex;align-items:center;gap:16px}
+.asset-ring{position:relative;width:clamp(130px,35%,210px);flex:none;aspect-ratio:1}
+.asset-ring svg{width:100%;height:100%}
+.asset-ring>div{position:absolute;inset:22%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.asset-ring>div small{font-size:11px;color:#64748b}
+.asset-ring>div strong{font-size:clamp(10px,2vw,14px);overflow-wrap:anywhere}
+.asset-legend{flex:1;display:grid;gap:10px;min-width:0}
+.asset-legend>div{display:flex;align-items:center;gap:8px;font-size:13px}
+.asset-legend i{width:10px;height:10px;border-radius:3px;flex:none}
+.asset-legend strong{margin-left:auto}
+.asset-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.asset-toolbar button,.asset-toolbar a,.asset-toolbar select{min-height:42px;border-radius:9px;padding:9px 12px}
+.asset-toolbar button{background:#173b70;color:#fff;font-weight:600}
+.asset-toolbar a{border:1px solid #dce5ef;text-decoration:none;display:flex;align-items:center;color:#173b70}
+.asset-toolbar select{border:1px solid #dce5ef;background:#fff;color:#173458}
+.asset-compact{padding:12px;margin:0 0 8px;border-radius:12px;gap:8px}
+.asset-card-actions{display:flex;gap:8px;border-top:1px solid #e3eaf3;padding-top:8px}
+.asset-card-actions button{flex:1;min-height:44px;border-radius:9px;background:#173b70;color:#fff;font-weight:600}
+.asset-card-actions button+button{background:#fff;color:#173b70;border:1px solid #dce5ef}
+.asset-plan-note{color:#64748b;font-size:12px}
+@media(max-width:460px){.asset-chart{gap:8px}.asset-legend>div{font-size:11px}.asset-toolbar button{width:100%}.asset-toolbar select{flex:1}.asset-compact{padding:10px}}
