@@ -456,3 +456,86 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .asset-alloc-row[data-mode="MANUAL"] .asset-alloc-result strong{color:#176648}
 .asset-alloc-row[data-ready="0"]{opacity:.8}
 @media(max-width:640px){.asset-alloc-tablehead{display:none}.asset-alloc-dialog .asset-alloc-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.asset-alloc-name{grid-column:1/-1}.asset-alloc-result{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e2eaf4;padding-top:7px}.asset-alloc-dialog .asset-alloc-row label>span{font-size:11px}}
+
+/* Monthly planning – compact, responsive presentation; scoped to this page and its budget dialog. */
+[data-module="planning"]{gap:14px;min-width:0}
+[data-module="planning"] header{align-items:center;gap:12px;flex-wrap:wrap}
+[data-module="planning"] header h1{font-size:clamp(23px,3vw,30px);letter-spacing:-.035em}
+[data-module="planning"] header .period{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#173b70;border:1px solid #d6e1ef;border-radius:11px;min-height:44px;box-shadow:0 2px 6px #173b7008}
+[data-module="planning"] .balance{background:linear-gradient(118deg,#102b50,#24548b);border-radius:18px;padding:clamp(16px,3vw,24px);gap:9px;color:white}
+[data-module="planning"] .balance>.amount{font-size:clamp(24px,4vw,36px);letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+[data-module="planning"] .overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+[data-module="planning"] .overview-metrics .metric{background:#ffffff12;border:1px solid #ffffff24;border-radius:12px;padding:10px 12px;min-width:0;gap:4px}
+[data-module="planning"] .overview-metrics .metric:after{display:none}
+[data-module="planning"] .overview-metrics .metric small{font-size:12px;color:#dce8fa}
+[data-module="planning"] .overview-metrics .metric strong{font-size:clamp(14px,2vw,22px);color:#fff;font-variant-numeric:tabular-nums}
+[data-module="planning"] .panel{padding:clamp(12px,2vw,20px);gap:9px;border:1px solid #dce5ef;border-radius:16px;min-width:0;box-shadow:0 2px 8px #1c355308}
+[data-module="planning"] .panel h2{font-size:17px;color:#173458;letter-spacing:-.02em}
+[data-module="planning"] .panel>.muted{font-size:12px;color:#60718a}
+[data-module="planning"] .category-list{gap:9px;margin-top:3px}
+[data-module="planning"] .category-group{border:1px solid #dce5f0;border-radius:12px;background:#fff;min-width:0}
+[data-module="planning"] .category-group>summary{padding:11px 12px;min-height:54px;background:#f2f6fb;gap:10px;color:#193b69}
+[data-module="planning"] .category-group>summary:hover{background:#e8f0fa}
+[data-module="planning"] .category-group[open]>summary{background:#e7eff9;border-bottom:1px solid #dce5f0}
+[data-module="planning"] .category-group>summary:focus-visible,[data-module="planning"] button:focus-visible,[data-module="planning"] a:focus-visible{outline:2px solid #3267b5;outline-offset:-2px}
+[data-module="planning"] .plan-group summary>div:first-child{min-width:0;overflow-wrap:anywhere}
+[data-module="planning"] .plan-group summary strong{font-size:14px;font-weight:700}
+[data-module="planning"] .plan-group summary small{font-size:11px;margin-top:2px;color:#62738b}
+[data-module="planning"] .plan-group-total{flex-shrink:0;gap:7px}
+[data-module="planning"] .plan-group-total strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+[data-module="planning"] .plan-group-total .ico{width:17px;height:17px;transition:transform .15s}
+[data-module="planning"] .plan-group[open] .plan-group-total .ico{transform:rotate(90deg)}
+[data-module="planning"] .category-body{padding:0 12px}
+[data-module="planning"] .plan-group .plan-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-height:62px;padding:8px 0;border-bottom:1px solid #e7edf4}
+[data-module="planning"] .plan-group .plan-line:last-child{border-bottom:0}
+[data-module="planning"] .plan-group .plan-line>div:first-child{min-width:0;overflow-wrap:anywhere}
+[data-module="planning"] .plan-group .plan-line>div:first-child strong{font-size:14px;color:#203b60;font-weight:650}
+[data-module="planning"] .plan-group .plan-line small{font-size:11px;color:#62738b;line-height:1.35;margin-top:3px}
+[data-module="planning"] .plan-group .plan-values{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;text-align:right}
+[data-module="planning"] .plan-group .plan-values:has(>div){display:grid;gap:5px}
+[data-module="planning"] .plan-group .plan-values>div{display:grid;grid-template-columns:auto minmax(92px,auto);align-items:center;gap:3px 8px}
+[data-module="planning"] .plan-group .plan-values>div>small{grid-column:1/-1;text-align:right;overflow-wrap:anywhere;max-width:230px;justify-self:end}
+[data-module="planning"] .plan-group .plan-values>div>.plan-actions{grid-column:2;grid-row:1;align-self:center}
+[data-module="planning"] .plan-group .plan-values strong{font-size:14px;color:#173458;white-space:nowrap;font-variant-numeric:tabular-nums}
+[data-module="planning"] .plan-group .plan-actions{margin:0;gap:5px;flex-wrap:nowrap;min-width:0}
+[data-module="planning"] .plan-group .plan-line button.standard-icon{width:44px!important;height:44px;min-height:44px;flex:0 0 44px!important;border-radius:9px}
+[data-module="planning"] .plan-group .plan-line button.plus{background:#edf4fd!important;border-color:#d4e2f4}
+[data-module="planning"] .plan-group .plan-line button.trash{background:#fff!important;border-color:#f0dfe2}
+[data-module="planning"] .plan-group .plan-line button.trash:hover{background:#fff1f2!important}
+[data-module="planning"] .panel>.split{padding:7px 0;border-bottom:1px solid #e7edf4;font-size:13px;flex-wrap:wrap}
+[data-module="planning"] .panel>.split strong{font-variant-numeric:tabular-nums;color:#173458}
+[data-module="planning"] .quick-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px;margin-top:4px}
+[data-module="planning"] .quick-actions a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;min-height:44px;border:1px solid #dce6f2;border-radius:10px;background:#eef4fc;color:#173b70;font-size:13px;text-decoration:none}
+[data-module="planning"] .quick-actions a::after{content:"›";font-size:20px;line-height:1;color:#53759b}
+[data-module="planning"] .quick-actions a:hover{background:#e2edf9}
+.fin-dialog:has([data-calc]){width:min(560px,calc(100vw - 24px));max-height:90dvh;padding:clamp(14px,3vw,22px);border-radius:18px}
+.fin-dialog:has([data-calc]) form{gap:12px}
+.fin-dialog:has([data-calc]) h2{font-size:20px;letter-spacing:-.025em;color:#173458}
+.fin-dialog:has([data-calc]) label:has([name="planned_amount"]){background:#f5f8fc;border:1px solid #dce5f0;padding:12px}
+.fin-dialog:has([data-calc]) [name="planned_amount"]{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums;min-width:0}
+.fin-dialog:has([data-calc]) [data-calc]{background:#173b70;color:#fff;min-width:44px;min-height:44px;border-radius:10px}
+.fin-dialog:has([data-calc]) .plan-bank-box{margin-top:0;background:#f8faff}
+.fin-dialog:has([data-calc]) .actions button{min-height:44px}
+.fin-dialog:has([data-calc]) .actions [data-cancel]{background:#fff;color:#173b70;border:1px solid #d6e1ef}
+@media(max-width:760px){
+ [data-module="planning"]{gap:12px}
+ [data-module="planning"] header{gap:9px}
+ [data-module="planning"] header .period{font-size:12px;padding:9px;max-width:100%}
+ [data-module="planning"] .plan-group .plan-line{gap:8px;padding:7px 0;min-height:60px}
+ [data-module="planning"] .plan-group .plan-line>div:first-child strong,[data-module="planning"] .plan-group .plan-values strong{font-size:13px}
+ [data-module="planning"] .plan-group .plan-values>div{grid-template-columns:auto auto;gap:3px 6px}
+ [data-module="planning"] .plan-group .plan-actions{gap:4px}
+ [data-module="planning"] .plan-group .plan-line button.standard-icon{width:44px!important;height:44px;flex-basis:44px!important}
+ [data-module="planning"] .category-body{padding:0 9px}
+}
+@media(max-width:430px){
+ [data-module="planning"] .plan-group summary{padding:10px;gap:6px}
+ [data-module="planning"] .plan-group summary strong{font-size:13px}
+ [data-module="planning"] .plan-group .plan-values>div{grid-template-columns:auto;justify-items:end}
+ [data-module="planning"] .plan-group .plan-values>div>.plan-actions{grid-column:1;grid-row:auto}
+ [data-module="planning"] .plan-group .plan-values>div>small{max-width:150px}
+ [data-module="planning"] .plan-group .plan-line{min-height:56px;gap:8px}
+ [data-module="planning"] .overview-metrics .metric{padding:9px}
+ [data-module="planning"] .overview-metrics .metric small{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){[data-module="planning"] .plan-group-total .ico{transition:none}}
