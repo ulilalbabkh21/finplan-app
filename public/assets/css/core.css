@@ -432,3 +432,27 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .kpr-old-input summary{cursor:pointer;font-weight:650;color:#173b70}
 .kpr-old-input[open] summary{margin-bottom:10px}
 @media(max-width:560px){.kpr-direct-pay .kpr-compact-note{align-items:center}.kpr-direct-pay .kpr-compact-note p{text-align:left}}
+
+/* Compact allocation worksheet; one row per portfolio */
+.fin-dialog.asset-alloc-dialog{width:min(920px,calc(100vw - 24px));max-width:920px}
+.asset-alloc-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.asset-alloc-top>div{background:#eaf1fa;border:1px solid #dce5f1;border-radius:12px;padding:10px 12px;min-width:0}
+.asset-alloc-top small{display:block;font-size:12px;color:#49627d}
+.asset-alloc-top strong{display:block;color:#173b69;font-size:clamp(14px,2.5vw,21px);margin-top:4px;overflow-wrap:anywhere}
+.asset-alloc-tablehead,.asset-alloc-dialog .asset-alloc-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:10px}
+.asset-alloc-tablehead{font-size:12px;font-weight:650;color:#57708c;padding:0 10px}
+.asset-alloc-dialog .asset-alloc-row{padding:10px;background:#f8faff}
+.asset-alloc-name,.asset-alloc-result{min-width:0;overflow-wrap:anywhere}
+.asset-alloc-name strong{display:block;color:#173b69;font-size:14px}
+.asset-alloc-name small,.asset-alloc-result small{display:block;color:#64748b;font-size:11px;line-height:1.35}
+.asset-alloc-name a{display:block;font-size:11px;margin-top:3px}
+.asset-alloc-dialog .asset-alloc-row label{padding:0;background:transparent;margin:0}
+.asset-alloc-dialog .asset-alloc-row label>span{display:block;font-size:11px;margin-bottom:4px}
+.asset-alloc-dialog .asset-alloc-row input,.asset-alloc-dialog .asset-alloc-row select{min-width:0;width:100%;min-height:42px;padding:8px;font-size:13px}
+.asset-alloc-dialog .asset-alloc-row .budget-input{min-width:0;gap:4px}
+.asset-alloc-dialog .asset-alloc-row .budget-input button{min-width:36px;width:36px;padding:5px}
+.asset-alloc-result{text-align:right;font-variant-numeric:tabular-nums}
+.asset-alloc-result strong{color:#173b69;font-size:14px}
+.asset-alloc-row[data-mode="MANUAL"] .asset-alloc-result strong{color:#176648}
+.asset-alloc-row[data-ready="0"]{opacity:.8}
+@media(max-width:640px){.asset-alloc-tablehead{display:none}.asset-alloc-dialog .asset-alloc-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.asset-alloc-name{grid-column:1/-1}.asset-alloc-result{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e2eaf4;padding-top:7px}.asset-alloc-dialog .asset-alloc-row label>span{font-size:11px}}
