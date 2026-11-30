@@ -6,6 +6,13 @@ async function derive(p,s){const k=await crypto.subtle.importKey('raw',new TextE
 async function digest(t){return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))}
 export async function onRequest({request,env,params,waitUntil}){
  if(!env.DB)return json({error:'Unavailable'},503);
+ const actionName=Array.isArray(params.action)?params.action.join('/'):params.action;
+ if(request.method==='GET'&&actionName==='me'){
+ try{const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
+ if(!t)return json({error:'Silakan login.'},401);
+ const u=await env.DB.prepare("SELECT u.id,u.name,u.email,u.role,u.email_verified_on FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND datetime(t.expires_on)>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
+ return u?json({user:u}):json({error:'Silakan login.'},401);}catch{return json({error:'Layanan tidak tersedia.'},503);}
+ }
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
  if(request.headers.get('Origin')!==new URL(request.url).origin)return json({error:'Invalid origin'},403);
  const action=Array.isArray(params.action)?params.action.join('/'):params.action,db=env.DB;
@@ -38,9 +45,17 @@ export async function onRequest({request,env,params,waitUntil}){
  return json({ok:true},201);
  }
  if(action!=='login')return json({error:'Not found'},404);
- const u=await db.prepare("SELECT id,password_hash,name FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
+ const u=await db.prepare("SELECT id,password_hash,name,failed_attempts,locked_until FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
+ const now=Math.floor(Date.now()/1000);
+ if(u&&u.locked_until>now)return json({error:'Akun terkunci sementara. Coba lagi dalam 15 menit.'},429);
  const [salt,expected]=(u?.password_hash||'00000000000000000000000000000000:').split(':');const actual=await derive(b.password,salt);let diff=actual.length^expected.length;for(let i=0;i<actual.length;i++)diff|=actual.charCodeAt(i)^(expected.charCodeAt(i)||0);
- if(!u||diff)return json({error:'Invalid credentials'},401);
+ if(!u||diff){
+ if(u)await db.prepare("UPDATE m_user SET failed_attempts=CASE WHEN locked_until>0 AND locked_until<=? THEN 1 ELSE failed_attempts+1 END,locked_until=CASE WHEN locked_until>0 AND locked_until<=? THEN 0 WHEN failed_attempts+1>=5 THEN ? ELSE locked_until END WHERE id=? AND locked_until<=?").bind(now,now,now+900,u.id,now).run();
+ return json({error:'Email atau password salah.'},401);
+ }
+ await db.prepare("UPDATE m_user SET failed_attempts=0,locked_until=0 WHERE id=? AND locked_until<=?").bind(u.id,now).run();
+ const fresh=await db.prepare("SELECT locked_until,password_hash FROM m_user WHERE id=? AND status='ACTIVE'").bind(u.id).first();
+ if(!fresh||fresh.password_hash!==u.password_hash||fresh.locked_until>now)return json({error:'Silakan coba login kembali.'},429);
  const token=hex(crypto.getRandomValues(new Uint8Array(32)));
  await db.prepare("INSERT INTO s_auth_token(id,user_id,token_hash,kind,expires_on,created_by,changed_by) VALUES(?,?,?,'SESSION',datetime('now','+1 day'),?,?)").bind(crypto.randomUUID(),u.id,await digest(token),u.id,u.id).run();
  return json({ok:true,name:u.name},200,{'Set-Cookie':'finplan_session='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400'});
