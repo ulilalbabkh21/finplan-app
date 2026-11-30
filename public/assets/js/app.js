@@ -118,6 +118,35 @@ function mountMoney(el){
  el.type="text";el.inputMode="text";el.removeAttribute("pattern");el.removeAttribute("min");el.removeAttribute("step");
  formatMoneyInput(el);el.addEventListener("input",()=>formatMoneyInput(el));
 }
+      function calculatorState(initial=0){
+ let current=String(initial),stored=null,op=null,fresh=true;
+ const round=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER/100?String(Math.round((n+Math.sign(n)*Number.EPSILON)*100)/100):"Error";
+ const compute=()=>{if(op===null||stored===null||fresh)return;const n=Number(current);current=round(op==="+"?stored+n:op==="−"?stored-n:op==="×"?stored*n:n===0?NaN:stored/n);stored=null;op=null;fresh=true};
+ return {get value(){return current},get expression(){return op===null?"":stored+" "+op},press(k){
+ if(k==="AC"){current="0";stored=null;op=null;fresh=true}
+ else if(k==="⌫"){if(!fresh)current=current.slice(0,-1)||"0"}
+ else if(k==="%"){if(current==="Error")return;const n=Number(current);current=round(op==="+"||op==="−"?stored*n/100:n/100);fresh=false}
+ else if(k==="="||k==="Simpan"){compute()}
+ else if(["+","−","×","÷"].includes(k)){if(current==="Error")return;compute();if(current==="Error")return;stored=Number(current);op=k;fresh=true}
+ else {if(fresh||current==="Error"){current="0";fresh=false}if(k===","){if(!current.includes("."))current+="."}else if(current.length<16)current=current==="0"?k:current+k}
+ }};
+}
+function budgetCalculator(input){
+ const d=document.createElement("dialog");d.className="fin-dialog budget-calculator";
+ const state=calculatorState(input.value?Number(moneyRaw(input.value)):0);
+ d.innerHTML='<div class="calc-head"><h2>Kalkulator</h2><button type="button" data-close aria-label="Tutup">×</button></div><div class="calc-screen"><small data-expression></small><output aria-live="polite" class="calc-display"></output></div><div class="calc-grid">'+["AC","⌫","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",",","="].map(k=>'<button type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><div class="calc-footer"><button type="button" data-cancel>Batal</button><button type="button" data-key="Simpan">Simpan</button></div>';
+ const format=v=>{const [whole,frac]=String(v).split(".");return whole.replace(/\B(?=(\d{3})+(?!\d))/g,".")+(frac!==undefined?","+frac:"")};
+ const draw=()=>{d.querySelector("output").textContent=format(state.value);d.querySelector("[data-expression]").textContent=state.expression};
+ d.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{const k=b.dataset.key;state.press(k);draw();if(k==="Simpan"){const n=Number(state.value);if(!Number.isFinite(n)||n<0)return;input.value=state.value.replace(".",",");input.dispatchEvent(new Event("input",{bubbles:true}));d.close()}});
+ d.querySelectorAll("[data-close],[data-cancel]").forEach(b=>b.onclick=()=>d.close());d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
+}
+
+function debtCalculator(input){
+ if(!input||input.dataset.debtCalc)return;
+ input.dataset.debtCalc="1";mountMoney(input);
+ const wrap=document.createElement("div");wrap.className="budget-input";input.before(wrap);wrap.append(input);
+ const b=document.createElement("button");b.type="button";b.textContent="▦";b.title="Kalkulator";b.setAttribute("aria-label","Kalkulator");wrap.append(b);b.onclick=()=>budgetCalculator(input);
+}
 function dialog(title, fields, submit) {
   const d = document.createElement("dialog");
   d.className = "fin-dialog";
@@ -193,7 +222,21 @@ async function show() {
       );
     let content = "";
     const remainingDebt=o=>Math.max(0,o.principal-(o.installment_amount||0)*(o.opening_paid_installments||0)-(o.paid_amount||0));
-    const debtInstallment=o=>Math.min(remainingDebt(o),o.installment_amount?o.installment_amount-((o.paid_amount||0)%o.installment_amount):remainingDebt(o));
+    const debtInstallment=o=>{
+      const left=remainingDebt(o),a=o.installment_amount;
+      if(!a||!o.tenor)return left;
+      const paid=(o.opening_paid_installments||0)*a+(o.paid_amount||0);
+      return paid>=(o.tenor-1)*a?left:Math.min(left,a-(paid%a));
+    };
+    function splitSummary(items,total){
+      if(!items.length||!Number.isSafeInteger(total)||total<0)return "";
+      const full=items.reduce((n,x)=>n+BigInt(x.amount),0n);if(!full)return "";
+      let cumulative=0n,previous=0n;const people=new Map();
+      for(const x of items){cumulative+=BigInt(x.amount);const next=BigInt(total)*cumulative/full;const v=Number(next-previous);previous=next;
+        const key=x.participant_name.trim().toLocaleLowerCase("id-ID"),old=people.get(key)||{name:x.participant_name,amount:0,rows:[]};
+        old.amount+=v;old.rows.push({name:x.description||"Tagihan",amount:v});people.set(key,old);}
+      return '<details class="category-group"><summary><strong>Rincian pembagian · '+people.size+' orang</strong><span>'+rp(total)+'</span></summary><div class="category-body">'+[...people.values()].map(x=>'<div class="plan-line"><div><strong>'+esc(x.name)+'</strong>'+x.rows.map(r=>'<small>'+esc(r.name)+' · '+rp(r.amount)+'</small>').join("")+'</div><strong>'+rp(x.amount)+'</strong></div>').join("")+'</div></details>';
+    }
     function payDebt(o,positions,plan,selected){
       const receipt=o.kind==="RECEIVABLE",left=remainingDebt(o);
       const eligible=positions.filter(d=>d.obligation_id===o.id||!d.obligation_id&&cats.find(c=>c.id===d.category_id)?.kind==="OBLIGATION");
@@ -210,7 +253,7 @@ async function show() {
       const date=d.querySelector("[name=transaction_date]"),amount=d.querySelector("[name=amount]"),planBox=d.querySelector("[data-debt-plan]"),preview=d.querySelector("[data-debt-preview]");
       const sync=()=>{if(planBox){const sel=planBox.querySelector("select");planBox.hidden=date.value.slice(0,7)!==period||plan?.status==="CLOSED";sel.disabled=planBox.hidden;if(planBox.hidden)sel.value="";}
         const value=Number(moneyRaw(amount.value));preview.textContent="Sisa setelah pembayaran: "+rp(Math.max(0,left-(Number.isFinite(value)?value:0)));};
-      date.addEventListener("change",sync);amount.addEventListener("input",sync);sync();
+      debtCalculator(amount);date.addEventListener("change",sync);amount.addEventListener("input",sync);sync();
       return d;
     }
     const catName = (id) => cats.find((c) => c.id === id)?.name || "—";
@@ -452,34 +495,13 @@ async function show() {
         if(defaults?.category_id&&validCats(kind.value).some(c=>c.id===defaults.category_id)){category.value=defaults.category_id;updatePos();if(defaults.plan_detail_id&&Array.from(detail.options).some(o=>o.value===defaults.plan_detail_id))detail.value=defaults.plan_detail_id;}
       };
       const obligations = id === "planning" ? await get("obligations") : [];
+      const planningBillItems=id==="planning"?await get("bill-items"):[];
       const previousPeriod=()=>{const [y,m]=period.split("-").map(Number);return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0")};
       const previousDetails=id==="planning"?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
       const planningAccounts=id==="planning"?await get("accounts"):[];
       const planningDistributions=id==="planning"?await get("distributions"):[];
       const planningDefaults=id==="planning"?await get("distribution-defaults"):[];
 
-      function calculatorState(initial=0){
- let current=String(initial),stored=null,op=null,fresh=true;
- const round=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER/100?String(Math.round((n+Math.sign(n)*Number.EPSILON)*100)/100):"Error";
- const compute=()=>{if(op===null||stored===null||fresh)return;const n=Number(current);current=round(op==="+"?stored+n:op==="−"?stored-n:op==="×"?stored*n:n===0?NaN:stored/n);stored=null;op=null;fresh=true};
- return {get value(){return current},get expression(){return op===null?"":stored+" "+op},press(k){
- if(k==="AC"){current="0";stored=null;op=null;fresh=true}
- else if(k==="⌫"){if(!fresh)current=current.slice(0,-1)||"0"}
- else if(k==="%"){if(current==="Error")return;const n=Number(current);current=round(op==="+"||op==="−"?stored*n/100:n/100);fresh=false}
- else if(k==="="||k==="Simpan"){compute()}
- else if(["+","−","×","÷"].includes(k)){if(current==="Error")return;compute();if(current==="Error")return;stored=Number(current);op=k;fresh=true}
- else {if(fresh||current==="Error"){current="0";fresh=false}if(k===","){if(!current.includes("."))current+="."}else if(current.length<16)current=current==="0"?k:current+k}
- }};
-}
-function budgetCalculator(input){
- const d=document.createElement("dialog");d.className="fin-dialog budget-calculator";
- const state=calculatorState(input.value?Number(moneyRaw(input.value)):0);
- d.innerHTML='<div class="calc-head"><h2>Kalkulator</h2><button type="button" data-close aria-label="Tutup">×</button></div><div class="calc-screen"><small data-expression></small><output aria-live="polite" class="calc-display"></output></div><div class="calc-grid">'+["AC","⌫","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",",","="].map(k=>'<button type="button" data-key="'+k+'">'+k+'</button>').join("")+'</div><div class="calc-footer"><button type="button" data-cancel>Batal</button><button type="button" data-key="Simpan">Simpan</button></div>';
- const format=v=>{const [whole,frac]=String(v).split(".");return whole.replace(/\B(?=(\d{3})+(?!\d))/g,".")+(frac!==undefined?","+frac:"")};
- const draw=()=>{d.querySelector("output").textContent=format(state.value);d.querySelector("[data-expression]").textContent=state.expression};
- d.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>{const k=b.dataset.key;state.press(k);draw();if(k==="Simpan"){const n=Number(state.value);if(!Number.isFinite(n)||n<0)return;input.value=state.value.replace(".",",");input.dispatchEvent(new Event("input",{bubbles:true}));d.close()}});
- d.querySelectorAll("[data-close],[data-cancel]").forEach(b=>b.onclick=()=>d.close());d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
-}
       const planBudgetDialog=(c,x)=>{
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
@@ -650,7 +672,7 @@ function budgetCalculator(input){
               (o) =>
                 esc(o.name) +
                 " · " +
-                rp(o.remaining) +
+                rp(o.remaining) + splitSummary(planningBillItems.filter(x=>x.obligation_id===o.id),o.remaining) +
                 (eligible.length
                   ? action("suggest-" + o.id, "Tambahkan ke rencana", () =>
                       dialog(
@@ -676,7 +698,7 @@ function budgetCalculator(input){
           );
 
         const linkedDebts=details.filter(d=>d.obligation_id).map(d=>({d,o:obligations.find(o=>o.id===d.obligation_id)})).filter(({o})=>o&&o.kind!=="KPR"&&o.kind!=="RECEIVABLE");
-        if(linkedDebts.length)content+=panel("Pembayaran kewajiban",rows(linkedDebts,({d,o})=>'<div><strong>'+esc(o.name)+'</strong><small>Rencana '+rp(d.planned_amount)+' · Realisasi '+rp(actual(d))+' · Sisa hutang '+rp(remainingDebt(o))+'</small></div>'+(p.status!=="CLOSED"&&o.status==="ACTIVE"&&remainingDebt(o)>0?action("plan-pay-"+d.id,"Bayar",()=>payDebt(o,details,p,d)):"")));
+        if(linkedDebts.length)content+=panel("Pembayaran kewajiban",rows(linkedDebts,({d,o})=>'<div><strong>'+esc(o.name)+'</strong><small>Rencana '+rp(d.planned_amount)+' · Realisasi '+rp(actual(d))+' · Sisa hutang '+rp(remainingDebt(o))+'</small></div>'+splitSummary(planningBillItems.filter(x=>x.obligation_id===o.id),d.planned_amount)+(p.status!=="CLOSED"&&o.status==="ACTIVE"&&remainingDebt(o)>0?action("plan-pay-"+d.id,"Bayar",()=>payDebt(o,details,p,d)):"")));
         const source = await get("carry");
         content += panel(
           "Sisa bulan sebelumnya",
@@ -788,8 +810,46 @@ function budgetCalculator(input){
       const nextInstallment=x=>{const done=new Set(installments.filter(t=>t.obligation_id===x.id&&t.paid_amount>=x.installment_amount).map(t=>t.installment_no));let n=x.opening_paid_installments+1;while(n<=x.tenor&&done.has(n))n++;return n<=x.tenor?n:null;};
       const installmentLeft=(x,n)=>Math.max(0,x.installment_amount-(installments.find(t=>t.obligation_id===x.id&&t.installment_no===n)?.paid_amount||0));
       const splits=id==="debts"?await get("obligation-splits"):[];
+      const billItems=id==="debts"?await get("bill-items"):[];
       const debtRemaining=remainingDebt;
       const form = (x, preset) => {
+        if(id==="debts"){
+          const labels={DEBT:"Hutang",CREDIT_CARD:"Kartu kredit",RECEIVABLE:"Piutang"};
+          const kind=x?.kind||preset||"DEBT";
+          const existing=billItems.filter(r=>r.obligation_id===x?.id);
+          const el=dialog(x?"Edit "+labels[kind]:"Tambah "+labels[kind],
+            (x||preset?'<p class="muted">'+esc(labels[kind])+'</p>':select("kind","Jenis",Object.entries(labels).map(([id,name])=>({id,name})),kind))+
+            field("name","Nama","text",x?.name||"")+
+            field("principal","Total cicilan / tagihan (Rp)","number",x?.principal??"")+
+            field("tenor","Tenor (bulan, 0 = bayar sekaligus)","number",x?.tenor??0)+
+            '<div data-monthly>'+field("installment_amount","Nominal cicilan per bulan (Rp)","number",x?.installment_amount??"")+'<small data-last></small></div>'+
+            '<label>Jatuh tempo / cicilan pertama<input required type="date" name="due_date" value="'+esc(x?.due_date||(!x?period+"-01":""))+'"></label>'+
+            '<details><summary>Informasi tambahan</summary>'+field("opening_paid_installments","Cicilan awal terbayar","number",x?.opening_paid_installments??0)+'</details>'+
+            '<label>Keterangan<textarea name="notes" maxlength="1000">'+esc(x?.notes||"")+'</textarea></label>'+
+            (!x?'<fieldset data-bill hidden><legend>Split bill (opsional)</legend><small>Rincian dalam satu tagihan, tidak otomatis menjadi piutang.</small><div data-bill-rows></div><button type="button" data-bill-add>+ Tambah rincian</button><p data-bill-total></p><button type="button" data-use-total>Gunakan total rincian</button></fieldset>':splitSummary(existing,x.principal)),
+            v=>{
+              const k=x?.kind||preset||v.kind||kind,tenor=num(v.tenor),total=num(v.principal),monthly=tenor?num(v.installment_amount):null,opening=tenor?num(v.opening_paid_installments):0;
+              if(total<=0||tenor>600||tenor&&(!monthly||monthly*(tenor-1)>=total||!v.due_date||opening>tenor))throw Error("Periksa total, tenor, cicilan, dan jatuh tempo.");
+              const items=!x&&k==="CREDIT_CARD"?Array.from(el.querySelectorAll("[data-bill-row]"),r=>({description:r.querySelector("[data-desc]").value.trim(),name:r.querySelector("[data-person]").value.trim(),amount:num(moneyRaw(r.querySelector("[data-amount]").value))})):[];
+              if(items.length&&items.reduce((n,r)=>n+r.amount,0)!==total)throw Error("Total rincian harus sama dengan total tagihan.");
+              return api("obligations"+(x?"/"+x.id:""),x?"PATCH":"POST",{kind:k,name:v.name,principal:total,tenor:tenor||null,installment_amount:monthly,opening_paid_installments:opening,start_date:x?.start_date??null,due_date:v.due_date||null,notes:v.notes||"",...(!x&&k==="CREDIT_CARD"?{bill_items:items}:{})});
+            });
+          const principal=el.querySelector("[name=principal]"),tenor=el.querySelector("[name=tenor]"),monthly=el.querySelector("[name=installment_amount]"),opening=el.querySelector("[name=opening_paid_installments]"),bill=el.querySelector("[data-bill]"),kindField=el.querySelector("[name=kind]");
+          let manual=!!x;const value=i=>Number(moneyRaw(i.value))||0;
+          const sync=()=>{const t=Number(tenor.value)||0,total=value(principal);const active=t>0;el.querySelector("[data-monthly]").hidden=!active;monthly.disabled=!active;monthly.required=active;opening.disabled=!active;opening.required=active;
+            if(active&&!manual){monthly.value=String(Math.floor(total/t));formatMoneyInput(monthly);}
+            const last=total-(t-1)*value(monthly);el.querySelector("[data-last]").textContent=active&&total>0?"Cicilan terakhir: "+rp(last)+" · nominal bulanan dapat diubah.":"";
+            const current=kindField?.value||kind;if(bill){bill.hidden=bill.disabled=current!=="CREDIT_CARD";const sum=[...bill.querySelectorAll("[data-amount]")].reduce((n,i)=>n+value(i),0);bill.querySelector("[data-bill-total]").textContent="Total rincian "+rp(sum)+" · Selisih "+rp(total-sum);}
+          };
+          principal.addEventListener("input",sync);tenor.addEventListener("input",()=>{manual=false;sync();});monthly.addEventListener("input",()=>{manual=true;sync();});kindField?.addEventListener("change",sync);
+          debtCalculator(principal);debtCalculator(monthly);
+          if(x){principal.readOnly=true;tenor.readOnly=true;monthly.readOnly=true;opening.readOnly=true;principal.closest(".budget-input")?.querySelector("button")?.remove();monthly.closest(".budget-input")?.querySelector("button")?.remove();}
+          if(bill){
+            bill.querySelector("[data-bill-add]").onclick=()=>{const row=document.createElement("div");row.dataset.billRow="";row.className="plan-bank-row";row.innerHTML='<label>Rincian<input data-desc maxlength="200" required placeholder="Contoh: belanja A"></label><label>Nama orang<input data-person maxlength="100" required placeholder="Contoh: Ulil"></label><label>Nominal<input data-amount required inputmode="text"></label><button type="button" aria-label="Hapus rincian">Hapus</button>';bill.querySelector("[data-bill-rows]").append(row);const amt=row.querySelector("[data-amount]");debtCalculator(amt);amt.addEventListener("input",sync);row.querySelector("button[aria-label='Hapus rincian']").onclick=()=>{row.remove();sync();};sync();};
+            bill.querySelector("[data-use-total]").onclick=()=>{principal.value=String([...bill.querySelectorAll("[data-amount]")].reduce((n,i)=>n+value(i),0));formatMoneyInput(principal);manual=false;sync();};
+          }
+          sync();return el;
+        }
         const el = edit(
           "obligations",
           x,
@@ -891,7 +951,7 @@ function budgetCalculator(input){
               " · " +
               rp(x.principal) +
               " · Dibayar " +
-              rp(x.paid_amount) +
+              rp(x.paid_amount+(x.installment_amount||0)*(x.opening_paid_installments||0)) +
               " · Sisa " +
               rp(
                 x.kind === "KPR"
@@ -901,7 +961,7 @@ function budgetCalculator(input){
                   : debtRemaining(x),
               ) +
               (id==="debts"&&x.installment_amount?' · Cicilan '+rp(x.installment_amount)+' / bulan · '+Math.min(x.tenor,x.opening_paid_installments+Math.floor(x.paid_amount/x.installment_amount))+' dari '+x.tenor:'') +
-               action("o" + x.id, "Edit", () => form(x)) +
+               (x.notes?'<small>'+esc(x.notes)+'</small>':"")+splitSummary(billItems.filter(r=>r.obligation_id===x.id),x.principal)+action("o" + x.id, "Edit", () => form(x)) +
               (!x.has_links?action("do" + x.id, "Hapus", () => del("obligations", x)):"") +
               (x.kind === "CREDIT_CARD"
                 ? " · Bagian pihak lain " +
