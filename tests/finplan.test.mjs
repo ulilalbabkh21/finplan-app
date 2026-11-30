@@ -47,7 +47,7 @@ function fixture() {
         Cookie: cookie,
         "Content-Type": "application/json",
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? JSON.stringify(route==="auth/register"?{...body,confirm:body.password}:body) : undefined,
     });
     const ctx = {
       request,
@@ -280,4 +280,24 @@ test("asset savings and investment cost basis across periods",async()=>{
  await create("asset-transactions",move("INVESTMENT_SELL",i,600,"2026-12-10",{cost_basis:400}));
  assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===i).balance,600);
  assert.equal((await read("transactions?period=2026-12")).find(t=>t.kind==="INVESTMENT_SELL").cost_basis,400);
+});
+
+test("KPR counts fully paid installments and supports guarded correction",async()=>{
+ const call=fixture(),b={name:"QA",email:"kpr-p7@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",b)).status,201);
+ const cookie=(await call("auth/login",b)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const created=await post("obligations",{name:"KPR P7",kind:"KPR",principal:1000,installment_amount:100,tenor:10,opening_paid_installments:2});
+ assert.equal(created.status,201);const id=(await created.json()).id;
+ const pay=async(n,amount)=>post("obligation-payments",{obligation_id:id,installment_no:n,amount,transaction_date:"2026-11-10",idempotency_key:crypto.randomUUID()});
+ assert.equal((await pay(2,100)).status,400);
+ const r=await pay(3,60);assert.equal(r.status,201);const tid=(await r.json()).id;
+ assert.equal((await pay(4,60)).status,201);
+ let rows=await read("mortgage-installments");assert.equal(rows.filter(t=>t.paid_amount>=100).length,0);
+ assert.equal((await pay(3,41)).status,409);
+ assert.equal((await call("obligation-payments/"+tid,{amount:100,expected_amount:60},cookie,"PATCH")).status,200);
+ rows=await read("mortgage-installments");assert.equal(rows.filter(t=>t.paid_amount>=100).length,1);
+ assert.equal((await call("obligation-payments/"+tid,null,cookie,"DELETE")).status,200);
+ assert.equal((await read("mortgage-installments")).length,1);
+ assert.equal((await read("annual-distributions?period=2026-11")).length,0);
 });
