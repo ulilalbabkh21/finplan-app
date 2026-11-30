@@ -614,6 +614,9 @@ async function show() {
         id === "mortgage" ? x.kind === "KPR" : x.kind !== "KPR",
       );
       const positions = await get("plan-details");
+      const debtPlan=id==="debts"?(await get("plans"))[0]:null;
+      const splits=id==="debts"?await get("obligation-splits"):[];
+      const debtRemaining=x=>Math.max(0,x.principal-x.paid_amount);
       const form = (x, preset) => {
         const el = edit(
           "obligations",
@@ -720,14 +723,14 @@ async function show() {
                   : x.principal - x.paid_amount,
               ) +
               action("o" + x.id, "Edit", () => form(x)) +
-              action("do" + x.id, "Hapus", () => del("obligations", x)) +
+              (!x.has_links?action("do" + x.id, "Hapus", () => del("obligations", x)):"") +
               (x.kind === "CREDIT_CARD"
                 ? " · Bagian pihak lain " +
                   rp(x.other_amount) +
                   " · Total tagihan " +
                   rp(x.other_amount + x.principal)
                 : "") +
-              action("pay" + x.id, x.kind==="RECEIVABLE"?"Catat pengembalian":"Catat pembayaran", () =>
+              (id==="debts"&&(debtRemaining(x)===0||x.status!=="ACTIVE"||debtPlan?.status==="CLOSED")?(debtRemaining(x)===0?" · Lunas":" · Terkunci"):action("pay" + x.id, x.kind==="RECEIVABLE"?"Catat pengembalian":"Catat pembayaran", () =>
                 dialog(
                   "Pembayaran",
                   (x.kind === "RECEIVABLE"
@@ -741,7 +744,7 @@ async function show() {
                             name: catName(d.category_id),
                           })),
                       ])) +
-                    field("amount", "Nominal", "number") +
+                    field("amount", "Nominal", "number",id==="debts"?debtRemaining(x):"") +
                     field(
                       "transaction_date",
                       "Tanggal",
@@ -764,7 +767,7 @@ async function show() {
                         : {}),
                     }),
                 ),
-              ),
+              )),
           ),
       );
       if(id==="debts"){
@@ -772,12 +775,12 @@ async function show() {
         const tabbar='<div class="debt-tabs">'+tabs.map(([k,label])=>action("debt-tab-"+k,label,()=>{debtTab=k;show()})).join("")+'</div>';
         if(debtTab==="HISTORY"){
           const history=(await get("transactions")).filter(t=>["DEBT_PAYMENT","CREDIT_CARD_PAYMENT","RECEIVABLE_PAYMENT","RECEIVABLE_RECEIPT"].includes(t.kind));
-          content=panel("Catatan pembayaran dan pelunasan",rows(history,t=>'<div><strong>'+esc(t.transaction_date)+'</strong><small>'+esc(t.kind)+'</small></div><strong>'+rp(t.amount)+'</strong>'));
+          content=panel("Catatan pembayaran dan pelunasan",rows(history,t=>'<div><strong>'+esc(obs.find(o=>o.id===t.obligation_id)?.name||"Kewajiban")+' · '+rp(t.amount)+'</strong><small>'+esc(t.transaction_date)+' · '+(t.kind==="RECEIVABLE_PAYMENT"?"Pengembalian piutang":"Pembayaran")+'</small></div>'+(debtPlan?.status!=="CLOSED"&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.from_account_id&&!t.to_account_id?action("undo-pay-"+t.id,"Hapus",()=>dialog("Koreksi pembayaran","<p>Hapus pencatatan pembayaran ini? Sisa kewajiban akan dihitung ulang.</p>",()=>api("obligation-payments/"+t.id,"DELETE"))):"")));
         }
         if(debtTab==="CREDIT_CARD"){
           const cards=obs.filter(o=>o.kind==="CREDIT_CARD");
           const own=cards.reduce((n,o)=>n+o.principal,0),other=cards.reduce((n,o)=>n+(o.other_amount||0),0);
-          content=summaryCards([["Total tagihan",own+other,""],["Bagian kamu",own,""],["Bagian orang lain",other,""]])+content+panel("Bagi tagihan",action("split-new","Tambah pembagian",()=>form(undefined,"CREDIT_CARD")));
+          content=summaryCards([["Total tagihan",own+other,""],["Bagian kamu",own,""],["Bagian orang lain",other,""]])+content+panel("Bagi tagihan",action("split-new","Tambah pembagian",()=>form(undefined,"CREDIT_CARD"))+rows(splits,s=>'<div><strong>'+esc(s.participant_name)+' · '+esc(cards.find(c=>c.id===s.obligation_id)?.name||"Kartu kredit")+'</strong><small>Bagian '+rp(s.amount)+' · Dikembalikan '+rp(s.paid_amount)+'</small></div><strong>'+rp(Math.max(0,s.amount-s.paid_amount))+'</strong>'));
         }
         const remaining=k=>obs.filter(o=>o.kind===k).reduce((n,o)=>n+Math.max(0,o.principal-o.paid_amount),0);
         content=summaryCards([["Sisa hutang",remaining("DEBT"),""],["Sisa piutang",remaining("RECEIVABLE"),""],["Tagihan kartu kredit bagian kamu",remaining("CREDIT_CARD"),""]])+tabbar+content;

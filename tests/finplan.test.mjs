@@ -234,3 +234,22 @@ test("realization validates period, idempotency and user ownership",async()=>{
  assert.equal((await call("transactions/"+id,null,cookie,"DELETE")).status,200);
  assert.equal((await read("transactions?period=2026-11")).length,0);
 });
+
+test("debt settlement, split history and correction preserve balances",async()=>{
+ const call=fixture(),b={name:"QA",email:"debts-p5@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",b)).status,201);
+ const cookie=(await call("auth/login",b)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const created=await post("obligations",{name:"Card P5",kind:"CREDIT_CARD",principal:1000,participants:[{name:"A",amount:500}]});
+ assert.equal(created.status,201);const id=(await created.json()).id;
+ const split=(await read("obligation-splits"))[0];assert.equal(split.amount,500);
+ const pay={obligation_id:split.receivable_id,amount:500,transaction_date:"2026-11-10",idempotency_key:crypto.randomUUID()};
+ const r=await post("obligation-payments",pay);assert.equal(r.status,201);const tid=(await r.json()).id;
+ assert.equal((await post("obligation-payments",pay)).status,200);
+ assert.equal((await post("obligation-payments",{...pay,idempotency_key:crypto.randomUUID()})).status,409);
+ assert.equal((await read("obligation-splits"))[0].paid_amount,500);
+ assert.equal((await read("obligations")).find(o=>o.id===id).paid_amount,0);
+ assert.equal((await call("obligation-payments/"+tid,null,cookie,"DELETE")).status,200);
+ assert.equal((await read("obligation-splits"))[0].paid_amount,0);
+ assert.equal((await call("obligations/"+id,null,cookie,"DELETE")).status,409);
+});
