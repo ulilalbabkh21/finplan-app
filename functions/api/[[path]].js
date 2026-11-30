@@ -29,7 +29,7 @@ export async function onRequest({request,env,params}){
  if(route==='distribution-audit'){
   if(request.method!=='GET')return json({error:'Metode tidak tersedia'},405);
   const period=url.searchParams.get('period');
-  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
   const result=await env.DB.prepare("SELECT a.id,a.distribution_id,a.account_id,a.amount,a.event,a.previous_transferred_on,a.transferred_on,a.created_on FROM t_fund_transfer_audit a JOIN t_monthly_plan_detail d ON d.id=(SELECT f.plan_detail_id FROM t_fund_distribution f WHERE f.id=a.distribution_id AND f.user_id=a.user_id) AND d.user_id=a.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE a.user_id=? AND printf('%04d-%02d',p.year,p.month)=? ORDER BY a.created_on DESC,a.id DESC LIMIT 100").bind(uid,period).all();
   return json({data:result.results});
  }
