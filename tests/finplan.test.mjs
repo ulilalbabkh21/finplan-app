@@ -205,13 +205,29 @@ test("distribution split, default, edit and confirmation lifecycle", async()=>{
  assert.equal(rows.find(x=>x.account_id===a).amount,700);
  assert.equal((await post("distributions/defaults"+q,{})).status,409);
  assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:400})).status,409);
- assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:300})).status,200);
+ assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:300})).status,400);
+ assert.equal((await patch("distributions/bank"+q,{account_id:z,expected_amount:300})).status,200);
  assert.equal((await patch(item,{account_id:z,amount:200,expected_account_id:z,expected_amount:300})).status,409);
  assert.equal((await call(item,null,cookie,"DELETE")).status,409);
  assert.equal((await patch("distributions/bank"+q,{account_id:a,expected_amount:701})).status,409);
  assert.equal((await patch("distributions/bank"+q,{account_id:a,expected_amount:700})).status,200);
  rows=await read(endpoint);assert.equal(rows.filter(x=>x.transferred_on).length,2);
+ let history=await read("distribution-audit"+q);assert.equal(history.length,2);
+ assert.ok(history.every(x=>x.event==="CONFIRMED"));
+ const confirmed=rows.find(x=>x.account_id===z);
+ const cancel={cancel_transfer:true,expected_transferred_on:confirmed.transferred_on};
+ assert.equal((await patch("distributions/"+confirmed.id+q,cancel)).status,200);
+ assert.equal((await patch("distributions/"+confirmed.id+q,cancel)).status,409);
+ history=await read("distribution-audit"+q);assert.equal(history.length,3);
+ assert.equal(history.filter(x=>x.event==="CANCELLED").length,1);
+ rows=await read(endpoint);assert.equal(rows.filter(x=>x.transferred_on).length,1);
+ assert.equal((await patch("distributions/bank"+q,{account_id:z,expected_amount:300})).status,200);
+ assert.equal((await patch("distributions/bank"+q,{account_id:z,expected_amount:300})).status,409);
+ history=await read("distribution-audit"+q);assert.equal(history.length,4);
  assert.equal((await read("transactions"+q)).length,0);
+ const bankBalances=await read("accounts"+q);
+ assert.equal(bankBalances.find(x=>x.id===a).balance,0);
+ assert.equal(bankBalances.find(x=>x.id===z).balance,0);
 });
 
 test("realization validates period, idempotency and user ownership",async()=>{
