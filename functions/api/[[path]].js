@@ -16,6 +16,38 @@ export async function onRequest({request,env,params}){
  }
 
 
+
+ if(route==='mortgage-schedule'){
+  if(request.method==='GET'){
+   const [mortgages,rates,payments]=await Promise.all([
+    env.DB.prepare("SELECT id,name,start_date,tenor,installment_amount,opening_paid_installments,principal,status,created_on FROM t_obligation WHERE user_id=? AND kind='KPR' ORDER BY created_on,id").bind(uid).all(),
+    env.DB.prepare("SELECT r.obligation_id,r.start_installment,r.monthly_amount,r.created_on FROM t_mortgage_rate r JOIN t_obligation o ON o.user_id=r.user_id AND o.id=r.obligation_id AND o.kind='KPR' WHERE r.user_id=? ORDER BY r.obligation_id,r.start_installment").bind(uid).all(),
+    env.DB.prepare("SELECT t.obligation_id,t.installment_no,SUM(t.amount) AS paid_amount,MAX(t.transaction_date) AS last_payment_date FROM t_transaction t JOIN t_obligation o ON o.user_id=t.user_id AND o.id=t.obligation_id AND o.kind='KPR' WHERE t.user_id=? AND t.kind='KPR_PAYMENT' GROUP BY t.obligation_id,t.installment_no ORDER BY t.obligation_id,t.installment_no").bind(uid).all()
+   ]);
+   return json({data:{mortgages:mortgages.results,rates:rates.results,payments:payments.results}});
+  }
+  if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
+  const b=await request.json().catch(()=>null);
+  if(typeof b?.name!=='string'||!b.name.trim()||b.name.length>120||
+   typeof b.start_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.start_date)||!Number.isFinite(Date.parse(b.start_date))||
+   !Number.isSafeInteger(b.tenor)||b.tenor<1||b.tenor>600||
+   !Number.isSafeInteger(b.monthly_amount)||b.monthly_amount<=0)return json({error:'Nama, tanggal mulai, tenor, atau cicilan tidak valid'},400);
+  if(new Date(b.start_date).toISOString().slice(0,10)!==b.start_date)return json({error:'Tanggal mulai tidak valid'},400);
+  const id=crypto.randomUUID();
+  const r=await env.DB.prepare("INSERT INTO t_obligation(id,user_id,kind,name,principal,start_date,installment_amount,tenor,opening_paid_installments,created_by,changed_by) VALUES (?,?,'KPR',?,?,?, ?,?,0,?,?)")
+    .bind(id,uid,b.name.trim(),0,b.start_date,b.monthly_amount,b.tenor,uid,uid).run();
+  return r.meta.changes?json({id},201):json({error:'Gagal membuat jadwal KPR'},409);
+ }
+ if(route==='mortgage-rates'){
+  if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
+  const b=await request.json().catch(()=>null);
+  if(typeof b?.obligation_id!=='string'||!Number.isSafeInteger(b.start_installment)||b.start_installment<2||
+   !Number.isSafeInteger(b.monthly_amount)||b.monthly_amount<=0)return json({error:'Data perubahan cicilan tidak valid'},400);
+  const sql="INSERT INTO t_mortgage_rate(id,user_id,obligation_id,start_installment,monthly_amount,created_by,changed_by) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM t_obligation o WHERE o.id=? AND o.user_id=? AND o.kind='KPR' AND o.status='ACTIVE' AND ?<=o.tenor AND ?>o.opening_paid_installments AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=o.user_id AND t.obligation_id=o.id AND t.kind='KPR_PAYMENT' AND t.installment_no>=?)) ON CONFLICT(user_id,obligation_id,start_installment) DO NOTHING";
+  const id=crypto.randomUUID();
+  const result=await env.DB.prepare(sql).bind(id,uid,b.obligation_id,b.start_installment,b.monthly_amount,uid,uid,b.obligation_id,uid,b.start_installment,b.start_installment,b.start_installment).run();
+  return result.meta.changes?json({id},201):json({error:'Periode cicilan sudah tercatat, sudah dibayar, atau KPR tidak ditemukan'},409);
+ }
  if(route==='distribution-defaults'){
  const db=env.DB;
  if(request.method==='GET'){const x=await db.prepare('SELECT category_id,account_id FROM m_distribution_default WHERE user_id=?').bind(uid).all();return json({data:x.results});}
