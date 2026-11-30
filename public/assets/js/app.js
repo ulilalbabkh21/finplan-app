@@ -1,6 +1,6 @@
 import { mountRecovery } from "./recovery.js";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
-import { renderMortgagePage, renderMortgagePlanning, mortgageModel } from "./mortgage-view.js";
+import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-kpr-v1";
 import { allocationPanel, exportAnnual } from "./planning-tools.js";
 import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
@@ -762,8 +762,7 @@ async function show() {
     } else if(id==="mortgage"){
       const schedule=await api("mortgage-schedule");
       content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories:cats,accounts:await get("accounts")});
-      const plan=(await get("plans"))[0];
-      if(plan){const linked=renderMortgagePlanning({schedule,period,plan,action,dialog,api,rp,esc,panel});if(linked)content+='<details class="panel"><summary>Rencana pembayaran KPR periode ini</summary>'+linked+'</details>';}
+
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards";
       const [allObs,positions,plans,splits,billItems,portfolioAccounts]=await Promise.all([get("obligations"),get("plan-details"),get("plans"),get("obligation-splits"),get("bill-items"),get("portfolios")]);
@@ -1058,6 +1057,7 @@ async function show() {
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(activeMenu)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
+    root.querySelectorAll("[data-kpr-settings-open]").forEach(button=>{const popup=button.closest(".kpr-card-tools").nextElementSibling;button.onclick=()=>popup.showModal();popup.querySelector("[data-kpr-settings-close]").onclick=()=>popup.close();popup.addEventListener("click",e=>{if(e.target.closest("[data-action]"))popup.close();},true);});
     root.querySelectorAll("[data-income-toggle]").forEach(button=>{
       button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const visible=button.getAttribute("aria-pressed")!=="true";button.setAttribute("aria-pressed",String(visible));const label=visible?"Sembunyikan nominal pemasukan dan dana tersedia":"Tampilkan nominal pemasukan dan dana tersedia";button.setAttribute("aria-label",label);button.title=label;button.innerHTML=icon(visible?"eye":"eyeOff");button.closest('[data-module="planning"]').querySelectorAll("[data-income-amount]").forEach(el=>{el.textContent=visible?el.dataset.incomeAmount:"Rp ••••••";});});
     });

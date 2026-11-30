@@ -539,3 +539,38 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
  [data-module="planning"] .overview-metrics .metric small{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){[data-module="planning"] .plan-group-total .ico{transition:none}}
+
+/* KPR compact schedule and dedicated settings */
+[data-module="mortgage"]{gap:12px;min-width:0}
+[data-module="mortgage"] header{align-items:center;gap:10px;flex-wrap:wrap}
+[data-module="mortgage"] .kpr-page-tools{display:flex;justify-content:flex-end}
+[data-module="mortgage"] .kpr-page-tools button{min-height:44px;background:#173b70;color:#fff;border-radius:10px;padding:9px 15px}
+[data-module="mortgage"] .kpr-card-tools{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#173458}
+[data-module="mortgage"] .kpr-settings-trigger{min-height:44px;background:#fff;color:#173b70;border:1px solid #d6e1ef;border-radius:10px;padding:8px 12px}
+[data-module="mortgage"] .kpr-hero{background:linear-gradient(118deg,#102b50,#24548b);border-radius:18px;padding:clamp(16px,3vw,24px);color:#fff}
+[data-module="mortgage"] .kpr-highlights{gap:8px}
+[data-module="mortgage"] .kpr-highlights>div{border-radius:12px;min-width:0}
+[data-module="mortgage"] .kpr-highlights strong{overflow-wrap:anywhere}
+[data-module="mortgage"] .kpr-direct-pay{margin:0;padding:10px 12px;gap:10px}
+[data-module="mortgage"] .kpr-schedule{gap:6px;padding:clamp(12px,2vw,18px)}
+[data-module="mortgage"] .kpr-schedule details{margin:0;border:1px solid #dce5ef;border-radius:10px;overflow:hidden}
+[data-module="mortgage"] .kpr-schedule details>summary{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;align-items:center;gap:8px;padding:7px 11px;min-height:48px;background:#f5f8fc;cursor:pointer}
+[data-module="mortgage"] .kpr-schedule details[open]>summary{background:#e7eff9}
+[data-module="mortgage"] .kpr-year-title strong{display:block;font-size:13px;color:#173458}
+[data-module="mortgage"] .kpr-year-title small{display:block;color:#61748a;font-size:11px;line-height:1.2}
+[data-module="mortgage"] .kpr-year-total{white-space:nowrap;font-size:13px;color:#173458;font-variant-numeric:tabular-nums}
+[data-module="mortgage"] .kpr-year-chevron{font-size:22px;line-height:1;color:#57708c;text-align:center;transform:rotate(90deg)}
+[data-module="mortgage"] details[open] .kpr-year-chevron{transform:rotate(-90deg)}
+[data-module="mortgage"] .kpr-schedule-line{padding:8px 11px;min-height:42px;align-items:center}
+[data-module="mortgage"] .kpr-schedule-line small{margin-top:2px}
+[data-module="mortgage"] .kpr-current-row{background:#edf4fc}
+[data-module="mortgage"] .kpr-partial{color:#9a5b12;font-weight:600}
+[data-module="mortgage"] summary:focus-visible,[data-module="mortgage"] button:focus-visible{outline:2px solid #3267b5;outline-offset:-2px}
+.kpr-settings-dialog{width:min(550px,calc(100vw - 24px));padding:16px}
+.kpr-settings-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.kpr-settings-heading button{width:44px;height:44px;border-radius:10px;background:#edf4fc;color:#173b70;font-size:24px}
+.kpr-settings-dialog .kpr-config{display:grid;gap:10px;padding:12px;border:1px solid #dce5ef}
+.kpr-settings-dialog .kpr-config h2{display:none}
+.kpr-settings-dialog .kpr-config button{min-height:44px}
+.kpr-payment-dialog input,.kpr-payment-dialog select{min-height:44px}
+@media(max-width:480px){[data-module="mortgage"] .kpr-schedule details>summary{padding:6px 8px;gap:6px}[data-module="mortgage"] .kpr-year-total{font-size:12px}[data-module="mortgage"] .kpr-schedule-line{padding:7px 9px}[data-module="mortgage"] .kpr-page-tools button{width:100%}}
