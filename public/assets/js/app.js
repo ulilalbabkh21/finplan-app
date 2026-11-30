@@ -1,5 +1,6 @@
 import { mountRecovery } from "./recovery.js";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
+import { renderMortgagePage, renderMortgagePlanning } from "./mortgage-view.js";
 import { allocationPanel, exportAnnual } from "./planning-tools.js";
 import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
@@ -10,7 +11,6 @@ const root = document.querySelector("#app"),
     ["mortgage", "KPR"],
     ["allocation", "Alokasi"],
     ["distribution", "Distribusi Dana"],
-    ["realization", "Realisasi"],
     ["debts", "Hutang & Piutang"],
     ["savings", "Tabungan & Investasi"],
     ["reports", "Rekap Tahunan"],
@@ -567,7 +567,7 @@ function budgetCalculator(input){
         const monthLabel = new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z"));
         const metric = (name,value)=>'<div class="metric"><small>'+name+'</small><strong>'+rp(value)+'</strong></div>';
         content = '<section class="balance"><small>RENCANA '+esc(monthLabel.toUpperCase())+'</small><p>Dana belum dialokasikan</p><strong class="amount">'+rp(available-allocated)+'</strong><div class="progress" role="progressbar" aria-label="Anggaran dialokasikan" aria-valuenow="'+pct.toFixed(0)+'"><i style="width:'+pct+'%;background:#c5b9ff"></i></div><small>'+pct.toLocaleString("id-ID",{maximumFractionDigits:1})+'% anggaran telah dialokasikan</small><div class="overview-metrics">'+metric("Pendapatan",income)+metric("Pengeluaran",planned("EXPENSE"))+metric("Tabungan & investasi",planned("SAVING")+planned("INVESTMENT"))+'</div></section>'+
-        '<section class="panel"><h2>Akses cepat</h2><div class="quick-actions"><a href="#planning">Rencana bulanan</a><a href="#realization">Catat realisasi</a><a href="#allocation">Alokasi otomatis</a><a href="#distribution">Distribusi dana</a><a href="#savings">Tabungan & investasi</a></div></section>'+
+        '<section class="panel"><h2>Akses cepat</h2><div class="quick-actions"><a href="#planning">Rencana bulanan</a><a href="#mortgage">Pantau KPR</a><a href="#allocation">Alokasi otomatis</a><a href="#distribution">Distribusi dana</a><a href="#savings">Tabungan & investasi</a></div></section>'+
         '<section class="panel"><h2>Ringkasan realisasi</h2><div class="metrics">'+metric("Pendapatan aktual",actualIncome)+metric("Pengeluaran aktual",actualExpense)+metric("Dana dibawa",carry)+metric("Rencana alokasi",allocated)+metric("Setoran aset",assetOut)+metric("Pencairan aset",assetIn)+metric("Pengembalian piutang",receivable)+metric("Sisa dana operasional",carry+actualIncome-actualExpense-assetOut)+'</div></section>'+
         summaryCards([["Saldo tabungan",balanceBy("SAVING"),"Akhir periode"],["Modal investasi",balanceBy("INVESTMENT"),"Bukan nilai pasar"],["Sisa hutang & kartu kredit",remainingBy("DEBT")+remainingBy("CREDIT_CARD"),"Keseluruhan"],["Sisa piutang",remainingBy("RECEIVABLE"),"Keseluruhan"],["Sisa cicilan KPR",remainingBy("KPR"),"Keseluruhan"]])+summaryCards([["Dana didistribusikan",distributed,"Bukan pengeluaran"],["Sudah transfer",transferred,"Konfirmasi pencatatan"],["Belum transfer",distributed-transferred,""]])+panel("Alokasi anggaran",rows(details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME"),d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Realisasi '+rp(actual(d))+'</small></div><strong>'+rp(d.planned_amount)+'</strong>'));
       }
@@ -680,7 +680,7 @@ function budgetCalculator(input){
               : "<p>Belum ada sisa dana yang dapat dibawa.</p>",
         );
       }
-      if(id==="planning"&&p)content+=await distributionPanels("planning");
+      if(id==="planning"&&p){content+=renderMortgagePlanning({schedule:await api("mortgage-schedule"),period,plan:p,action,dialog,api,rp,esc,panel});content+=await distributionPanels("planning");}
       if (id === "allocation") {
         const moveOptions = details
           .filter(
@@ -752,7 +752,9 @@ function budgetCalculator(input){
         const linked=details.filter(d=>["EXPENSE","OBLIGATION"].includes(cats.find(c=>c.id===d.category_id)?.kind));
         content=summaryCards([["Pendapatan aktual",income,""],["Anggaran pengeluaran",budget,""],["Realisasi pengeluaran",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian per pos",rows(linked,d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Sisa '+rp(d.planned_amount-actual(d))+'</small></div><strong>'+rp(actual(d))+'</strong>')+(unlinked?'<p>Pengeluaran tanpa pos anggaran: '+rp(unlinked)+'</p>':""))+panel("Transaksi",(p?.status!=="CLOSED"?action("tx","Tambah transaksi",()=>txEdit()):"<p>Periode terkunci.</p>")+rows(tx,item));
       }
-    } else if (["mortgage", "debts"].includes(id)) {
+    } else if(id==="mortgage"){
+      content=renderMortgagePage({schedule:await api("mortgage-schedule"),period,action,dialog,api,rp,esc,panel});
+    } else if(id==="debts") {
       const obs = (await get("obligations")).filter((x) =>
         id === "mortgage" ? x.kind === "KPR" : x.kind !== "KPR",
       );
@@ -1072,7 +1074,7 @@ function budgetCalculator(input){
     if(id==="master")content='<section class="panel editorial-hero soft"><small>Pos anggaran</small><strong class="amount">'+cats.filter(c=>c.active&&!c.parent_id).length+' kategori</strong><p>Kelola pos dan subpos dinamis</p></section>'+content;
     if (ticket !== seq) return;
     const nav = routes.map(([k,n])=>menuLink(k,n,id)).join("");
-    const bottom = [["dashboard","Beranda"],["planning","Rencana"],["realization","Realisasi"],["reports","Rekap"]].map(([k,n])=>menuLink(k,n,id)).join("");
+    const bottom = [["dashboard","Beranda"],["planning","Rencana"],["mortgage","KPR"],["reports","Rekap"]].map(([k,n])=>menuLink(k,n,id)).join("");
     root.innerHTML =
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
@@ -1080,7 +1082,7 @@ function budgetCalculator(input){
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Setahun bersama uangmu" : routes.find((x) => x[0] === id)[1]) +
       '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : 'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
-      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","realization","reports"].includes(id)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
+      '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(id)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelector('[data-action="debt-tab-'+debtTab+'"]')?.setAttribute("aria-current","page");
     root.querySelector("#period").onclick = detailBankId ? ()=>{location.hash=detailFrom;} : pickPeriod;
