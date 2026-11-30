@@ -183,3 +183,33 @@ test("monthly planning protects distributions and uses actual carry", async()=>{
  assert.equal((await post("carry?period=2026-11",{amount:600})).status,200);
  assert.equal((await post("carry?period=2026-11",{amount:1})).status,409);
 });
+
+test("distribution split, default, edit and confirmation lifecycle", async()=>{
+ const call=fixture(),b={name:"QA",email:"distribution@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",b)).status,201);
+ const cookie=(await call("auth/login",b)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,cookie),patch=(r,b)=>call(r,b,cookie,"PATCH"),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201);return (await x.json()).id;};
+ const c=await create("categories",{name:"P3 Food",kind:"EXPENSE"}), sub=await create("categories",{name:"P3 Meal",kind:"EXPENSE",parent_id:c});
+ const a=await create("accounts",{name:"P3 Bank A",kind:"BANK"}),z=await create("accounts",{name:"P3 Bank B",kind:"BANK"});
+ const p=await create("plans",{year:2026,month:11}),d=await create("plan-details",{plan_id:p,category_id:sub,planned_amount:1000});
+ const q="?period=2026-11",endpoint="distributions"+q;
+ assert.equal((await post("distribution-defaults",{category_id:c,account_id:a})).status,200);
+ assert.equal((await post(endpoint,{detail_id:d,account_id:z,amount:400})).status,200);
+ assert.equal((await post(endpoint,{detail_id:d,account_id:a,amount:601})).status,409);
+ const row=(await read(endpoint))[0],item="distributions/"+row.id+q;
+ assert.equal((await patch(item,{account_id:z,amount:300,expected_account_id:z,expected_amount:400})).status,200);
+ assert.equal((await patch(item,{account_id:z,amount:200,expected_account_id:z,expected_amount:400})).status,409);
+ assert.equal((await post("distributions/defaults"+q,{})).status,200);
+ let rows=await read(endpoint);assert.equal(rows.reduce((n,x)=>n+x.amount,0),1000);
+ assert.equal(rows.find(x=>x.account_id===a).amount,700);
+ assert.equal((await post("distributions/defaults"+q,{})).status,409);
+ assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:400})).status,409);
+ assert.equal((await patch(item,{confirm:true,expected_account_id:z,expected_amount:300})).status,200);
+ assert.equal((await patch(item,{account_id:z,amount:200,expected_account_id:z,expected_amount:300})).status,409);
+ assert.equal((await call(item,null,cookie,"DELETE")).status,409);
+ assert.equal((await patch("distributions/bank"+q,{account_id:a,expected_amount:701})).status,409);
+ assert.equal((await patch("distributions/bank"+q,{account_id:a,expected_amount:700})).status,200);
+ rows=await read(endpoint);assert.equal(rows.filter(x=>x.transferred_on).length,2);
+ assert.equal((await read("transactions"+q)).length,0);
+});
