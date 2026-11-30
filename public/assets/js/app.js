@@ -1,6 +1,6 @@
 import { mountRecovery } from "./recovery.js";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
-import { renderMortgagePage, renderMortgagePlanning } from "./mortgage-view.js";
+import { renderMortgagePage, renderMortgagePlanning, mortgageModel } from "./mortgage-view.js";
 import { allocationPanel, exportAnnual } from "./planning-tools.js";
 import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
@@ -556,14 +556,14 @@ function budgetCalculator(input){
         const allocated = details.reduce((n,d)=>n+d.planned_amount,0)-income;
         const available = income+carry;
         const pct = available > 0 ? Math.max(0,Math.min(100,allocated/available*100)) : 0;
-        const [distributions,assetAccounts,obligations]=await Promise.all([get("distributions"),get("accounts"),get("obligations")]);
+        const [distributions,assetAccounts,obligations,mortgageSchedule]=await Promise.all([get("distributions"),get("accounts"),get("obligations"),api("mortgage-schedule")]);
         const distributed=sum(distributions),transferred=sum(distributions.filter(x=>x.transferred_on));
         const actualIncome = sum(tx.filter(t=>t.kind==="INCOME"));
         const actualExpense = sum(tx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)));
         const assetOut=sum(tx.filter(t=>["SAVING_DEPOSIT","INVESTMENT_BUY"].includes(t.kind))),assetIn=sum(tx.filter(t=>["SAVING_WITHDRAWAL","INVESTMENT_SELL"].includes(t.kind)));
         const receivable=sum(tx.filter(t=>t.kind==="RECEIVABLE_PAYMENT"));
         const balanceBy=k=>assetAccounts.filter(a=>a.kind===k).reduce((n,a)=>n+a.balance,0);
-        const remainingBy=k=>obligations.filter(o=>o.kind===k).reduce((n,o)=>n+Math.max(0,k==="KPR"?o.installment_amount*(o.tenor-o.opening_paid_installments)-o.paid_amount:o.principal-o.paid_amount),0);
+        const remainingBy=k=>k==="KPR"?mortgageSchedule.mortgages.reduce((n,m)=>n+mortgageModel(mortgageSchedule,m,period).remaining,0):obligations.filter(o=>o.kind===k).reduce((n,o)=>n+Math.max(0,o.principal-o.paid_amount),0);
         const monthLabel = new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z"));
         const metric = (name,value)=>'<div class="metric"><small>'+name+'</small><strong>'+rp(value)+'</strong></div>';
         content = '<section class="balance"><small>RENCANA '+esc(monthLabel.toUpperCase())+'</small><p>Dana belum dialokasikan</p><strong class="amount">'+rp(available-allocated)+'</strong><div class="progress" role="progressbar" aria-label="Anggaran dialokasikan" aria-valuenow="'+pct.toFixed(0)+'"><i style="width:'+pct+'%;background:#c5b9ff"></i></div><small>'+pct.toLocaleString("id-ID",{maximumFractionDigits:1})+'% anggaran telah dialokasikan</small><div class="overview-metrics">'+metric("Pendapatan",income)+metric("Pengeluaran",planned("EXPENSE"))+metric("Tabungan & investasi",planned("SAVING")+planned("INVESTMENT"))+'</div></section>'+
