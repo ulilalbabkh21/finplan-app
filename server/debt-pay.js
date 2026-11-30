@@ -1,3 +1,4 @@
+import {isCarryProtected,carryProtectedMessage} from './carry-protection.js';
 import {paymentFingerprint} from './payment-fingerprint.js';
 // Atomic debt payment, monthly budget and planned bank distribution.
 // Receivable receipts retain their original endpoint; credit cards use separate linked budget rows.
@@ -54,6 +55,6 @@ export async function debtPay({request,env,uid,json,card=false}){
  const args=[uid,o.id,date,o.account_id??null,o.principal,o.installment_amount??null,o.opening_paid_installments,o.paid,o.month_paid,period,uid,cat.id,cat.kind,uid,bank.id,asset?.id??null,uid,asset?.id??null,cat.id,uid,detailId,cat.id,detailObligation,budget.target,detail?.portfolio_allocation_json??null,year,month,actual,distributed,atBank,bank.id,o.id,uid,token];
  writes.push(q("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,to_account_id,idempotency_key,notes,created_by,changed_by,request_fingerprint) SELECT CASE WHEN "+guard+" THEN ? ELSE NULL END,?,?,'"+paymentKind+"',?,?,?,?,?,?,'Pembayaran hutang terintegrasi',?,?,?",...args,transactionId,uid,date,amount,cat.id,detailId,o.id,asset?.id??null,token,uid,uid,fingerprint));
  if(budget.extra>0)writes.push(q("INSERT INTO t_fund_distribution(id,user_id,plan_detail_id,account_id,amount,created_by,changed_by) VALUES(?,?,?,?,?,?,?)",crypto.randomUUID(),uid,detailId,bank.id,budget.extra,uid,uid));
- try{await db.batch(writes)}catch{return json({error:"Pembayaran tidak tersimpan. Periksa perubahan anggaran, saldo hutang, dan distribusi, lalu muat ulang. Tidak ada data parsial."},409)}
+ try{await db.batch(writes)}catch(e){return json({error:isCarryProtected(e)?carryProtectedMessage:"Pembayaran tidak tersimpan. Periksa perubahan anggaran, saldo hutang, dan distribusi, lalu muat ulang. Tidak ada data parsial."},409)}
  return json({id:transactionId,period,plan_id:planId,plan_detail_id:detailId,account_id:bank.id},201);
 }

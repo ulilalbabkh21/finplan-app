@@ -7,7 +7,7 @@ import test from "node:test";
 import { onRequest as auth } from "../functions/api/auth/[[action]].js";
 import { onRequest as finance } from "../functions/api/[[path]].js";
 
-function fixture(onDatabase) {
+function fixture(onDatabase,beforeBatch) {
   const sqlite = new DatabaseSync(":memory:");
   for (const migration of readdirSync("migrations").sort()) {
     sqlite.exec(readFileSync(join("migrations", migration), "utf8"));
@@ -28,6 +28,7 @@ function fixture(onDatabase) {
       };
     },
     batch(statements) {
+      beforeBatch?.(sqlite);
       sqlite.exec("BEGIN");
       try {
         const results = statements.map((stmt) => stmt.isSelect ? stmt.all() : stmt.run());
@@ -854,3 +855,51 @@ test("query audit P15-P17: monthly filtered history and backup pages scoped to u
 });
 
 import "./ui-standard.test.mjs";
+
+test("T1: carry source protects insert, correction, delete, date move and December-January",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"Carry Guard",email:"carry-guard@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const c=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,c),read=async r=>(await (await call(r,null,c)).json()).data;
+ const create=async(r,b)=>{const z=await post(r,b);assert.equal(z.status,201,await z.clone().text());return (await z.json()).id;};
+ const inc=await create("categories",{name:"Income T1",kind:"INCOME"}),exp=await create("categories",{name:"Expense T1",kind:"EXPENSE"});
+ const src=await create("plans",{year:2026,month:12});await create("plans",{year:2027,month:1});
+ const tx={kind:"INCOME",category_id:inc,amount:1000000,transaction_date:"2026-12-10"},out={kind:"EXPENSE",category_id:exp,amount:200000,transaction_date:"2026-12-12"};
+ const id=await create("transactions",{...tx,idempotency_key:crypto.randomUUID()}),eid=await create("transactions",{...out,idempotency_key:crypto.randomUUID()});
+ assert.equal((await post("carry?period=2027-01",{amount:800000})).status,200);
+ const patch=(id,b)=>call("transactions/"+id,b,c,"PATCH");
+ const denied=await patch(id,{...tx,amount:700000});assert.equal(denied.status,409);assert.match((await denied.json()).error,/sudah dibawa/);
+ assert.equal((await patch(id,{...tx,transaction_date:"2027-01-10"})).status,409);
+ assert.equal((await call("transactions/"+id,null,c,"DELETE")).status,409);
+ assert.equal((await post("transactions",{...out,amount:1,idempotency_key:crypto.randomUUID()})).status,409);
+ assert.equal((await patch(eid,{...out,amount:200001})).status,409);
+ assert.equal((await patch(id,{...tx,amount:1100000})).status,200);
+ assert.equal((await patch(eid,{...out,amount:300000})).status,200);
+ assert.equal((await read("carry?period=2027-01")).available,800000);
+ assert.equal((await read("plans?period=2027-01"))[0].carry_amount,800000);
+ assert.equal((await read("transactions?period=2026-12")).length,2);
+ // Integrated payments must also roll back newly inserted budget and distribution.
+ const cat=await create("categories",{name:"KPR T1",kind:"OBLIGATION"}),bank=await create("accounts",{name:"Bank T1",kind:"BANK"}),mort=await create("mortgage-schedule",{name:"Mortgage T1",start_date:"2026-12-10",tenor:12,monthly_amount:100000});
+ const result=await post("mortgage-pay",{obligation_id:mort,category_id:cat,account_id:bank,installment_no:1,transaction_date:"2026-12-20",amount:100000,idempotency_key:crypto.randomUUID()});
+ assert.equal(result.status,409);assert.match((await result.json()).error,/sudah dibawa/);
+ assert.equal((await read("plan-details?period=2026-12")).length,0);
+ assert.equal((await read("distributions?period=2026-12")).length,0);
+ assert.equal((await read("transactions?period=2026-12")).length,2);
+});
+test("T2: KPR bank conflict introduced between validation and atomic batch rolls back",async()=>{
+ let db,inject=null;const call=fixture(x=>db=x,x=>{if(inject){const f=inject;inject=null;f(x)}}),u={name:"KPR Concurrent",email:"kpr-concurrent@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const c=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,c),read=async r=>(await (await call(r,null,c)).json()).data;
+ const create=async(r,b)=>{const z=await post(r,b);assert.equal(z.status,201,await z.clone().text());return (await z.json()).id;};
+ const cat=await create("categories",{name:"KPR T2",kind:"OBLIGATION"}),a=await create("accounts",{name:"Bank A",kind:"BANK"}),b=await create("accounts",{name:"Bank B",kind:"BANK"}),mort=await create("mortgage-schedule",{name:"Mortgage T2",start_date:"2026-12-10",tenor:12,monthly_amount:1000});
+ const req={obligation_id:mort,category_id:cat,installment_no:1,transaction_date:"2026-12-10",amount:300,idempotency_key:crypto.randomUUID()};
+ assert.equal((await post("mortgage-pay",req)).status,201);
+ const detail=(await read("plan-details?period=2026-12"))[0],uid=db.prepare("SELECT id FROM m_user WHERE email=?").get(u.email).id;
+ inject=x=>x.prepare("INSERT INTO t_fund_distribution(id,user_id,plan_detail_id,account_id,amount,created_by,changed_by) VALUES(?,?,?,?,?,?,?)").run(crypto.randomUUID(),uid,detail.id,a,1000,uid,uid);
+ const conflicting={...req,account_id:b,idempotency_key:crypto.randomUUID()};
+ const result=await post("mortgage-pay",conflicting);assert.equal(result.status,409,await result.clone().text());
+ assert.equal((await read("transactions?period=2026-12")).length,1);
+ assert.equal((await read("distributions?period=2026-12"))[0].account_id,a);
+ assert.equal((await post("mortgage-pay",{...req,account_id:a,idempotency_key:crypto.randomUUID()})).status,201);
+ assert.equal((await read("transactions?period=2026-12")).length,2);
+ assert.equal((await read("distributions?period=2026-12")).length,1);
+});

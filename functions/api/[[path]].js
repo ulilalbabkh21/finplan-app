@@ -1,3 +1,4 @@
+import {isCarryProtected,carryProtectedMessage} from '../../server/carry-protection.js';
 import {paymentFingerprint} from '../../server/payment-fingerprint.js';
 import { portfolios } from '../../server/portfolios.js';
 import { assetAllocation } from '../../server/asset-allocation.js';
@@ -99,10 +100,10 @@ export async function onRequest({request,env,params}){
   // Existing budget may be lower than the newly confirmed payment, but never lower than its committed distributions.
   statements.push(db.prepare("UPDATE t_monthly_plan_detail SET planned_amount=MAX(planned_amount,?,COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=t_monthly_plan_detail.user_id AND t.plan_detail_id=t_monthly_plan_detail.id),0)+?),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND obligation_id=? AND plan_id=(SELECT id FROM t_monthly_plan WHERE user_id=? AND year=? AND month=? AND status!='CLOSED') AND category_id=?")
    .bind(due,amount,uid,uid,o.id,uid,year,month,b.category_id));
-  const guard="EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.kind='KPR' AND o.status='ACTIVE' AND o.start_date<=? AND o.opening_paid_installments<? AND o.tenor>=? AND ?>0 AND ?<=COALESCE((SELECT r.monthly_amount FROM t_mortgage_rate r WHERE r.user_id=o.user_id AND r.obligation_id=o.id AND r.start_installment<=? ORDER BY r.start_installment DESC LIMIT 1),o.installment_amount)-COALESCE((SELECT SUM(z.amount) FROM t_transaction z WHERE z.user_id=o.user_id AND z.obligation_id=o.id AND z.kind='KPR_PAYMENT' AND z.installment_no=?),0)) AND "+planGuard+" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND d.category_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND d.planned_amount>=COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=d.user_id AND t.plan_detail_id=d.id),0)+?) AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND idempotency_key=?)";
+  const guard="EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.kind='KPR' AND o.status='ACTIVE' AND o.start_date<=? AND o.opening_paid_installments<? AND o.tenor>=? AND ?>0 AND ?<=COALESCE((SELECT r.monthly_amount FROM t_mortgage_rate r WHERE r.user_id=o.user_id AND r.obligation_id=o.id AND r.start_installment<=? ORDER BY r.start_installment DESC LIMIT 1),o.installment_amount)-COALESCE((SELECT SUM(z.amount) FROM t_transaction z WHERE z.user_id=o.user_id AND z.obligation_id=o.id AND z.kind='KPR_PAYMENT' AND z.installment_no=?),0)) AND "+planGuard+" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND d.category_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND d.planned_amount>=COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=d.user_id AND t.plan_detail_id=d.id),0)+?) AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND idempotency_key=?) AND (? IS NULL OR (EXISTS(SELECT 1 FROM m_account a WHERE a.user_id=? AND a.id=? AND a.active=1 AND a.kind IN ('BANK','CASH','SAVING','INVESTMENT')) AND NOT EXISTS(SELECT 1 FROM t_fund_distribution f JOIN t_monthly_plan_detail d ON d.user_id=f.user_id AND d.id=f.plan_detail_id JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE f.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=? AND f.account_id<>?)))";
   // A failed guard yields NULL id: NOT NULL aborts the batch, so no orphan plan/detail or duplicate payment remains.
   statements.push(db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,installment_no,idempotency_key,notes,created_by,changed_by,request_fingerprint) SELECT CASE WHEN "+guard+" THEN ? ELSE NULL END,?,?,'KPR_PAYMENT',?,?,(SELECT d.id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=? LIMIT 1),?,?,?,'Pembayaran KPR dari menu KPR',?,?,?")
-   .bind(uid,o.id,date,inst,inst,amount,amount,inst,inst,uid,year,month,uid,o.id,b.category_id,year,month,amount,uid,token,
+   .bind(uid,o.id,date,inst,inst,amount,amount,inst,inst,uid,year,month,uid,o.id,b.category_id,year,month,amount,uid,token,account?.id??null,uid,account?.id??null,uid,o.id,year,month,account?.id??null,
     transactionId,uid,date,amount,b.category_id,uid,o.id,year,month,o.id,inst,token,uid,uid,fingerprint));
   if(account){
    const targetAmount=due;
@@ -110,7 +111,7 @@ export async function onRequest({request,env,params}){
    statements.push(db.prepare("INSERT INTO t_fund_distribution(id,user_id,plan_detail_id,account_id,amount,created_by,changed_by) SELECT CASE WHEN "+distributionGuard+" THEN ? ELSE NULL END,?,(SELECT d.id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=?),?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM t_fund_distribution f JOIN t_monthly_plan_detail d ON d.id=f.plan_detail_id AND d.user_id=f.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE f.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=?)")
     .bind(uid,account.id,uid,o.id,b.category_id,year,month,targetAmount,crypto.randomUUID(),uid,uid,o.id,year,month,account.id,targetAmount,uid,uid,uid,o.id,year,month));
   }
-  try{await db.batch(statements)}catch{return json({error:'Pembayaran tidak tersimpan. Periksa saldo cicilan, subkategori, dan status periode; tidak ada perubahan parsial.'},409)}
+  try{await db.batch(statements)}catch(e){return json({error:isCarryProtected(e)?carryProtectedMessage:'Pembayaran tidak tersimpan. Periksa rekening tujuan, saldo cicilan, subkategori, dan status periode; tidak ada perubahan parsial.'},409)}
   return json({id:transactionId,period:date.slice(0,7),plan_id:planId,account_id:account?.id??null},201);
  }
  if(route==='mortgage-history'){
@@ -146,7 +147,7 @@ export async function onRequest({request,env,params}){
   try{
    const result=await env.DB.prepare(sql).bind(payload,uid,m.id,uid,m.id,uid,uid,m.id,uid,uid).run();
    return result.meta.changes===all.length?json({ok:true,inserted:all.length},201):json({error:'Terdapat perubahan data bersamaan; periksa histori sebelum mencoba lagi'},409);
-  }catch{return json({error:'Gagal menyimpan histori. Tidak ada data parsial yang disimpan.'},409)}
+  }catch(e){return json({error:isCarryProtected(e)?carryProtectedMessage:'Gagal menyimpan histori. Tidak ada data parsial yang disimpan.'},409)}
  }
  if(route==='mortgage-rate-years'){
   if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
@@ -498,5 +499,5 @@ export async function onRequest({request,env,params}){
  }
  const q=Object.hasOwn(queries,route)?queries[route]:null;if(!q)return json({error:'Not found'},404);
  const result=await env.DB.prepare(q[0]).bind(...q[1]).all();return json({data:result.results});
- }catch{return json({error:'Request failed'},500)}
+ }catch(e){return isCarryProtected(e)?json({error:carryProtectedMessage,code:'CARRY_PROTECTED'},409):json({error:'Request failed'},500)}
 }
