@@ -934,7 +934,7 @@ async function show() {
       }
       content=hero+tabbar+content;
     } else if (id === "savings") {
-      const [positions,allAccounts,tx,plans,presets,obligations]=await Promise.all([get("plan-details"),get("accounts"),get("transactions"),get("plans"),get("asset-allocation"),get("obligations")]);
+      const [positions,allAccounts,tx,plans,presets,obligations]=await Promise.all([get("plan-details"),get("accounts"),api("transactions?period="+encodeURIComponent(period)+"&scope=assets"),get("plans"),get("asset-allocation"),get("obligations")]);
       const accounts=allAccounts.filter(a=>["SAVING","INVESTMENT"].includes(a.kind)),open=plans[0]?.status!=="CLOSED";
       const labels={SAVING_DEPOSIT:"Setoran tabungan",SAVING_WITHDRAWAL:"Penggunaan tabungan",INVESTMENT_BUY:"Penambahan investasi",INVESTMENT_SELL:"Pencairan investasi",DEBT_PAYMENT:"Cicilan investasi"};
       const history=tx.filter(t=>t.kind==="DEBT_PAYMENT"?accounts.some(a=>a.id===t.to_account_id):Object.hasOwn(labels,t.kind)),sum=xs=>xs.reduce((n,x)=>n+x.amount,0);

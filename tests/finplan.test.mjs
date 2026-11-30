@@ -509,6 +509,9 @@ test("Future KPR payment creates December planning and destination distribution,
  assert.equal(ds[0].transferred_on,null);
  assert.equal((await get("transactions?period=2026-12")).filter(x=>x.kind==="KPR_PAYMENT").length,1);
  const retry=await post("mortgage-pay",body);assert.equal(retry.status,200);
+ const otherBank=(await (await post("accounts",{name:"Bank lain",kind:"BANK"})).json()).id;
+ assert.equal((await post("mortgage-pay",{...body,account_id:otherBank})).status,409);
+ assert.equal((await post("mortgage-pay",{...body,category_id:"other"})).status,409);
  assert.equal((await get("distributions?period=2026-12")).length,1);
 });
 
@@ -721,7 +724,11 @@ test("reset requires password and rejects linked or changed financial data", asy
  assert.equal((await call("settings/reset-transactions",payload,c)).status,403);
  assert.equal((await call("settings/reset-transactions",{...payload,password:u.password,expected_count:2},c)).status,409);
  assert.equal((await read("settings/reset-preview")).total,1);
- assert.equal((await call("settings/reset-transactions",{...payload,password:u.password},c)).status,200);
+ const tx=(await read("transactions?period=2026-11"))[0];
+ assert.equal((await call("transactions/"+tx.id,{transaction_date:tx.transaction_date,kind:tx.kind,category_id:tx.category_id,amount:2000},c,"PATCH")).status,200);
+ assert.equal((await call("settings/reset-transactions",{...payload,password:u.password},c)).status,409);
+ const refreshed=await read("settings/reset-preview");assert.equal(refreshed.total,1);assert.notEqual(refreshed.snapshot,preview.snapshot);
+ assert.equal((await call("settings/reset-transactions",{...payload,password:u.password,expected_snapshot:refreshed.snapshot},c)).status,200);
  assert.equal((await read("settings/reset-preview")).total,0);
  assert.equal((await read("categories")).length,1);
  const plan=await (await call("plans",{year:2026,month:11},c)).json();
@@ -806,3 +813,40 @@ test("query audit P7: budget and bank rows save together or roll back",async()=>
 });
 
 import "./auth-v6.test.mjs";
+
+test("query audit P14: 60 portfolio categories are atomic, with stale guard",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"QA Bulk Portfolio",email:"qa-bulk-portfolio@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const uid=db.prepare("SELECT id FROM m_user WHERE email=?").get(u.email).id;
+ const rows=[],expected=[];
+ for(let i=0;i<60;i++){
+   const c=crypto.randomUUID(),a=crypto.randomUUID();
+   db.prepare("INSERT INTO m_category(id,user_id,name,kind,created_by,changed_by) VALUES(?,?,?,'SAVING',?,?)").run(c,uid,"Cat "+i,uid,uid);
+   db.prepare("INSERT INTO m_account(id,user_id,name,kind,portfolio_type,portfolio_category_id,created_by,changed_by) VALUES(?,?,?,'SAVING','TABUNGAN',?,?,?)").run(a,uid,"Account "+i,c,uid,uid);
+   rows.push({portfolio_id:a,mode:"MANUAL",value:100});expected.push({category_id:c,amount:null});
+ }
+ const body={period:"2026-11",total:6000,rows,expected,remember:true};
+ const first=await call("asset-allocation",body,cookie);assert.equal(first.status,200,await first.clone().text());
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM t_monthly_plan_detail WHERE user_id=?").get(uid).n,60);
+ assert.equal(db.prepare("SELECT SUM(planned_amount) n FROM t_monthly_plan_detail WHERE user_id=?").get(uid).n,6000);
+ assert.equal((await call("asset-allocation",body,cookie)).status,409);
+ const next={...body,total:12000,rows:rows.map(r=>({...r,value:200})),expected:expected.map(e=>({...e,amount:100}))};
+ const updated=await call("asset-allocation",next,cookie);assert.equal(updated.status,200,await updated.clone().text());
+ assert.equal(db.prepare("SELECT SUM(planned_amount) n FROM t_monthly_plan_detail WHERE user_id=?").get(uid).n,12000);
+});
+test("query audit P15-P17: monthly filtered history and backup pages scoped to user",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"QA Paged",email:"qa-paged@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],uid=db.prepare("SELECT id FROM m_user WHERE email=?").get(u.email).id;
+ const tx=db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,idempotency_key,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?)");
+ for(let i=0;i<52;i++)tx.run(crypto.randomUUID(),uid,"2026-11-10","DEBT_PAYMENT",100,crypto.randomUUID(),uid,uid);
+ tx.run(crypto.randomUUID(),uid,"2026-11-10","INCOME",500,crypto.randomUUID(),uid,uid);
+ const read=async route=>{const r=await call(route,null,cookie);assert.equal(r.status,200,await r.clone().text());return (await r.json()).data;};
+ const p0=await read("transactions?period=2026-11&history=DEBT&page=0"),p1=await read("transactions?period=2026-11&history=DEBT&page=1");
+ assert.equal(p0.rows.length,50);assert.equal(p0.has_more,true);assert.equal(p1.rows.length,2);assert.equal(p1.has_more,false);assert.equal(new Set([...p0.rows,...p1.rows].map(r=>r.id)).size,52);
+ assert.equal((await read("transactions?period=2026-11&scope=assets")).length,0);
+ const manifest=await read("settings/export?manifest=1");assert.ok(manifest.tables.includes("t_transaction"));
+ const backup=await read("settings/export-page?table=t_transaction&cursor=0");assert.equal(backup.rows.length,53);assert.equal(backup.next,null);
+ assert.equal((await call("settings/export-page?table=s_auth_token",null,cookie)).status,400);
+});
