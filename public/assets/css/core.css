@@ -672,3 +672,41 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .dist-detail-row>div:last-child{display:grid;justify-items:end;gap:5px}
 .dist-detail-row button{min-height:40px}
 @media(max-width:460px){.dist-compact{padding:10px}.dist-compact .bank-ui-main{gap:6px}.dist-compact .bank-ui-amount strong{font-size:12px}.dist-account-number{font-size:11px}.dist-hero-grid b{font-size:14px}.dist-ring-center strong{font-size:11px}.dist-detail-row button{font-size:11px;padding:5px 8px}}
+
+/* Financial report */
+.report-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.report-tabs button{min-height:44px;border:1px solid #dce5ef;background:#fff;color:#17365e;border-radius:9px;padding:6px;font-weight:600}
+.report-tabs button[aria-current="page"]{background:#17365e;color:#fff}
+.report-toolbar{display:flex;justify-content:flex-end;gap:8px}
+.report-toolbar button{min-height:44px;border:1px solid #dce5ef;background:#fff;color:#17365e;border-radius:9px;padding:8px 12px;font-weight:600}
+.report-hero{background:linear-gradient(118deg,#102b50,#24548b);border-radius:18px;color:#fff;padding:18px;display:grid;gap:10px}
+.report-hero .split{align-items:center;justify-content:space-between}
+.report-hero [data-report-eye]{color:#fff;background:#ffffff15;border:0;min-width:40px;min-height:40px}
+.report-hero-value{font-size:clamp(24px,5vw,36px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.report-metrics,.report-ratios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.report-metrics>div,.report-ratios>div{display:grid;gap:4px;min-width:0}
+.report-metrics strong,.report-ratios strong{overflow-wrap:anywhere}
+.report-ratios>div{border:1px solid #dce5ef;border-radius:10px;padding:12px}
+.report-ratios strong{font-size:21px;color:#17365e}
+.report-line{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e5ebf2;padding:10px 0}
+.report-line strong{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.report-group{border-bottom:1px solid #e5ebf2}
+.report-group>summary{display:grid;grid-template-columns:minmax(0,1fr) auto 18px;align-items:center;gap:8px;padding:12px 0;cursor:pointer;list-style:none}
+.report-group>summary::-webkit-details-marker{display:none}
+.report-group>.report-line{margin-left:10px}
+.report-scroll{overflow:auto}
+.report-table{width:100%;border-collapse:collapse;font-size:13px;min-width:480px}
+.report-table th,.report-table td{padding:10px 8px;text-align:right;border-bottom:1px solid #e5ebf2;white-space:nowrap}
+.report-table th:first-child,.report-table td:first-child{text-align:left;white-space:normal}
+.report-table th{background:#eef3fa;color:#17365e}
+.report-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px}
+.report-bars>div{display:grid;gap:5px;text-align:center;min-width:0}
+.report-bar-pair{height:135px;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.report-bar-pair i{width:40%;background:#17365e;border-radius:3px 3px 0 0}
+.report-bar-pair i+i{background:#80aa9e}
+.report-key{display:flex;flex-wrap:wrap;gap:12px;font-size:12px}
+.report-key span:before{content:"";display:inline-block;width:9px;height:9px;background:#17365e;margin-right:5px}
+.report-key span+span:before{background:#80aa9e}
+.report-footnote{font-size:11px}
+@media(max-width:650px){.report-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.report-table{font-size:12px}.report-metrics{gap:8px}.report-bars{gap:2px}.report-bars small{font-size:9px}.report-bar-pair{height:100px}}
+@media print{[data-module="reports"] .report-tabs,[data-module="reports"] .report-toolbar,[data-module="reports"] [data-report-eye], [data-module="reports"] header button{display:none!important}[data-module="reports"] .report-hero{color:#111;background:#fff;border:1px solid #bbb}[data-module="reports"] .panel{break-inside:avoid}[data-module="reports"] .report-scroll{overflow:visible}[data-module="reports"] .report-table{min-width:0;font-size:9pt}[data-module="reports"] .report-table td,[data-module="reports"] .report-table th{white-space:normal}}

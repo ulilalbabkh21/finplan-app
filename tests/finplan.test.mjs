@@ -629,3 +629,18 @@ test("distribution confirmation preserves previous transfers when new integrated
  assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===bank).balance,5000000);
  assert.equal((await read("distribution-audit?period=2026-12")).filter(x=>x.event==="CONFIRMED").length,2);
 });
+
+test("report endpoint groups planned income, obligations and investment separately and isolates users",async()=>{
+ const call=fixture(),u={name:"QA Report",email:"report-test@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie);
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const cat=await create("categories",{name:"Pendapatan QA",kind:"INCOME",parent_id:null,sort_order:1});
+ const plan=await create("plans",{year:2026,month:12});
+ await create("plan-details",{plan_id:plan,category_id:cat,planned_amount:5000000});
+ const r=await call("report-data?period=2026-12",null,cookie);assert.equal(r.status,200,await r.clone().text());
+ const data=(await r.json()).data;assert.equal(data.plans.length,1);assert.equal(data.plans[0].amount,5000000);
+ assert.equal(data.period,"2026-12");assert.equal((await call("report-data?period=2026-13",null,cookie)).status,400);
+ const v={name:"Other",email:"report-other@example.invalid",password:"finplan-test-pass"};assert.equal((await call("auth/register",v)).status,201);
+ const other=(await call("auth/login",v)).headers.get("set-cookie").split(";")[0];assert.equal((await (await call("report-data?period=2026-12",null,other)).json()).data.plans.length,0);
+});

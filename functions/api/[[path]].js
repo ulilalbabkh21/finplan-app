@@ -3,6 +3,7 @@ import { assetAllocation } from '../../server/asset-allocation.js';
 import { allocation } from '../../server/allocation.js';
 import { debtPay } from '../../server/debt-pay.js';
 import { assetDeposit } from '../../server/asset-deposit.js';
+import { reportData } from '../../server/report-data.js';
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function onRequest({request,env,params}){
  if(!env.DB)return json({error:'Unavailable'},503);
@@ -22,6 +23,7 @@ export async function onRequest({request,env,params}){
 
 
  if(/^portfolios(?:\/[^/]+)?$/.test(route))return await portfolios({request,env,uid,json,route});
+ if(route==='report-data')return await reportData({request,env,uid,json});
  if(route==='asset-deposit')return await assetDeposit({request,env,uid,json});
  if(route==='asset-allocation')return await assetAllocation({request,env,uid,json});
  if(route==='mortgage-schedule'){
