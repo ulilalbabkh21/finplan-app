@@ -789,84 +789,21 @@ async function show() {
         content='<section class="panel mortgage-overview"><h2>Perjalanan menuju rumah lunas</h2><strong class="amount">'+(total?100*paid/total:0).toLocaleString("id-ID",{maximumFractionDigits:1})+'%</strong><p>angsuran selesai</p><div class="progress"><i style="width:'+Math.max(0,Math.min(100,total?100*paid/total:0))+'%"></i></div><p>'+paid+' dari '+total+' angsuran</p></section>'+content;
       }
     } else if (id === "savings") {
-      const positions = await get("plan-details");
-      const accounts = (await get("accounts")).filter(
-        (x) => ["SAVING", "INVESTMENT"].includes(x.kind),
-      );
-      content = panel(
-        "Aset",
-        rows(
-          accounts,
-          (x) =>
-            esc(x.name) +
-            " · Saldo akhir periode " +
-            rp(x.balance) + (x.target_amount>0?" · Target "+rp(x.target_amount)+" ("+Math.round(x.balance/x.target_amount*100)+"%)":"") + (x.active?"":" · Nonaktif") +
-            (x.active?action("asset" + x.id, "Mutasi", () =>
-              dialog(
-                "Mutasi aset",
-                select(
-                  "kind",
-                  "Jenis",
-                  kinds(
-                    x.kind === "SAVING"
-                      ? ["SAVING_DEPOSIT", "SAVING_WITHDRAWAL"]
-                      : ["INVESTMENT_BUY", "INVESTMENT_SELL"],
-                  ),
-                ) +
-                  field("amount", "Nominal", "number") +
-                  select("plan_detail_id", "Pos untuk setoran / pembelian", [
-                    { id: "", name: "Tanpa alokasi" },
-                    ...positions
-                      .filter(
-                        (d) =>
-                          !d.obligation_id &&
-                          cats.find((c) => c.id === d.category_id)?.kind ===
-                            x.kind,
-                      )
-                      .map((d) => ({ id: d.id, name: catName(d.category_id) })),
-                  ]) +
-                  field(
-                    "cost_basis",
-                    "Modal (khusus jual investasi)",
-                    "number",
-                    0,
-                  ) +
-                  field("transaction_date", "Tanggal", "date", period + "-01"),
-                (v) =>
-                  api("asset-transactions", "POST", {
-                    ...v,
-                    amount: num(v.amount),
-                    cost_basis: num(v.cost_basis),
-                    account_id: x.id,
-                    plan_detail_id: [
-                      "SAVING_DEPOSIT",
-                      "INVESTMENT_BUY",
-                    ].includes(v.kind)
-                      ? v.plan_detail_id || null
-                      : null,
-                    idempotency_key:
-                      document.querySelector("dialog").dataset.requestId,
-                  }),
-              ),
-            ):""),
-        ),
-      );
-      content=heroCard("Dana yang sudah kamu simpan",accounts.reduce((n,a)=>n+a.balance,0),"Wujudkan target keuanganmu","mint")+content;
-      const history = (await get("transactions")).filter(
-        (t) => t.from_account_id || t.to_account_id,
-      );
-      content += panel(
-        "Riwayat mutasi periode ini",
-        rows(
-          history,
-          (t) =>
-            esc(t.transaction_date) +
-            " · " +
-            esc(t.kind) +
-            " · " +
-            rp(t.amount),
-        ),
-      );
+      const [positions,allAccounts,tx,plans]=await Promise.all([get("plan-details"),get("accounts"),get("transactions"),get("plans")]);
+      const accounts=allAccounts.filter(a=>["SAVING","INVESTMENT"].includes(a.kind)),open=plans[0]?.status!=="CLOSED";
+      const labels={SAVING_DEPOSIT:"Setoran tabungan",SAVING_WITHDRAWAL:"Penarikan tabungan",INVESTMENT_BUY:"Pembelian investasi",INVESTMENT_SELL:"Penjualan investasi"};
+      const history=tx.filter(t=>Object.hasOwn(labels,t.kind));
+      const sum=xs=>xs.reduce((n,x)=>n+x.amount,0);
+      const saleProfit=history.filter(t=>t.kind==="INVESTMENT_SELL").reduce((n,t)=>n+t.amount-(t.cost_basis??0),0);
+      const mutation=x=>{
+        const options=x.kind==="SAVING"?["SAVING_DEPOSIT","SAVING_WITHDRAWAL"]:["INVESTMENT_BUY","INVESTMENT_SELL"];
+        const d=dialog("Mutasi · "+x.name,select("kind","Jenis",options.map(k=>({id:k,name:labels[k]})))+field("amount","Nominal","number")+'<div data-allocation>'+select("plan_detail_id","Pos anggaran (opsional)",[{id:"",name:"Tanpa alokasi"},...positions.filter(p=>!p.obligation_id&&cats.find(c=>c.id===p.category_id)?.kind===x.kind).map(p=>({id:p.id,name:catName(p.category_id)}))])+'</div><div data-cost>'+field("cost_basis","Modal investasi yang dijual","number")+'<small>Isi modal yang melekat pada aset yang dijual, bukan harga jual.</small></div>'+field("transaction_date","Tanggal","date",period+"-01"),v=>api("asset-transactions","POST",{kind:v.kind,amount:num(v.amount),cost_basis:v.kind==="INVESTMENT_SELL"?num(v.cost_basis):null,account_id:x.id,transaction_date:v.transaction_date,plan_detail_id:["SAVING_DEPOSIT","INVESTMENT_BUY"].includes(v.kind)?v.plan_detail_id||null:null,idempotency_key:d.dataset.requestId}));
+        const k=d.querySelector("[name=kind]"),date=d.querySelector("[name=transaction_date]"),allocation=d.querySelector("[data-allocation]"),cost=d.querySelector("[data-cost]");
+        const sync=()=>{const dep=["SAVING_DEPOSIT","INVESTMENT_BUY"].includes(k.value),sell=k.value==="INVESTMENT_SELL";allocation.hidden=!dep||date.value.slice(0,7)!==period;allocation.querySelector("select").disabled=allocation.hidden;if(allocation.hidden)allocation.querySelector("select").value="";cost.hidden=!sell;cost.querySelector("input").disabled=!sell;cost.querySelector("input").required=sell;};
+        k.onchange=sync;date.onchange=sync;sync();
+      };
+      const saving=accounts.filter(a=>a.kind==="SAVING").reduce((n,a)=>n+a.balance,0),investment=accounts.filter(a=>a.kind==="INVESTMENT").reduce((n,a)=>n+a.balance,0);
+      content=summaryCards([["Saldo tabungan",saving,"Akumulasi hingga akhir periode"],["Modal investasi tersisa",investment,"Bukan nilai pasar"],["Setoran / pembelian",sum(history.filter(t=>["SAVING_DEPOSIT","INVESTMENT_BUY"].includes(t.kind))),"Periode ini"],["Laba / rugi terealisasi",saleProfit,"Penjualan dikurangi modal"]])+panel("Aset",accounts.length?rows(accounts,x=>'<div><strong>'+esc(x.name)+'</strong><small>'+ (x.kind==="SAVING"?"Saldo tabungan ":"Modal tersisa ")+rp(x.balance)+(x.active?"":" · Nonaktif")+'</small>'+(x.target_amount>0?'<small>Target '+rp(x.target_amount)+' · '+Math.round(x.balance/x.target_amount*100)+'%</small>':'')+'</div>'+(x.active&&open?action("asset"+x.id,"Mutasi",()=>mutation(x)):"")):'<p>Belum ada akun tabungan atau investasi.</p><a href="#master">Tambah akun di Master Data</a>')+panel("Riwayat mutasi periode ini",rows(history,t=>'<div><strong>'+esc(labels[t.kind])+' · '+rp(t.amount)+'</strong><small>'+esc(t.transaction_date)+' · '+esc(accounts.find(a=>a.id===(t.from_account_id||t.to_account_id))?.name||"Aset")+'</small>'+(t.kind==="INVESTMENT_SELL"?'<small>Modal '+rp(t.cost_basis??0)+' · Laba/rugi '+rp(t.amount-(t.cost_basis??0))+'</small>':'')+'</div>'+(open&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.obligation_id?action("delete-asset-"+t.id,"Hapus",()=>dialog("Koreksi mutasi","<p>Hapus pencatatan ini? Hanya mutasi terakhir yang tidak terkunci dapat dihapus.</p>",()=>api("asset-transactions/"+t.id,"DELETE"))):"")));
     } else if (id === "reports") {
       const [annual, plans, accounts, monthlyTx, monthlyPlans] = await Promise.all([
         get("annual"),

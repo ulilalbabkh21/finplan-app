@@ -257,3 +257,27 @@ test("debt settlement, split history and correction preserve balances",async()=>
  assert.equal((await read("obligation-splits"))[0].paid_amount,0);
  assert.equal((await call("obligations/"+id,null,cookie,"DELETE")).status,409);
 });
+
+test("asset savings and investment cost basis across periods",async()=>{
+ const call=fixture(),b={name:"QA",email:"assets-p6@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",b)).status,201);
+ const cookie=(await call("auth/login",b)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201);return (await x.json()).id;};
+ const s=await create("accounts",{name:"P6 Savings",kind:"SAVING",opening_balance:0}),i=await create("accounts",{name:"P6 Investment",kind:"INVESTMENT",opening_balance:0});
+ const move=(kind,account_id,amount,date,extra={})=>({kind,account_id,amount,transaction_date:date,idempotency_key:crypto.randomUUID(),...extra});
+ const deposit=move("SAVING_DEPOSIT",s,1000,"2026-01-10");
+ const dep=await create("asset-transactions",deposit);
+ assert.equal((await post("asset-transactions",deposit)).status,200);
+ assert.equal((await post("asset-transactions",move("SAVING_WITHDRAWAL",s,1001,"2026-12-01"))).status,409);
+ const withdrawal=await create("asset-transactions",move("SAVING_WITHDRAWAL",s,300,"2026-12-01"));
+ assert.equal((await read("accounts?period=2026-11")).find(a=>a.id===s).balance,1000);
+ assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===s).balance,700);
+ assert.equal((await call("asset-transactions/"+dep,null,cookie,"DELETE")).status,409);
+ assert.equal((await call("asset-transactions/"+withdrawal,null,cookie,"DELETE")).status,200);
+ assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===s).balance,1000);
+ await create("asset-transactions",move("INVESTMENT_BUY",i,1000,"2026-01-10"));
+ await create("asset-transactions",move("INVESTMENT_SELL",i,600,"2026-12-10",{cost_basis:400}));
+ assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===i).balance,600);
+ assert.equal((await read("transactions?period=2026-12")).find(t=>t.kind==="INVESTMENT_SELL").cost_basis,400);
+});
