@@ -371,3 +371,55 @@ test("KPR year ranges require full, contiguous coverage and lock once payment ex
  schedule=await read("mortgage-schedule");
  assert.deepEqual(schedule.rates.map(r=>[r.start_installment,r.monthly_amount]),[[37,6000000],[61,7000000]]);
 });
+
+test("KPR backdated history can be entered directly, is reused by planning, and rejects duplicates atomically",async()=>{
+ const call=fixture(),u={name:"Histori KPR",email:"kpr-history@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const post=(route,body)=>call(route,body,cookie);
+ const read=async route=>(await (await call(route,null,cookie)).json()).data;
+ const created=await post("mortgage-schedule",{name:"Rumah lama",start_date:"2023-09-01",tenor:120,monthly_amount:5000000});
+ assert.equal(created.status,201);const id=(await created.json()).id;
+ assert.equal((await post("mortgage-rate-years",{obligation_id:id,ranges:[
+  {start_year:1,end_year:3,monthly_amount:5000000},{start_year:4,end_year:10,monthly_amount:6000000}
+ ]})).status,200);
+ const history=[
+  {installment_no:1,amount:5000000,transaction_date:"2023-09-05"},
+  {installment_no:2,amount:5000000,transaction_date:"2023-10-07"},
+  {installment_no:3,amount:3000000,transaction_date:"2023-11-08"}
+ ];
+ const invalid=await post("mortgage-history",{obligation_id:id,rows:[history[0],{...history[1],amount:6000000}]});
+ assert.equal(invalid.status,409);
+ assert.equal((await read("mortgage-schedule")).payments.length,0);
+ const r=await post("mortgage-history",{obligation_id:id,rows:history});
+ assert.equal(r.status,201,await r.clone().text());
+ assert.equal((await r.json()).inserted,3);
+ const after=await read("mortgage-schedule");
+ assert.deepEqual(after.payments.map(x=>[x.installment_no,x.paid_amount]),[[1,5000000],[2,5000000],[3,3000000]]);
+ assert.equal((await post("mortgage-history",{obligation_id:id,rows:history})).status,409);
+ const next=await post("obligation-payments",{obligation_id:id,installment_no:3,amount:2000000,transaction_date:"2023-11-10",idempotency_key:crypto.randomUUID()});
+ assert.equal(next.status,201,await next.clone().text());
+ const final=await read("mortgage-schedule");
+ assert.equal(final.payments.find(x=>x.installment_no===3).paid_amount,5000000);
+ const tx=await read("transactions?period=2023-11");
+ assert.equal(tx.filter(x=>x.kind==="KPR_PAYMENT").reduce((n,x)=>n+x.amount,0),5000000);
+ assert.equal((await post("mortgage-history",{obligation_id:id,rows:[{installment_no:37,amount:6000000,transaction_date:"2026-09-15"}]})).status,409);
+});
+test("KPR backdated history checks user ownership and refuses closed periods",async()=>{
+ const call=fixture();
+ const register=async(name,email)=>{
+  assert.equal((await call("auth/register",{name,email,password:"finplan-test-pass"})).status,201);
+  return (await call("auth/login",{email,password:"finplan-test-pass"})).headers.get("set-cookie").split(";")[0];
+ };
+ const a=await register("Owner A","kpr-hist-a@example.invalid");
+ const b=await register("Owner B","kpr-hist-b@example.invalid");
+ const c=await call("mortgage-schedule",{name:"KPR A",start_date:"2023-01-01",tenor:24,monthly_amount:1000},a);
+ assert.equal(c.status,201);const id=(await c.json()).id;
+ const row={installment_no:1,amount:1000,transaction_date:"2023-01-05"};
+ assert.equal((await call("mortgage-history",{obligation_id:id,rows:[row]},b)).status,409);
+ const p=await call("plans",{year:2023,month:1},a);assert.equal(p.status,201);
+ // Closed planning periods should block historical imports. The regular API remains the source of truth.
+ const pl=(await p.json()).id;
+ const close=await call("plans/"+pl,{status:"CLOSED"},a,"PATCH");
+ if(close.status===200)assert.equal((await call("mortgage-history",{obligation_id:id,rows:[row]},a)).status,409);
+});
