@@ -66,10 +66,18 @@ export async function settingsRoute({request,db,uid,role,hash,route,json,system}
   await db.prepare("UPDATE s_auth_token SET revoked_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND kind='SESSION' AND revoked_on IS NULL").bind(uid,uid).run();
   return new Response(JSON.stringify({ok:true}),{headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':'finplan_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'}});
  }
+ if(route==='settings/export-page'&&method==='GET'){
+  const table=url.searchParams.get('table'),cursor=Number(url.searchParams.get('cursor')||0);
+  if(!exportTables.includes(table)||!Number.isSafeInteger(cursor)||cursor<0)return json({error:'Halaman backup tidak valid'},400);
+  const rows=(await db.prepare('SELECT rowid AS _cursor,* FROM '+table+' WHERE user_id=? AND rowid>? ORDER BY rowid LIMIT 251').bind(uid,cursor).all()).results;
+  const page=rows.slice(0,250),next=rows.length>250?page.at(-1)._cursor:null;
+  return json({data:{table,rows:page.map(({_cursor,...r})=>r),next}});
+ }
  if(route==='settings/export'&&method==='GET'){
   const profile=await db.prepare("SELECT u.name,u.email,u.created_on,s.currency,s.timezone,s.preferences_json,s.asset_allocation_json FROM m_user u JOIN m_user_setting s ON s.user_id=u.id WHERE u.id=?").bind(uid).first();
-  const result=await db.batch(exportTables.map(t=>db.prepare('SELECT * FROM '+t+' WHERE user_id=? LIMIT 10001').bind(uid)));
-  if(result.some(r=>r.results.length>10000))return json({error:'Data terlalu besar untuk satu backup. Hubungi pengelola untuk ekspor bertahap.'},413);
+  if(url.searchParams.get('manifest')==='1')return json({data:{format:'finplan-backup-v1',exported_on:new Date().toISOString(),profile,tables:exportTables}});
+  const result=await db.batch(exportTables.map(t=>db.prepare('SELECT * FROM '+t+' WHERE user_id=? LIMIT 1001').bind(uid)));
+  if(result.some(r=>r.results.length>1000)||result.reduce((n,r)=>n+r.results.length,0)>4000)return json({error:'Data besar. Gunakan backup bertahap.'},413);
   return json({data:{format:'finplan-backup-v1',exported_on:new Date().toISOString(),profile,tables:Object.fromEntries(exportTables.map((t,i)=>[t,result[i].results]))}});
  }
  if(route==='settings/reset-preview'&&method==='GET')return json({data:await resetPreview(db,uid)});

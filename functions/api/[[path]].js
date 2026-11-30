@@ -484,6 +484,13 @@ export async function onRequest({request,env,params}){
  queries['obligation-splits']=["SELECT s.obligation_id,s.receivable_id,s.participant_name,s.amount,COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=s.user_id AND t.obligation_id=s.receivable_id AND t.kind='RECEIVABLE_PAYMENT'),0) AS paid_amount FROM t_obligation_split s WHERE s.user_id=? AND s.is_self=0 ORDER BY s.created_on,s.id",[uid]];
  queries['mortgage-installments']=["SELECT t.obligation_id,t.installment_no,SUM(t.amount) AS paid_amount FROM t_transaction t JOIN t_obligation o ON o.user_id=t.user_id AND o.id=t.obligation_id WHERE t.user_id=? AND t.kind='KPR_PAYMENT' AND o.kind='KPR' AND t.installment_no>o.opening_paid_installments AND t.installment_no<=o.tenor GROUP BY t.obligation_id,t.installment_no ORDER BY t.obligation_id,t.installment_no",[uid]];
  queries['annual-distributions']=["SELECT p.month,SUM(f.amount) AS allocated,SUM(CASE WHEN f.transferred_on IS NOT NULL THEN f.amount ELSE 0 END) AS transferred FROM t_fund_distribution f JOIN t_monthly_plan_detail d ON d.user_id=f.user_id AND d.id=f.plan_detail_id JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE f.user_id=? AND p.year=? GROUP BY p.month ORDER BY p.month",[uid,year]];
+ if(route==='transactions'&&url.searchParams.has('history')){
+ const scope=url.searchParams.get('history'),page=Number(url.searchParams.get('page')||0);
+ if(!['DEBT','CARD'].includes(scope)||!Number.isSafeInteger(page)||page<0||page>10000)return json({error:'Halaman riwayat tidak valid'},400);
+ const [base,args]=queries.transactions,filter=scope==='CARD'?"kind='CREDIT_CARD_PAYMENT'":"kind IN ('DEBT_PAYMENT','RECEIVABLE_PAYMENT')";
+ const sql=base.replace(' ORDER BY transaction_date DESC,id',' AND '+filter+' ORDER BY transaction_date DESC,id')+' LIMIT 51 OFFSET ?';
+ const r=await env.DB.prepare(sql).bind(...args,page*50).all();return json({data:{rows:r.results.slice(0,50),has_more:r.results.length>50,page}});
+ }
  const q=Object.hasOwn(queries,route)?queries[route]:null;if(!q)return json({error:'Not found'},404);
  const result=await env.DB.prepare(q[0]).bind(...q[1]).all();return json({data:result.results});
  }catch{return json({error:'Request failed'},500)}
