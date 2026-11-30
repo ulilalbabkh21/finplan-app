@@ -574,3 +574,31 @@ button.bank-ui-icon.selected,button.bank-ui-icon.confirm{background:#193b69!impo
 .kpr-settings-dialog .kpr-config button{min-height:44px}
 .kpr-payment-dialog input,.kpr-payment-dialog select{min-height:44px}
 @media(max-width:480px){[data-module="mortgage"] .kpr-schedule details>summary{padding:6px 8px;gap:6px}[data-module="mortgage"] .kpr-year-total{font-size:12px}[data-module="mortgage"] .kpr-schedule-line{padding:7px 9px}[data-module="mortgage"] .kpr-page-tools button{width:100%}}
+
+/* Hutang & Piutang: compact, one action per record, responsive payment form. */
+[data-module="debts"]{gap:12px;min-width:0}
+[data-module="debts"] .debt-hero{background:linear-gradient(118deg,#102b50,#24548b);border-radius:18px;color:#fff}
+[data-module="debts"] .debt-panel{gap:8px}
+[data-module="debts"] .debt-compact{padding:12px;margin:0;border-radius:12px;gap:7px}
+[data-module="debts"] .debt-record-name{min-width:0;overflow-wrap:anywhere}
+[data-module="debts"] .debt-record-name b{font-variant-numeric:tabular-nums}
+[data-module="debts"] .debt-progress{margin:4px 0}
+[data-module="debts"] .debt-progress-caption{font-size:11px;color:#64748b}
+[data-module="debts"] .debt-record-foot{gap:8px;padding-top:8px}
+[data-module="debts"] .debt-actions button:not(.debt-icon){min-height:44px;border-radius:9px;background:#173b70;color:#fff;font-weight:650;padding:8px 15px}
+[data-module="debts"] .debt-filter-row{display:flex;justify-content:flex-end;margin:0}
+[data-module="debts"] .debt-filter-row label{display:flex;align-items:center;gap:8px;font-size:12px;color:#526b89}
+[data-module="debts"] .debt-filter-row select{min-height:40px;border:1px solid #dce5ef;border-radius:9px;padding:7px 10px;background:#fff;color:#173458}
+.debt-integrated-pay{width:min(540px,calc(100vw - 24px))}
+.debt-pay-summary{display:grid;gap:4px;border:1px solid #dce5ef;border-radius:12px;padding:14px;background:#eaf1fa;color:#173b70}
+.debt-pay-summary strong{font-size:23px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.debt-pay-summary small,.debt-detail-grid small{font-size:12px;color:#526b89}
+.debt-pay-preview{padding:10px 12px;border-radius:10px;background:#f1f5fa;color:#173b70}
+.debt-pay-preview p{margin:0;font-weight:600}
+.debt-pay-note{display:flex;align-items:center;gap:8px;font-size:12px;color:#526b89;line-height:1.5}
+.debt-pay-note span{display:grid;place-items:center;background:#dff4e7;color:#176648;width:26px;height:26px;border-radius:50%;flex:none;font-weight:700}
+.debt-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.debt-detail-grid>div{display:grid;gap:4px;padding:10px;border:1px solid #dce5ef;border-radius:10px;min-width:0}
+.debt-detail-grid strong{overflow-wrap:anywhere;color:#173458}
+.debt-detail-dialog .debt-remove{background:#fff2f2;color:#a71b32;border:1px solid #efd4d9}
+@media(max-width:420px){[data-module="debts"] .debt-compact{padding:10px}[data-module="debts"] .debt-record-foot small{font-size:11px}[data-module="debts"] .debt-actions button:not(.debt-icon){padding:8px 10px}}

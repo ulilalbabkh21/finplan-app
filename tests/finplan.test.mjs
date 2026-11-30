@@ -509,3 +509,26 @@ test("Future KPR payment creates December planning and destination distribution,
  const retry=await post("mortgage-pay",body);assert.equal(retry.status,200);
  assert.equal((await get("distributions?period=2026-12")).length,1);
 });
+
+test("integrated debt payment creates target-month budget and bank without duplicates",async()=>{
+ const call=fixture(),credentials={name:"QA Debt",email:"debt-pay@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",credentials)).status,201);
+ const cookie=(await call("auth/login",credentials)).headers.get("set-cookie").split(";")[0];
+ const post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const res=await post(r,b);assert.equal(res.status,201,JSON.stringify(await res.clone().json()));return (await res.json()).id;};
+ const parent=await create("categories",{name:"QA Kewajiban",kind:"OBLIGATION",sort_order:1,parent_id:null});
+ const category=await create("categories",{name:"QA Cicilan",kind:"OBLIGATION",sort_order:1,parent_id:parent});
+ const bank=await create("accounts",{name:"QA Bank Debt",kind:"BANK",opening_balance:0,target_amount:null});
+ const debt=await create("obligations",{name:"QA Cicilan",kind:"DEBT",principal:3000000,tenor:3,installment_amount:1000000,due_date:"2026-12-10",opening_paid_installments:0});
+ const b={obligation_id:debt,category_id:category,account_id:bank,transaction_date:"2026-12-10",amount:400000,idempotency_key:crypto.randomUUID()};
+ const first=await post("debt-pay",b);assert.equal(first.status,201,JSON.stringify(await first.clone().json()));
+ assert.equal((await post("debt-pay",b)).status,200);
+ let rows=await read("plan-details?period=2026-12");assert.equal(rows.length,1);assert.equal(rows[0].planned_amount,1000000);
+ assert.equal((await read("distributions?period=2026-12")).reduce((n,d)=>n+d.amount,0),1000000);
+ assert.equal((await read("transactions?period=2026-12")).filter(t=>t.obligation_id===debt).length,1);
+ assert.equal((await post("debt-pay",{...b,amount:600000,idempotency_key:crypto.randomUUID()})).status,201);
+ assert.equal((await read("distributions?period=2026-12")).reduce((n,d)=>n+d.amount,0),1000000);
+ assert.equal((await post("debt-pay",{...b,amount:2000001,idempotency_key:crypto.randomUUID()})).status,409);
+ assert.equal((await read("obligations")).find(o=>o.id===debt).paid_amount,1000000);
+ assert.equal((await read("plan-details?period=2026-11")).length,0);
+});
