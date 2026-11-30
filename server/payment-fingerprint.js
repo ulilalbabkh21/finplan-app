@@ -1,0 +1,1 @@
+export async function paymentFingerprint(fields){const bytes=new TextEncoder().encode(JSON.stringify(fields));return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}

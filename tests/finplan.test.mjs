@@ -717,7 +717,7 @@ test("reset requires password and rejects linked or changed financial data", asy
  assert.equal(r.status,201);
  const read=async path=>(await (await call(path,null,c)).json()).data;
  const preview=await read("settings/reset-preview");assert.equal(preview.total,1);assert.equal(preview.allowed,true);
- const payload={confirmation:"RESET TRANSAKSI",backup:true,expected_count:1,password:"wrong"};
+ const payload={confirmation:"RESET TRANSAKSI",backup:true,expected_count:1,expected_snapshot:preview.snapshot,password:"wrong"};
  assert.equal((await call("settings/reset-transactions",payload,c)).status,403);
  assert.equal((await call("settings/reset-transactions",{...payload,password:u.password,expected_count:2},c)).status,409);
  assert.equal((await read("settings/reset-preview")).total,1);

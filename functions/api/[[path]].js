@@ -1,3 +1,4 @@
+import {paymentFingerprint} from '../../server/payment-fingerprint.js';
 import { portfolios } from '../../server/portfolios.js';
 import { assetAllocation } from '../../server/asset-allocation.js';
 import { allocation } from '../../server/allocation.js';
@@ -67,10 +68,11 @@ export async function onRequest({request,env,params}){
    return json({error:'Nomor cicilan, nominal, tanggal, atau token tidak valid'},400);
   const db=env.DB,year=Number(date.slice(0,4)),month=Number(date.slice(5,7));
   if(b.account_id!=null&&typeof b.account_id!=='string')return json({error:'Rekening tujuan tidak valid'},400);
+  const fingerprint=await paymentFingerprint(['KPR',b.obligation_id,b.category_id,b.account_id??null,inst,date,amount]);
   const account=b.account_id?await db.prepare("SELECT id,account_number FROM m_account WHERE id=? AND user_id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')").bind(b.account_id,uid).first():null;
   if(b.account_id&&!account)return json({error:'Rekening tujuan tidak aktif atau tidak ditemukan'},409);
-  const existing=await db.prepare("SELECT id,obligation_id,amount,installment_no,transaction_date,plan_detail_id FROM t_transaction WHERE user_id=? AND idempotency_key=?").bind(uid,token).first();
-  if(existing)return existing.obligation_id===b.obligation_id&&existing.amount===amount&&existing.installment_no===inst&&existing.transaction_date===date&&existing.plan_detail_id?json({id:existing.id,already_saved:true}):json({error:'Token pembayaran sudah digunakan'},409);
+  const existing=await db.prepare("SELECT id,request_fingerprint FROM t_transaction WHERE user_id=? AND idempotency_key=?").bind(uid,token).first();
+  if(existing)return existing.request_fingerprint===fingerprint?json({id:existing.id,already_saved:true}):json({error:'Token pembayaran sudah digunakan'},409);
   const o=await db.prepare("SELECT id,kind,status,start_date,tenor,opening_paid_installments,installment_amount FROM t_obligation WHERE user_id=? AND id=?").bind(uid,b.obligation_id).first();
   if(!o||o.kind!=='KPR'||o.status!=='ACTIVE'||!o.start_date||date<o.start_date||inst<=o.opening_paid_installments||inst>o.tenor)return json({error:'KPR atau nomor cicilan tidak valid'},409);
   const category=await db.prepare("SELECT id FROM m_category WHERE user_id=? AND id=? AND kind='OBLIGATION' AND active=1").bind(uid,b.category_id).first();
@@ -99,9 +101,9 @@ export async function onRequest({request,env,params}){
    .bind(due,amount,uid,uid,o.id,uid,year,month,b.category_id));
   const guard="EXISTS(SELECT 1 FROM t_obligation o WHERE o.user_id=? AND o.id=? AND o.kind='KPR' AND o.status='ACTIVE' AND o.start_date<=? AND o.opening_paid_installments<? AND o.tenor>=? AND ?>0 AND ?<=COALESCE((SELECT r.monthly_amount FROM t_mortgage_rate r WHERE r.user_id=o.user_id AND r.obligation_id=o.id AND r.start_installment<=? ORDER BY r.start_installment DESC LIMIT 1),o.installment_amount)-COALESCE((SELECT SUM(z.amount) FROM t_transaction z WHERE z.user_id=o.user_id AND z.obligation_id=o.id AND z.kind='KPR_PAYMENT' AND z.installment_no=?),0)) AND "+planGuard+" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND d.category_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND d.planned_amount>=COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=d.user_id AND t.plan_detail_id=d.id),0)+?) AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND idempotency_key=?)";
   // A failed guard yields NULL id: NOT NULL aborts the batch, so no orphan plan/detail or duplicate payment remains.
-  statements.push(db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,installment_no,idempotency_key,notes,created_by,changed_by) SELECT CASE WHEN "+guard+" THEN ? ELSE NULL END,?,?,'KPR_PAYMENT',?,?,(SELECT d.id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=? LIMIT 1),?,?,?,'Pembayaran KPR dari menu KPR',?,?")
+  statements.push(db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,installment_no,idempotency_key,notes,created_by,changed_by,request_fingerprint) SELECT CASE WHEN "+guard+" THEN ? ELSE NULL END,?,?,'KPR_PAYMENT',?,?,(SELECT d.id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.user_id=? AND d.obligation_id=? AND p.year=? AND p.month=? LIMIT 1),?,?,?,'Pembayaran KPR dari menu KPR',?,?,?")
    .bind(uid,o.id,date,inst,inst,amount,amount,inst,inst,uid,year,month,uid,o.id,b.category_id,year,month,amount,uid,token,
-    transactionId,uid,date,amount,b.category_id,uid,o.id,year,month,o.id,inst,token,uid,uid));
+    transactionId,uid,date,amount,b.category_id,uid,o.id,year,month,o.id,inst,token,uid,uid,fingerprint));
   if(account){
    const targetAmount=due;
    const distributionGuard="EXISTS(SELECT 1 FROM m_account a WHERE a.user_id=? AND a.id=? AND a.active=1 AND a.kind IN ('BANK','CASH','SAVING','INVESTMENT')) AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.user_id=? AND d.obligation_id=? AND d.category_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND d.planned_amount>=? AND NOT EXISTS(SELECT 1 FROM t_fund_distribution f WHERE f.user_id=d.user_id AND f.plan_detail_id=d.id))";

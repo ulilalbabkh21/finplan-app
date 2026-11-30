@@ -18,9 +18,12 @@ export async function readSystem(db){
 export const maintenanceResponse=(json,s)=>json({code:'MAINTENANCE',error:s.maintenance_message||'FinPlan sedang berbenah.'},503);
 const exportTables=['m_category','m_account','m_allocation_rule','m_distribution_default','t_monthly_plan','t_monthly_plan_detail','t_plan_allocation','t_obligation','t_obligation_split','t_mortgage_rate','t_transaction','t_budget_reallocation','t_fund_distribution','t_fund_transfer_audit'];
 const blockSQL="(t.kind NOT IN ('INCOME','EXPENSE') OR t.plan_detail_id IS NOT NULL OR t.obligation_id IS NOT NULL OR t.split_id IS NOT NULL OR t.from_account_id IS NOT NULL OR t.to_account_id IS NOT NULL OR t.related_transaction_id IS NOT NULL OR EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t.user_id AND p.year=CAST(substr(t.transaction_date,1,4) AS INTEGER) AND p.month=CAST(substr(t.transaction_date,6,2) AS INTEGER) AND p.status='CLOSED'))";
+const snapshotSQL="SELECT COALESCE(json_group_array(json(row_value)),'[]') AS snapshot FROM (SELECT json_array(id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,split_id,from_account_id,to_account_id,related_transaction_id,installment_no,cost_basis,idempotency_key,notes,created_on,created_by,changed_on,changed_by,request_fingerprint) AS row_value FROM t_transaction WHERE user_id=? ORDER BY id)";
+async function resetSnapshot(db,uid){const r=await db.prepare(snapshotSQL).bind(uid).first();const raw=r.snapshot;if(new TextEncoder().encode(raw).length>80000)return null;return {raw,hash:hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)))};}
 async function resetPreview(db,uid){
  const row=await db.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN "+blockSQL+" THEN 1 ELSE 0 END),0) AS linked,(SELECT COUNT(*) FROM t_monthly_plan WHERE user_id=? AND carry_amount>0) AS carry FROM t_transaction t WHERE t.user_id=?").bind(uid,uid).first();
- return {...row,allowed:row.total>0&&row.linked===0&&row.carry===0};
+ const eligible=row.total>0&&row.total<=1000&&row.linked===0&&row.carry===0,snapshot=eligible?await resetSnapshot(db,uid):null;
+ return {...row,allowed:!!snapshot,snapshot:snapshot?.hash??null};
 }
 const hex=a=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');
 async function matchesPassword(password,stored){
@@ -75,10 +78,10 @@ export async function settingsRoute({request,db,uid,role,hash,route,json,system}
   if(!b||b.confirmation!=='RESET TRANSAKSI'||b.backup!==true||!Number.isSafeInteger(b.expected_count)||b.expected_count<1)return json({error:'Konfirmasi reset tidak lengkap'},400);
   const u=await db.prepare('SELECT password_hash FROM m_user WHERE id=?').bind(uid).first();
   if(!await matchesPassword(b.password,u?.password_hash))return json({error:'Password tidak sesuai'},403);
-  const preview=await resetPreview(db,uid);
-  if(!preview.allowed||preview.total!==b.expected_count)return json({error:'Reset dibatalkan: data berubah atau memiliki relasi. Tidak ada data yang dihapus.'},409);
-  const deletion="WITH targets AS MATERIALIZED (SELECT t.id FROM t_transaction t WHERE t.user_id=? AND (SELECT COUNT(*) FROM t_transaction WHERE user_id=?)=? AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=? AND "+blockSQL+") AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND carry_amount>0) AND EXISTS(SELECT 1 FROM m_user WHERE id=? AND password_hash=?)) DELETE FROM t_transaction WHERE user_id=? AND id IN (SELECT id FROM targets)";
-  const [removed]=await db.batch([db.prepare(deletion).bind(uid,uid,b.expected_count,uid,uid,uid,u.password_hash,uid),audit(db,uid,'RESET_TRANSACTIONS',uid,'Reset '+b.expected_count+' transaksi mandiri')]);
+  const preview=await resetPreview(db,uid),snapshot=preview.allowed?await resetSnapshot(db,uid):null;
+  if(!preview.allowed||preview.total!==b.expected_count||typeof b.expected_snapshot!=='string'||b.expected_snapshot!==preview.snapshot||snapshot?.hash!==b.expected_snapshot)return json({error:'Reset dibatalkan: data berubah atau memiliki relasi. Tidak ada data yang dihapus.'},409);
+  const deletion="WITH targets AS MATERIALIZED (SELECT t.id FROM t_transaction t WHERE t.user_id=? AND (SELECT COUNT(*) FROM t_transaction WHERE user_id=?)=? AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=? AND "+blockSQL+") AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND carry_amount>0) AND EXISTS(SELECT 1 FROM m_user WHERE id=? AND password_hash=?) AND ("+snapshotSQL+")=?) DELETE FROM t_transaction WHERE user_id=? AND id IN (SELECT id FROM targets)";
+  const [removed]=await db.batch([db.prepare(deletion).bind(uid,uid,b.expected_count,uid,uid,uid,u.password_hash,uid,snapshot.raw,uid),audit(db,uid,'RESET_TRANSACTIONS',uid,'Reset '+b.expected_count+' transaksi mandiri')]);
   return Number(removed.meta.changes)===b.expected_count?json({ok:true,deleted:b.expected_count}):json({error:'Reset dibatalkan karena data berubah.'},409);
  }
  if(route==='settings/admin/maintenance'&&method==='PATCH'){
