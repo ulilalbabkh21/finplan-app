@@ -350,3 +350,24 @@ test("KPR schedule rate changes and monthly-plan payments use one ledger",async(
  assert.equal((await read("transactions?period=2026-09")).filter(x=>x.kind==="KPR_PAYMENT").reduce((n,x)=>n+x.amount,0),1000);
  assert.equal((await read("transactions?period=2026-12")).filter(x=>x.kind==="KPR_PAYMENT").reduce((n,x)=>n+x.amount,0),1500);
 });
+
+test("KPR year ranges require full, contiguous coverage and lock once payment exists",async()=>{
+ const call=fixture(),u={name:"KPR Ranges",email:"kpr-ranges@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const post=(route,body)=>call(route,body,cookie);
+ const read=async route=>(await (await call(route,null,cookie)).json()).data;
+ const created=await post("mortgage-schedule",{name:"House",start_date:"2026-09-01",tenor:120,monthly_amount:5000000});
+ assert.equal(created.status,201);const id=(await created.json()).id;
+ const ranges=[{start_year:1,end_year:3,monthly_amount:5000000},{start_year:4,end_year:5,monthly_amount:6000000},{start_year:6,end_year:10,monthly_amount:7000000}];
+ assert.equal((await post("mortgage-rate-years",{obligation_id:id,ranges:[ranges[0],{...ranges[1],start_year:3},ranges[2]]})).status,400);
+ assert.equal((await post("mortgage-rate-years",{obligation_id:id,ranges:ranges.slice(0,2)})).status,400);
+ const ok=await post("mortgage-rate-years",{obligation_id:id,ranges});
+ assert.equal(ok.status,200,await ok.clone().text());
+ let schedule=await read("mortgage-schedule");
+ assert.deepEqual(schedule.rates.map(r=>[r.start_installment,r.monthly_amount]),[[37,6000000],[61,7000000]]);
+ assert.equal((await post("obligation-payments",{obligation_id:id,installment_no:37,amount:6000000,transaction_date:"2029-09-01",idempotency_key:crypto.randomUUID()})).status,201);
+ assert.equal((await post("mortgage-rate-years",{obligation_id:id,ranges})).status,409);
+ schedule=await read("mortgage-schedule");
+ assert.deepEqual(schedule.rates.map(r=>[r.start_installment,r.monthly_amount]),[[37,6000000],[61,7000000]]);
+});
