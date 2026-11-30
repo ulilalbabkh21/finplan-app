@@ -1,7 +1,7 @@
 name: FinPlan regression tests
 on:
   push:
-    branches: [dev, feature/settings-admin-20261130, feature/query-audit-p1-p10-20261130]
+    branches: [dev, feature/settings-admin-20261130, feature/query-audit-p1-p10-20261130, feature/query-audit-p11-p20-20261130]
     paths:
       - 'functions/**'
       - 'server/**'

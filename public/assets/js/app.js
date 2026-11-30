@@ -10,7 +10,7 @@ import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-r
 import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261130-login-v6";
 import { esc, field, select } from "./demo-store.js";
 installNotifications();
-let successfulMutations=0;
+let successfulMutations=0,lastServerCheck=0;
 const readCache=new Map();let cacheEpoch=0;
 function clearReadCache(){readCache.clear();cacheEpoch++;}
 function cachedRead(key,ttl,load){const now=Date.now(),hit=readCache.get(key);if(hit&&hit.expires>now)return hit.promise;const epoch=cacheEpoch,entry={expires:now+ttl,promise:null};entry.promise=Promise.resolve().then(load).catch(e=>{if(readCache.get(key)===entry)readCache.delete(key);throw e});if(epoch===cacheEpoch){if(readCache.size>=24)readCache.delete(readCache.keys().next().value);readCache.set(key,entry)}return entry.promise;}
@@ -137,6 +137,7 @@ async function api(path, method = "GET", body) {
     if(j.code==="MAINTENANCE")displayMaintenance(j.error);
     throw e;
   }
+  if(!path.startsWith('auth/')||path==='auth/me')lastServerCheck=Date.now();
   if(method!=="GET"&&method!=="HEAD"){clearReadCache();successfulMutations++;}
   return j.data ?? j;
 }
@@ -1111,6 +1112,6 @@ window.addEventListener("hashchange", e=>{resetVisibility();if(location.hash.sta
 window.addEventListener("finplan-refresh", ()=>{clearReadCache();show();});
 window.addEventListener("finplan-maintenance",e=>displayMaintenance(e.detail));
 let maintenanceCheckRunning=false;
-async function checkMaintenance(){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;maintenanceCheckRunning=true;try{const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch{}finally{maintenanceCheckRunning=false;}}
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)clearReadCache();checkMaintenance();});setInterval(checkMaintenance,60000);
+async function checkMaintenance(force=false){if(document.hidden||maintenanceCheckRunning||!root.querySelector(".shell,.fin-maintenance"))return;if(!force&&!root.querySelector('.fin-maintenance')&&Date.now()-lastServerCheck<60000)return;maintenanceCheckRunning=true;try{const status=await api("system-status");if(status.enabled&&currentSettings?.profile.role!=="ADMIN"&&!root.querySelector(".fin-maintenance"))displayMaintenance(status.message);else if(!status.enabled&&root.querySelector(".fin-maintenance"))show();}catch{}finally{maintenanceCheckRunning=false;}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)clearReadCache();checkMaintenance(true);});setInterval(checkMaintenance,60000);
 show();

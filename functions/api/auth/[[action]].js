@@ -77,6 +77,7 @@ export async function onRequest({request,env,params,waitUntil}){
  const token=hex(crypto.getRandomValues(new Uint8Array(32)));
  const inserted=await db.prepare("INSERT INTO s_auth_token(id,user_id,token_hash,kind,expires_on,created_by,changed_by) SELECT ?,id,?,'SESSION',datetime('now','+1 day'),id,id FROM m_user WHERE id=? AND status='ACTIVE' AND password_hash=? AND locked_until<=? AND (role='ADMIN' OR EXISTS(SELECT 1 FROM s_system_setting WHERE id=1 AND maintenance_enabled=0))").bind(crypto.randomUUID(),await digest(token),u.id,u.password_hash,now).run();
  if(!inserted.meta.changes){const live=await readSystem(db);if(live.maintenance_enabled&&u.role!=='ADMIN')return maintenanceResponse(json,live);return json({error:'Silakan coba login kembali.'},409);}
+ try{await db.prepare("DELETE FROM s_auth_token WHERE user_id=? AND id IN (SELECT id FROM s_auth_token WHERE user_id=? AND expires_on<datetime('now','-7 days') ORDER BY expires_on LIMIT 50)").bind(u.id,u.id).run()}catch{/* Cleanup never blocks successful login. */}
  return json({ok:true,name:u.name},200,{'Set-Cookie':'finplan_session='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400'});
  }catch{return json({error:'Request failed'},500)}
 }

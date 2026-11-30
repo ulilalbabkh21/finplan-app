@@ -193,7 +193,7 @@ export async function onRequest({request,env,params}){
   const period=url.searchParams.get('period');
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
   const [year,month]=period.split('-').map(Number);
-  const result=await env.DB.prepare("SELECT a.id,a.distribution_id,a.account_id,a.amount,a.event,a.previous_transferred_on,a.transferred_on,a.created_on FROM t_fund_transfer_audit a JOIN t_monthly_plan_detail d ON d.id=(SELECT f.plan_detail_id FROM t_fund_distribution f WHERE f.id=a.distribution_id AND f.user_id=a.user_id) AND d.user_id=a.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE a.user_id=? AND p.year=? AND p.month=? ORDER BY a.created_on DESC,a.id DESC LIMIT 100").bind(uid,year,month).all();
+  const result=await env.DB.prepare("SELECT a.id,a.distribution_id,a.account_id,a.amount,a.event,a.previous_transferred_on,a.transferred_on,a.created_on FROM t_fund_transfer_audit a JOIN t_fund_distribution f ON f.id=a.distribution_id AND f.user_id=a.user_id JOIN t_monthly_plan_detail d ON d.id=f.plan_detail_id AND d.user_id=f.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE a.user_id=? AND p.year=? AND p.month=? ORDER BY a.created_on DESC,a.id DESC LIMIT 100").bind(uid,year,month).all();
   return json({data:result.results});
  }
  if(route==='distributions'||route.startsWith('distributions/')){
@@ -202,7 +202,7 @@ export async function onRequest({request,env,params}){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
  const [year,month]=period.split('-').map(Number);
  const scope="SELECT d.id,d.planned_amount,c.id AS category_id,c.parent_id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id JOIN m_category c ON c.id=d.category_id AND c.user_id=d.user_id WHERE d.user_id=? AND p.year=? AND p.month=? AND c.kind!='INCOME'";
- if(request.method==='GET'){const result=await db.prepare("SELECT f.*,a.name AS account_name,a.account_number FROM t_fund_distribution f JOIN m_account a ON a.id=f.account_id AND a.user_id=f.user_id WHERE f.user_id=? AND f.plan_detail_id IN (SELECT id FROM ("+scope+")) ORDER BY f.created_on,f.id").bind(uid,uid,year,month).all();return json({data:result.results});}
+ if(request.method==='GET'){const result=await db.prepare("SELECT f.id,f.user_id,f.plan_detail_id,f.account_id,f.amount,f.transferred_on,f.created_on,f.created_by,f.changed_on,f.changed_by,a.name AS account_name,a.account_number FROM t_fund_distribution f JOIN m_account a ON a.id=f.account_id AND a.user_id=f.user_id WHERE f.user_id=? AND f.plan_detail_id IN (SELECT id FROM ("+scope+")) ORDER BY f.created_on,f.id").bind(uid,uid,year,month).all();return json({data:result.results});}
  const open=" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.id=t_fund_distribution.plan_detail_id AND d.user_id=t_fund_distribution.user_id AND p.status!='CLOSED')";
  if(request.method==='DELETE'&&id){const x=await db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,id,uid,year,month).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
  const raw=await request.text();if(raw.length>16000)return json({error:'Payload terlalu besar'},413);let b;try{b=JSON.parse(raw)}catch{return json({error:'JSON tidak valid'},400);}
@@ -298,7 +298,7 @@ export async function onRequest({request,env,params}){
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  let b;try{b=await request.json()}catch{return json({error:'Invalid JSON'},400)}
  if(!b||typeof b.obligation_id!=='string'||!Number.isSafeInteger(b.amount)||b.amount<=0||typeof b.idempotency_key!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(b.idempotency_key)||typeof b.transaction_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.transaction_date)||!Number.isFinite(Date.parse(b.transaction_date))||new Date(b.transaction_date).toISOString().slice(0,10)!==b.transaction_date)return json({error:'Invalid payment'},400);
- const db=env.DB,o=await db.prepare('SELECT * FROM t_obligation WHERE user_id=? AND id=?').bind(uid,b.obligation_id).first();
+ const db=env.DB,o=await db.prepare('SELECT id,kind,status,account_id,start_date,tenor,opening_paid_installments,installment_amount,principal FROM t_obligation WHERE user_id=? AND id=?').bind(uid,b.obligation_id).first();
  if(!o)return json({error:'Not found'},404);
  const kind={KPR:'KPR_PAYMENT',DEBT:'DEBT_PAYMENT',RECEIVABLE:'RECEIVABLE_PAYMENT',CREDIT_CARD:'CREDIT_CARD_PAYMENT'}[o.kind],detail=b.plan_detail_id??null,date=b.transaction_date,amount=b.amount,inst=b.installment_no??null;
 
