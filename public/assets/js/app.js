@@ -131,6 +131,7 @@ async function api(path, method = "GET", body) {
     throw Error("Respons server tidak valid.");
   }
   if (!r.ok) {
+    if(r.status===401||r.status===403||r.status===503)clearReadCache();
     const e = Error(j.error || "Permintaan gagal");
     e.status = r.status; e.code=j.code;
     if(j.code==="MAINTENANCE")displayMaintenance(j.error);
@@ -316,7 +317,7 @@ async function show() {
     beginPending(id,detailBankId,renderKey);
     const settings=await loadSettings(id==="settings");
     if(ticket!==seq)return;
-    const [cats,reportData] = await Promise.all([["dashboard","reports","settings"].includes(id)?Promise.resolve([]):get("categories"),["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
+    const [cats,reportData] = await Promise.all([["dashboard","settings"].includes(id)?Promise.resolve([]):get("categories"),["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
     if (ticket !== seq) return;
     currentSettings=settings;applyTheme(settings.preferences.theme);
     const actions = {};

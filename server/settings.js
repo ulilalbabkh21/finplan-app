@@ -17,7 +17,7 @@ export async function readSystem(db){
 }
 export const maintenanceResponse=(json,s)=>json({code:'MAINTENANCE',error:s.maintenance_message||'FinPlan sedang berbenah.'},503);
 const exportTables=['m_category','m_account','m_allocation_rule','m_distribution_default','t_monthly_plan','t_monthly_plan_detail','t_plan_allocation','t_obligation','t_obligation_split','t_mortgage_rate','t_transaction','t_budget_reallocation','t_fund_distribution','t_fund_transfer_audit'];
-const blockSQL="(t.kind NOT IN ('INCOME','EXPENSE') OR t.plan_detail_id IS NOT NULL OR t.obligation_id IS NOT NULL OR t.split_id IS NOT NULL OR t.from_account_id IS NOT NULL OR t.to_account_id IS NOT NULL OR t.related_transaction_id IS NOT NULL OR EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t.user_id AND printf('%04d-%02d',p.year,p.month)=substr(t.transaction_date,1,7) AND p.status='CLOSED'))";
+const blockSQL="(t.kind NOT IN ('INCOME','EXPENSE') OR t.plan_detail_id IS NOT NULL OR t.obligation_id IS NOT NULL OR t.split_id IS NOT NULL OR t.from_account_id IS NOT NULL OR t.to_account_id IS NOT NULL OR t.related_transaction_id IS NOT NULL OR EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t.user_id AND p.year=CAST(substr(t.transaction_date,1,4) AS INTEGER) AND p.month=CAST(substr(t.transaction_date,6,2) AS INTEGER) AND p.status='CLOSED'))";
 async function resetPreview(db,uid){
  const row=await db.prepare("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN "+blockSQL+" THEN 1 ELSE 0 END),0) AS linked,(SELECT COUNT(*) FROM t_monthly_plan WHERE user_id=? AND carry_amount>0) AS carry FROM t_transaction t WHERE t.user_id=?").bind(uid,uid).first();
  return {...row,allowed:row.total>0&&row.linked===0&&row.carry===0};
