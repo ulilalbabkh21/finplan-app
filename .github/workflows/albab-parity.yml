@@ -1,0 +1,17 @@
+name: Albab login parity
+on:
+  push:
+    branches: [feature/albab-login-parity-20261201]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - run: npm install --no-save --no-package-lock playwright && npx playwright install chromium
+      - run: node .github/albab-parity.mjs
