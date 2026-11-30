@@ -644,3 +644,5 @@ test("report endpoint groups planned income, obligations and investment separate
  const v={name:"Other",email:"report-other@example.invalid",password:"finplan-test-pass"};assert.equal((await call("auth/register",v)).status,201);
  const other=(await call("auth/login",v)).headers.get("set-cookie").split(";")[0];assert.equal((await (await call("report-data?period=2026-12",null,other)).json()).data.plans.length,0);
 });
+
+import "./dashboard-view.test.mjs";

@@ -1,3 +1,5 @@
+import {renderDashboard} from "./dashboard-view.js?v=20261130-home-v2";
+let dashboardVisible=false;
 import { mountRecovery } from "./recovery.js";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-kpr-v1";
@@ -453,8 +455,11 @@ async function show() {
         (accounts.length?'<div class="category-list">'+accounts.map(x=>'<div class="category-child"><div><strong>'+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+(x.account_number?' · No. '+esc(x.account_number):' · Nomor belum diisi')+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div><div class="category-actions">'+action("a"+x.id,"Edit",()=>accEdit(x))+action("da"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>status(x))+'</div></div>').join("")+'</div>':'<p>Belum ada rekening.</p>'));
     } else if(id==="distribution"){
       content=await distributionPanels(detailBankId?"detail":"transfer");
+    } else if (id === "dashboard") {
+      const [data,plans]=await Promise.all([get("report-data"),get("plans")]);
+      content=renderDashboard(data,plans[0]?.carry_amount||0,{rp,esc,icon,visible:dashboardVisible,today:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
     } else if (
-      ["planning", "allocation", "realization", "dashboard"].includes(id)
+      ["planning", "allocation", "realization"].includes(id)
     ) {
       const [plans, details, tx, moves] = await Promise.all([
         get("plans"),
@@ -653,26 +658,6 @@ async function show() {
         return d;
       };
       const detailEdit=x=>planBudgetDialog(cats.find(c=>c.id===x.category_id),x);
-      if (id === "dashboard") {
-        const income = planned("INCOME"), carry = p?.carry_amount || 0;
-        const allocated = details.reduce((n,d)=>n+d.planned_amount,0)-income;
-        const available = income+carry;
-        const pct = available > 0 ? Math.max(0,Math.min(100,allocated/available*100)) : 0;
-        const [distributions,assetAccounts,obligations,mortgageSchedule]=await Promise.all([get("distributions"),get("accounts"),get("obligations"),api("mortgage-schedule")]);
-        const distributed=sum(distributions),transferred=sum(distributions.filter(x=>x.transferred_on));
-        const actualIncome = sum(tx.filter(t=>t.kind==="INCOME"));
-        const actualExpense = sum(tx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)));
-        const assetOut=sum(tx.filter(t=>["SAVING_DEPOSIT","INVESTMENT_BUY"].includes(t.kind))),assetIn=sum(tx.filter(t=>["SAVING_WITHDRAWAL","INVESTMENT_SELL"].includes(t.kind)));
-        const receivable=sum(tx.filter(t=>t.kind==="RECEIVABLE_PAYMENT"));
-        const balanceBy=k=>assetAccounts.filter(a=>a.kind===k).reduce((n,a)=>n+a.balance,0);
-        const remainingBy=k=>k==="KPR"?mortgageSchedule.mortgages.reduce((n,m)=>n+mortgageModel(mortgageSchedule,m,period).remaining,0):obligations.filter(o=>o.kind===k).reduce((n,o)=>n+remainingDebt(o),0);
-        const monthLabel = new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z"));
-        const metric = (name,value)=>'<div class="metric"><small>'+name+'</small><strong>'+rp(value)+'</strong></div>';
-        content = '<section class="balance"><small>RENCANA '+esc(monthLabel.toUpperCase())+'</small><p>Dana belum dialokasikan</p><strong class="amount">'+rp(available-allocated)+'</strong><div class="progress" role="progressbar" aria-label="Anggaran dialokasikan" aria-valuenow="'+pct.toFixed(0)+'"><i style="width:'+pct+'%;background:#c5b9ff"></i></div><small>'+pct.toLocaleString("id-ID",{maximumFractionDigits:1})+'% anggaran telah dialokasikan</small><div class="overview-metrics">'+metric("Pendapatan",income)+metric("Pengeluaran",planned("EXPENSE"))+metric("Tabungan & investasi",planned("SAVING")+planned("INVESTMENT"))+'</div></section>'+
-        '<section class="panel"><h2>Akses cepat</h2><div class="quick-actions"><a href="#planning">Rencana bulanan</a><a href="#mortgage">Pantau KPR</a><a href="#allocation">Alokasi otomatis</a><a href="#distribution">Distribusi dana</a><a href="#savings">Tabungan & investasi</a></div></section>'+
-        '<section class="panel"><h2>Ringkasan realisasi</h2><div class="metrics">'+metric("Pendapatan aktual",actualIncome)+metric("Pengeluaran aktual",actualExpense)+metric("Dana dibawa",carry)+metric("Rencana alokasi",allocated)+metric("Setoran aset",assetOut)+metric("Pencairan aset",assetIn)+metric("Pengembalian piutang",receivable)+metric("Sisa dana operasional",carry+actualIncome-actualExpense-assetOut)+'</div></section>'+
-        summaryCards([["Saldo tabungan",balanceBy("SAVING"),"Akhir periode"],["Saldo investasi",balanceBy("INVESTMENT"),"Saldo tercatat"],["Sisa hutang & kartu kredit",remainingBy("DEBT")+remainingBy("CREDIT_CARD"),"Keseluruhan"],["Sisa piutang",remainingBy("RECEIVABLE"),"Keseluruhan"],["Sisa cicilan KPR",remainingBy("KPR"),"Keseluruhan"]])+summaryCards([["Dana didistribusikan",distributed,"Bukan pengeluaran"],["Sudah transfer",transferred,"Konfirmasi pencatatan"],["Belum transfer",distributed-transferred,""]])+panel("Alokasi anggaran",rows(details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME"),d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Realisasi '+rp(actual(d))+'</small></div><strong>'+rp(d.planned_amount)+'</strong>'));
-      }
       if (id === "planning") {
         const ordered=cats.filter(c=>!c.parent_id);
         const portfolioBreakdown=x=>{let items=[];try{items=JSON.parse(x.portfolio_allocation_json||"[]")}catch{}return items.map(r=>'<small>'+esc(r.name)+' · '+rp(r.amount)+'</small>').join("");};
@@ -1066,12 +1051,13 @@ async function show() {
       '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
-      (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Ringkasan keuangan" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
-      '</h1><p class="muted">'+(id === 'dashboard' ? 'Kelola rencana sebelum hari gajian.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
+      (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Beranda" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
+      '</h1><p class="muted">'+(id === 'dashboard' ? 'Rencanakan hari ini, wujudkan masa depan.' : id==="credit-cards"?"Kelola tagihan, cicilan, dan split bill.":id==="debts"?"Kelola hutang, piutang, dan pembayaran.":'Kelola keuangan Anda.')+'</p></div><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(period+"-01T00:00:00Z")))+'</span>'+icon("chevron")+'</button></header>' +
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button id="menu-close" aria-label="Tutup menu">×</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button id="menu-toggle" aria-controls="menu-sheet" aria-expanded="false" '+(!["dashboard","planning","mortgage","reports"].includes(activeMenu)?'aria-current="page"':'')+'>'+icon("menu")+'<span>Menu</span></button></div></div>';
     if(window.matchMedia("(max-width:760px)").matches)root.querySelectorAll(".mobile-subnav").forEach(nav=>{const active=nav.querySelector('[aria-current="page"]');if(active&&nav.scrollWidth>nav.clientWidth){nav.scrollLeft=Math.max(0,active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2);}});
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
+    root.querySelectorAll("[data-home-eye]").forEach(el=>el.onclick=()=>{dashboardVisible=!dashboardVisible;el.innerHTML=icon(dashboardVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(dashboardVisible));el.setAttribute("aria-label",(dashboardVisible?"Sembunyikan":"Tampilkan")+" nominal Beranda");root.querySelectorAll("[data-home-money]").forEach(x=>x.textContent=dashboardVisible?x.dataset.homeMoney:"Rp ••••••");});
     root.querySelectorAll("[data-report-eye]").forEach(el=>el.onclick=()=>{reportVisible=!reportVisible;el.innerHTML=icon(reportVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(reportVisible));el.setAttribute("aria-label",(reportVisible?"Sembunyikan":"Tampilkan")+" nominal laporan");root.querySelectorAll("[data-report-money]").forEach(x=>x.textContent=reportVisible?x.dataset.reportMoney:"Rp ••••••");});
     root.querySelectorAll("[data-dist-eye]").forEach(el=>el.onclick=()=>{distVisible=!distVisible;root.querySelectorAll("[data-dist-eye]").forEach(b=>{b.innerHTML=icon(distVisible?"eye":"eyeOff");b.setAttribute("aria-pressed",String(distVisible));b.setAttribute("aria-label",(distVisible?"Sembunyikan":"Tampilkan")+" nominal");});root.querySelectorAll("[data-dist-money]").forEach(x=>x.textContent=distVisible?x.dataset.distMoney:"Rp ••••••");});
     root.querySelectorAll("[data-asset-eye]").forEach(el=>el.onclick=()=>{assetVisible=!assetVisible;el.innerHTML=icon(assetVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(assetVisible));el.setAttribute("aria-label",(assetVisible?"Sembunyikan":"Tampilkan")+" nominal aset");root.querySelectorAll("[data-asset-money]").forEach(x=>x.textContent=assetVisible?x.dataset.assetMoney:"Rp ••••••");});
