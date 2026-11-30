@@ -818,7 +818,7 @@ async function show() {
         content=summaryCards([["Pendapatan aktual",income,""],["Anggaran pengeluaran",budget,""],["Realisasi pengeluaran",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian per pos",rows(linked,d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Sisa '+rp(d.planned_amount-actual(d))+'</small></div><strong>'+rp(actual(d))+'</strong>')+(unlinked?'<p>Pengeluaran tanpa pos anggaran: '+rp(unlinked)+'</p>':""))+panel("Transaksi",(p?.status!=="CLOSED"?action("tx","Tambah transaksi",()=>txEdit()):"<p>Periode terkunci.</p>")+rows(tx,item));
       }
     } else if(id==="mortgage"){
-      content=renderMortgagePage({schedule:await api("mortgage-schedule"),period,action,dialog,api,rp,esc,panel});
+      content=renderMortgagePage({schedule:await api("mortgage-schedule"),period,action,dialog,api,rp,esc,panel,categories:cats});
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards";
       const [allObs,positions,plans,splits,billItems]=await Promise.all([get("obligations"),get("plan-details"),get("plans"),get("obligation-splits"),get("bill-items")]);
