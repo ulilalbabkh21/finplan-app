@@ -1062,3 +1062,37 @@ test("allocation calculator defaults to the same unallocated balance as monthly 
  assert.equal(overview(details.slice(1),cats,{carry_amount:0}).remaining,-1300000);
  assert.match(s,/field\("amount","Total dana \(Rp\)","number",Math\.max\(0,planBudgetOverview\(positions,cats,plans\[0\]\)\.remaining\)\)/);
 });
+
+test("unused draft budget deletes pending bank distributions atomically, protects confirmed and audit history",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"QA",email:"budget-delete-v2@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),patch=(r,b)=>call(r,b,cookie,"PATCH"),del=r=>call(r,null,cookie,"DELETE");
+ const create=async(r,b)=>{const z=await post(r,b);assert.equal(z.status,201,await z.clone().text());return (await z.json()).id;};
+ const p=await create("plans",{year:2026,month:12}),a=await create("accounts",{name:"Bank A",kind:"BANK"}),b=await create("accounts",{name:"Bank B",kind:"BANK"});
+ const make=async(name,parts)=>create("plan-details",{plan_id:p,category_id:await create("categories",{name,kind:"EXPENSE"}),planned_amount:100000,distributions:parts});
+ const count=id=>db.prepare("SELECT COUNT(*) n FROM t_fund_distribution WHERE plan_detail_id=?").get(id).n;
+ const d=await make("Shopping",[{account_id:a,amount:100000}]);
+ const f=db.prepare("SELECT id FROM t_fund_distribution WHERE plan_detail_id=?").get(d).id;
+ assert.equal((await patch("plan-details/"+d,{planned_amount:200000,expected_planned_amount:100000,sync_distribution:{id:f,amount:100000}})).status,200);
+ assert.equal(db.prepare("SELECT amount FROM t_fund_distribution WHERE id=?").get(f).amount,200000);
+ db.prepare("UPDATE t_monthly_plan_detail SET planned_amount=300000 WHERE id=?").run(d);
+ assert.equal((await patch("plan-details/"+d,{planned_amount:300000,expected_planned_amount:300000,sync_distribution:{id:f,amount:200000}})).status,200);
+ assert.equal(db.prepare("SELECT amount FROM t_fund_distribution WHERE id=?").get(f).amount,300000);
+ assert.equal((await del("plan-details/"+d)).status,200);assert.equal(count(d),0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM t_monthly_plan_detail WHERE id=?").get(d).n,0);
+ const mixed=await make("Mixed",[{account_id:a,amount:60000},{account_id:b,amount:40000}]);
+ db.prepare("UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP WHERE plan_detail_id=? AND account_id=?").run(mixed,a);
+ assert.equal((await del("plan-details/"+mixed)).status,409);assert.equal(count(mixed),2);
+ db.prepare("UPDATE t_fund_distribution SET transferred_on=NULL WHERE plan_detail_id=? AND account_id=?").run(mixed,a);
+ assert.equal((await del("plan-details/"+mixed)).status,409);assert.equal(count(mixed),2);
+ const actual=await make("Actual",[{account_id:a,amount:100000}]);
+ const c=db.prepare("SELECT category_id FROM t_monthly_plan_detail WHERE id=?").get(actual).category_id;
+ await create("transactions",{kind:"EXPENSE",category_id:c,plan_detail_id:actual,amount:10000,transaction_date:"2026-12-01",idempotency_key:crypto.randomUUID()});
+ assert.equal((await del("plan-details/"+actual)).status,409);assert.equal(count(actual),1);
+ const split=await make("Split",[{account_id:a,amount:60000},{account_id:b,amount:40000}]);
+ assert.equal((await del("plan-details/"+split)).status,200);assert.equal(count(split),0);
+ const closed=await make("Closed",[{account_id:a,amount:100000}]);
+ db.prepare("UPDATE t_monthly_plan SET status='CLOSED' WHERE id=?").run(p);
+ assert.equal((await del("plan-details/"+closed)).status,409);assert.equal(count(closed),1);
+ assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
+});

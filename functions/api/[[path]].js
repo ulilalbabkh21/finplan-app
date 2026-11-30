@@ -407,9 +407,19 @@ export async function onRequest({request,env,params}){
  const db=env.DB,method=request.method;
  if(method==='DELETE'){
  if(!id)return json({error:'ID required'},400);
- const sql=resource==='plans'?"DELETE FROM t_monthly_plan WHERE user_id=? AND id=? AND status='DRAFT' AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND carry_from_id=?)":"DELETE FROM t_monthly_plan_detail WHERE user_id=? AND id=? AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_monthly_plan_detail.user_id AND p.id=t_monthly_plan_detail.plan_id AND p.status='DRAFT') AND NOT EXISTS(SELECT 1 FROM t_transaction WHERE user_id=? AND plan_detail_id=?) AND NOT EXISTS(SELECT 1 FROM t_budget_reallocation WHERE user_id=? AND (from_detail_id=? OR to_detail_id=?)) AND NOT EXISTS(SELECT 1 FROM t_fund_distribution f WHERE f.user_id=t_monthly_plan_detail.user_id AND f.plan_detail_id=t_monthly_plan_detail.id)";
- const args=resource==='plans'?[uid,id,uid,id,uid,id]:[uid,id,uid,id,uid,id,id];
- const r=await db.prepare(sql).bind(...args).run();return r.meta.changes?json({ok:true}):json({error:'Not found or linked record'},409);
+ if(resource==='plans'){
+ const r=await db.prepare("DELETE FROM t_monthly_plan WHERE user_id=? AND id=? AND status='DRAFT' AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail WHERE user_id=? AND plan_id=?) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan WHERE user_id=? AND carry_from_id=?)").bind(uid,id,uid,id,uid,id).run();
+ return r.meta.changes?json({ok:true}):json({error:'Periode masih memiliki anggaran atau saldo bawaan'},409);
+ }
+ const guard="d.user_id=? AND d.id=? AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=d.user_id AND p.id=d.plan_id AND p.status='DRAFT') AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=d.user_id AND t.plan_detail_id=d.id) AND NOT EXISTS(SELECT 1 FROM t_budget_reallocation r WHERE r.user_id=d.user_id AND (r.from_detail_id=d.id OR r.to_detail_id=d.id)) AND NOT EXISTS(SELECT 1 FROM t_fund_distribution f WHERE f.user_id=d.user_id AND f.plan_detail_id=d.id AND (f.transferred_on IS NOT NULL OR EXISTS(SELECT 1 FROM t_fund_transfer_audit a WHERE a.user_id=f.user_id AND a.distribution_id=f.id)))";
+ try{
+ const [,removed]=await db.batch([
+ db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND plan_detail_id=? AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d WHERE "+guard+")").bind(uid,id,uid,id),
+ db.prepare("DELETE FROM t_monthly_plan_detail AS d WHERE "+guard+" AND NOT EXISTS(SELECT 1 FROM t_fund_distribution f WHERE f.user_id=d.user_id AND f.plan_detail_id=d.id)").bind(uid,id)
+ ]);
+ return removed.meta.changes?json({ok:true}):json({error:'Anggaran tidak dapat dihapus karena periode bukan draft, sudah ada realisasi, perpindahan anggaran, atau histori transfer.'},409);
+ }catch{return json({error:'Anggaran dan distribusi tidak terhapus. Periksa relasi data.'},409);}
+
  }
  if(!request.headers.get('Content-Type')?.startsWith('application/json'))return json({error:'JSON required'},415);
  let b;try{const raw=await request.text();if(raw.length>16000)return json({error:'Too large'},413);b=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
@@ -434,18 +444,20 @@ export async function onRequest({request,env,params}){
  // Explicit additional allocations, partial and multi-account allocations retain their existing amounts.
  const expected=b.expected_planned_amount;
  if(expected!==undefined&&(!Number.isSafeInteger(expected)||expected<0))return json({error:'Nominal anggaran sebelumnya tidak valid'},400);
- const autoGuard="EXISTS(SELECT 1 FROM t_fund_distribution f JOIN m_account a ON a.user_id=f.user_id AND a.id=f.account_id JOIN m_category c ON c.user_id=t_monthly_plan_detail.user_id AND c.id=t_monthly_plan_detail.category_id WHERE f.user_id=t_monthly_plan_detail.user_id AND f.plan_detail_id=t_monthly_plan_detail.id AND f.id=? AND f.amount=t_monthly_plan_detail.planned_amount AND f.transferred_on IS NULL AND a.active=1 AND a.kind IN ('BANK','CASH','SAVING','INVESTMENT') AND c.kind!='INCOME' AND NOT EXISTS(SELECT 1 FROM t_fund_distribution z WHERE z.user_id=f.user_id AND z.plan_detail_id=f.plan_detail_id AND z.id<>f.id))";
- const full=!parts.length?await db.prepare("SELECT f.id,d.planned_amount FROM t_monthly_plan_detail d JOIN t_fund_distribution f ON f.user_id=d.user_id AND f.plan_detail_id=d.id JOIN m_account a ON a.user_id=f.user_id AND a.id=f.account_id JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id WHERE d.user_id=? AND d.id=? AND d.planned_amount=f.amount AND f.transferred_on IS NULL AND a.active=1 AND a.kind IN ('BANK','CASH','SAVING','INVESTMENT') AND c.kind!='INCOME' AND NOT EXISTS(SELECT 1 FROM t_fund_distribution z WHERE z.user_id=f.user_id AND z.plan_detail_id=f.plan_detail_id AND z.id<>f.id)").bind(uid,key).first():null;
+ const choice=b.sync_distribution;
+ if(choice!==undefined&&(!choice||typeof choice.id!=='string'||!Number.isSafeInteger(choice.amount)||choice.amount<=0||parts.length))return json({error:'Pilihan sinkronisasi distribusi tidak valid'},400);
+ const eligible="f.user_id=d.user_id AND f.plan_detail_id=d.id AND f.transferred_on IS NULL AND a.active=1 AND a.kind IN ('BANK','CASH','SAVING','INVESTMENT') AND c.kind!='INCOME' AND NOT EXISTS(SELECT 1 FROM t_fund_distribution z WHERE z.user_id=f.user_id AND z.plan_detail_id=f.plan_detail_id AND z.id<>f.id)";
+ const full=!parts.length?await db.prepare("SELECT f.id,f.amount AS distribution_amount,d.planned_amount FROM t_monthly_plan_detail d JOIN t_fund_distribution f ON f.user_id=d.user_id AND f.plan_detail_id=d.id JOIN m_account a ON a.user_id=f.user_id AND a.id=f.account_id JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id WHERE d.user_id=? AND d.id=? AND "+eligible+(choice?" AND f.id=? AND f.amount=?":" AND d.planned_amount=f.amount")).bind(uid,key,...(choice?[choice.id,choice.amount]:[])).first():null;
+ if(choice&&!full)return json({error:'Distribusi berubah atau sudah ditransfer. Muat ulang dan coba lagi.'},409);
  const updateBase="UPDATE t_monthly_plan_detail SET planned_amount=?,portfolio_allocation_json=CASE WHEN planned_amount=? THEN portfolio_allocation_json ELSE NULL END,notes=CASE WHEN ?=1 THEN ? ELSE notes END,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND (? IS NULL OR planned_amount=?) AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t_monthly_plan_detail.user_id AND p.id=t_monthly_plan_detail.plan_id AND p.status!='CLOSED') AND ?>=COALESCE((SELECT SUM(amount) FROM t_transaction WHERE user_id=? AND plan_detail_id=?),0)";
  const baseArgs=[amount,amount,Object.hasOwn(b,'notes')?1:0,notes,uid,uid,key,expected??null,expected??null,amount,uid,key];
  let r;
- if(full&&amount!==full.planned_amount){
-  // Both writes run in the same atomic D1 batch; the second is conditional on the first succeeding.
-  // Zero removes only the pending allocation; preserve any transfer audit rather than deleting a historical link.
-  const auditGuard=amount===0?" AND NOT EXISTS(SELECT 1 FROM t_fund_transfer_audit au WHERE au.user_id=t_monthly_plan_detail.user_id AND au.distribution_id=?)":"";
-  const save=db.prepare(updateBase+" AND planned_amount=? AND "+autoGuard+auditGuard).bind(...baseArgs,full.planned_amount,full.id,...(amount===0?[full.id]:[]));
-  const sync=amount===0?db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND id=? AND changes()=1").bind(uid,full.id):db.prepare("UPDATE t_fund_distribution SET amount=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND changes()=1").bind(amount,uid,uid,full.id);
-  try{const [a,z]=await db.batch([save,sync]);r=a;if(a.meta.changes!==1||z.meta.changes!==1)return json({error:'Anggaran atau distribusi berubah. Muat ulang dan coba lagi.'},409);}catch{return json({error:'Anggaran dan distribusi tidak tersimpan. Muat ulang dan coba lagi.'},409);}
+ if(full&&(amount!==full.planned_amount||amount!==full.distribution_amount)){
+  // Abort the entire batch on a stale snapshot; do not depend on cross-statement changes().
+  const guard="d.planned_amount=? AND (? IS NULL OR d.planned_amount=?) AND EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=d.user_id AND p.id=d.plan_id AND p.status!='CLOSED') AND ?>=COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.user_id=d.user_id AND t.plan_detail_id=d.id),0) AND EXISTS(SELECT 1 FROM t_fund_distribution f JOIN m_account a ON a.user_id=f.user_id AND a.id=f.account_id JOIN m_category c ON c.user_id=d.user_id AND c.id=d.category_id WHERE "+eligible+" AND f.id=? AND f.amount=?"+(amount===0?" AND NOT EXISTS(SELECT 1 FROM t_fund_transfer_audit au WHERE au.user_id=f.user_id AND au.distribution_id=f.id)":"")+")";
+  const save=db.prepare("UPDATE t_monthly_plan_detail AS d SET planned_amount=CASE WHEN "+guard+" THEN ? ELSE NULL END,portfolio_allocation_json=CASE WHEN planned_amount=? THEN portfolio_allocation_json ELSE NULL END,notes=CASE WHEN ?=1 THEN ? ELSE notes END,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE d.user_id=? AND d.id=?").bind(full.planned_amount,expected??null,expected??null,amount,full.id,full.distribution_amount,amount,amount,Object.hasOwn(b,'notes')?1:0,notes,uid,uid,key);
+  const sync=amount===0?db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND id=? AND plan_detail_id=? AND transferred_on IS NULL AND amount=?").bind(uid,full.id,key,full.distribution_amount):db.prepare("UPDATE t_fund_distribution SET amount=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND plan_detail_id=? AND transferred_on IS NULL AND amount=?").bind(amount,uid,uid,full.id,key,full.distribution_amount);
+  try{const [a,z]=await db.batch([save,sync]);r=a;if(a.meta.changes!==1||z.meta.changes!==1)return json({error:'Anggaran atau distribusi berubah. Muat ulang dan coba lagi.'},409);}catch{return json({error:'Anggaran dan distribusi tidak tersimpan. Periksa realisasi, status transfer, atau periode.'},409);}
  }else{
   r=await saveDetail(db.prepare(updateBase+" AND ?>=COALESCE((SELECT SUM(amount) FROM t_fund_distribution WHERE user_id=? AND plan_detail_id=?),0)").bind(...baseArgs,amount,uid,key));
  }
