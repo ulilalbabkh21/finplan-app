@@ -646,3 +646,21 @@ test("report endpoint groups planned income, obligations and investment separate
 });
 
 import "./dashboard-view.test.mjs";
+
+test("period reconciliation API preserves future payments and effective asset balance",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"QA Reconcile",email:"reconcile@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],read=async r=>{const x=await call(r,null,cookie);assert.equal(x.status,200,await x.clone().text());return (await x.json()).data;};
+ const create=async(r,b)=>{const x=await call(r,b,cookie);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const d=await create("obligations",{name:"Debt QA",kind:"DEBT",principal:1000,due_date:"2026-11-10"});
+ const k=await create("mortgage-schedule",{name:"KPR QA",start_date:"2026-11-10",tenor:3,monthly_amount:100});
+ const s=await create("accounts",{name:"Savings QA",kind:"SAVING",opening_balance:500});
+ db.prepare("UPDATE m_account SET created_on='2026-12-01' WHERE id=?").run(s);
+ const uid=db.prepare("SELECT user_id FROM t_obligation WHERE id=?").get(d).user_id;
+ for(const [id,kind,amount,inst] of [[d,"DEBT_PAYMENT",300,null],[k,"KPR_PAYMENT",100,1]])db.prepare("INSERT INTO t_transaction(id,user_id,transaction_date,kind,amount,obligation_id,installment_no,created_by,changed_by) VALUES(?,?, '2026-12-10',?,?,?,?,?,?)").run(crypto.randomUUID(),uid,kind,amount,id,inst,uid,uid);
+ const obs=await read("obligations?period=2026-11"),row=obs.find(o=>o.id===d);assert.equal(row.paid_amount,300);assert.equal(row.paid_amount_period,0);
+ const ks=await read("mortgage-schedule?period=2026-11");assert.equal(ks.payments[0].paid_amount,100);assert.equal(ks.periodPayments.length,0);
+ assert.equal((await read("accounts?period=2026-11")).find(a=>a.id===s).balance,0);
+ assert.equal((await read("accounts?period=2026-12")).find(a=>a.id===s).balance,500);
+ const data=await read("report-data?period=2026-12");assert.equal(data.accounts.find(a=>a.id===s).effective_date,"2026-12-01");
+});

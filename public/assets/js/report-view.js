@@ -1,4 +1,4 @@
-import { mortgageModel,monthFor } from "./mortgage-view.js?v=20261130-kpr-v1";
+import { mortgageModel,monthFor } from "./mortgage-view.js?v=20261130-reconcile-v1";
 export const months=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Ags","Sep","Okt","Nov","Des"];
 const sum=(xs,key="amount")=>xs.reduce((n,x)=>n+Number(x[key]||0),0);
 const pct=(a,b)=>b>0?a/b*100:null;
@@ -11,8 +11,8 @@ export function reportModel(data){
  for(const x of data.moves.filter(x=>x.period==="OPEN"))add(accountMoves,x.account_id,x.delta);
  for(const x of data.payments.filter(x=>x.period==="OPEN"))add(paid,x.obligation_id+":"+x.installment_no,x.amount);
  const snapshot=p=>{
-  const assets=data.accounts.map(a=>({...a,balance:a.opening_balance+(accountMoves.get(a.id)||0)}));
-  const liabilities=data.obligations.filter(o=>o.kind!=="RECEIVABLE"&&(!o.start_date||o.start_date.slice(0,7)<=p)&&o.created_on?.slice(0,7)<=p||o.kind!=="RECEIVABLE"&&o.start_date&&o.start_date.slice(0,7)<=p).map(o=>{
+  const assets=data.accounts.filter(a=>!(a.effective_date||a.created_on)||(a.effective_date||a.created_on).slice(0,7)<=p).map(a=>({...a,balance:Number(a.opening_balance||0)+(accountMoves.get(a.id)||0)}));
+  const liabilities=data.obligations.filter(o=>!(o.start_date||o.effective_date||o.created_on)||(o.start_date||o.effective_date||o.created_on).slice(0,7)<=p).map(o=>{
    if(o.kind==="KPR"){
     const payments=Array.from({length:o.tenor},(_,i)=>({obligation_id:o.id,installment_no:i+1,paid_amount:paid.get(o.id+":"+(i+1))||0}));
     const m=mortgageModel({rates:data.rates,payments},o,p);
@@ -22,8 +22,9 @@ export function reportModel(data){
    const finish=o.tenor&&o.due_date?monthFor(o.due_date,o.tenor):null;
    return {...o,remaining,paid:Math.min(o.principal,totalPaid),total:o.principal,finish};
   });
-  const asset=sum(assets,"balance"),debt=sum(liabilities,"remaining");
-  return {period:p,asset,debt,net:asset-debt,assets,liabilities};
+  const receivables=liabilities.filter(o=>o.kind==="RECEIVABLE"),debts=liabilities.filter(o=>o.kind!=="RECEIVABLE");
+  const asset=sum(assets,"balance"),debt=sum(debts,"remaining");
+  return {period:p,asset,debt,net:asset-debt,assets,liabilities:debts,receivables};
  };
  const initial=snapshot((year-2)+"-12");
  for(const p of periods){
@@ -31,18 +32,19 @@ export function reportModel(data){
   for(const x of data.payments.filter(x=>x.period===p))add(paid,x.obligation_id+":"+x.installment_no,x.amount);
   snapshots.set(p,snapshot(p));
  }
- const totals=(ps,fs,ds)=>{
+ const totals=(ps,fs,ds,carry=0)=>{
   const plan=k=>sum(ps.filter(x=>x.kind===k)),actual=ks=>sum(fs.filter(x=>ks.includes(x.kind)));
   const income=plan("INCOME"),expense=plan("EXPENSE"),obligation=plan("OBLIGATION"),saving=plan("SAVING"),investment=plan("INVESTMENT"),allocated=expense+obligation+saving+investment;
   const deposits=actual(["SAVING_DEPOSIT","INVESTMENT_BUY","INVESTMENT_INSTALLMENT"]),withdrawals=fs.filter(x=>["SAVING_WITHDRAWAL","INVESTMENT_SELL"].includes(x.kind)),sold=fs.filter(x=>x.kind==="INVESTMENT_SELL");
-  return {income,expense,obligation,saving,investment,allocated,remaining:income-allocated,actualIncome:actual(["INCOME"]),actualExpense:actual(["EXPENSE"]),actualDebt:actual(["KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"]),deposits,withdrawals:sum(withdrawals),removedCost:sum(withdrawals,"cost"),gain:sum(sold)-sum(sold,"cost"),receivable:actual(["RECEIVABLE_PAYMENT","RECEIVABLE_RECEIPT"]),allocatedBank:sum(ds),transferred:sum(ds,"transferred"),savingRatio:pct(saving+investment,income),debtRatio:pct(obligation,income)};
+  const actualIncome=actual(["INCOME"]),actualExpense=actual(["EXPENSE"]),actualDebt=actual(["KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"]),receivable=actual(["RECEIVABLE_PAYMENT","RECEIVABLE_RECEIPT"]),withdrawal=sum(withdrawals);
+  return {income,expense,obligation,saving,investment,allocated,carry,available:income+carry,remaining:income+carry-allocated,actualIncome,actualExpense,actualDebt,deposits,withdrawals:withdrawal,removedCost:sum(withdrawals,"cost"),gain:sum(sold)-sum(sold,"cost"),receivable,netFlow:actualIncome+withdrawal+receivable-actualExpense-actualDebt-deposits,allocatedBank:sum(ds),transferred:sum(ds,"transferred"),savingRatio:pct(saving+investment,income),debtRatio:pct(obligation,income)};
  };
- const by=(p)=>totals(data.plans.filter(x=>periodOf(x)===p),data.flows.filter(x=>x.period===p),data.dist.filter(x=>periodOf(x)===p));
- const yearly=y=>totals(data.plans.filter(x=>x.year===y),data.flows.filter(x=>x.period.startsWith(y+"-")),data.dist.filter(x=>x.year===y));
+ const by=(p)=>totals(data.plans.filter(x=>periodOf(x)===p),data.flows.filter(x=>x.period===p),data.dist.filter(x=>periodOf(x)===p),sum((data.carries||[]).filter(x=>periodOf(x)===p),"carry_amount"));
+ const yearly=y=>totals(data.plans.filter(x=>x.year===y),data.flows.filter(x=>x.period.startsWith(y+"-")),data.dist.filter(x=>x.year===y),sum((data.carries||[]).filter(x=>x.year===y&&x.month===1),"carry_amount"));
  const monthly=periods.slice(12).map(p=>({...by(p),...snapshots.get(p)}));
  const prior=selectedMonth===1?(year-1)+"-12":year+"-"+String(selectedMonth-1).padStart(2,"0");
  const current=by(period),annual=yearly(year),previous=by(prior),previousYear=yearly(year-1),now=snapshots.get(period),before=snapshots.get(prior),close=snapshots.get(year+"-12"),open=snapshots.get((year-1)+"-12")||initial;
- return {year,period,current,annual,previous,previousYear,now,before,close,open,monthly,assetGrowth:change(now.asset,before.asset),debtReduction:before.debt>0?(before.debt-now.debt)/before.debt*100:null,incomeGrowth:change(current.income,previous.income),yearGrowth:change(annual.income,previousYear.income)};
+ return {year,period,current,annual,previous,previousYear,now,before,close,open,monthly,recentMonths:periods.slice(12+selectedMonth-6,12+selectedMonth).map(p=>({...by(p),...snapshots.get(p)})),assetGrowth:change(now.asset,before.asset),debtReduction:before.debt>0?(before.debt-now.debt)/before.debt*100:null,incomeGrowth:change(current.income,previous.income),yearGrowth:change(annual.income,previousYear.income)};
 }
 export function makeWorkbook(sheets){
  const encoder=new TextEncoder(),enc=s=>encoder.encode(s),xml=s=>String(s??"").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");

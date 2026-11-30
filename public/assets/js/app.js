@@ -1,10 +1,10 @@
-import {renderDashboard} from "./dashboard-view.js?v=20261130-home-v2";
+import {renderDashboard} from "./dashboard-view.js?v=20261130-reconcile-v1";
 let dashboardVisible=true;
 import { mountRecovery } from "./recovery.js";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js";
-import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-kpr-v1";
+import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-reconcile-v1";
 import { allocationPanel } from "./planning-tools.js";
-import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-report-v1";
+import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v1";
 import { default as auth, mount as authMount } from "/modules/auth/index.js";
 import { esc, field, select } from "./demo-store.js";
 const root = document.querySelector("#app"),
@@ -476,8 +476,8 @@ async function show() {
     } else if(id==="distribution"){
       content=await distributionPanels(detailBankId?"detail":"transfer");
     } else if (id === "dashboard") {
-      const [data,plans]=await Promise.all([get("report-data"),get("plans")]);
-      content=renderDashboard(data,plans[0]?.carry_amount||0,{rp,esc,icon,visible:dashboardVisible,today:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
+      const data=await get("report-data");
+      content=renderDashboard(data,undefined,{rp,esc,icon,visible:dashboardVisible,today:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())});
     } else if (
       ["planning", "allocation", "realization"].includes(id)
     ) {
@@ -783,15 +783,15 @@ async function show() {
         content=summaryCards([["Pendapatan aktual",income,""],["Anggaran pengeluaran",budget,""],["Realisasi pengeluaran",used,"Tidak termasuk distribusi"],["Sisa anggaran",budget-used,""]])+heroCard("Uang yang sudah kamu pakai",used,budget>0?(used/budget*100).toLocaleString("id-ID",{maximumFractionDigits:1})+"% dari rencana "+rp(budget):"Belum ada rencana pengeluaran","peach")+panel("Rincian per pos",rows(linked,d=>'<div><strong>'+esc(catName(d.category_id))+'</strong><small>Rencana '+rp(d.planned_amount)+' · Sisa '+rp(d.planned_amount-actual(d))+'</small></div><strong>'+rp(actual(d))+'</strong>')+(unlinked?'<p>Pengeluaran tanpa pos anggaran: '+rp(unlinked)+'</p>':""))+panel("Transaksi",(p?.status!=="CLOSED"?action("tx","Tambah transaksi",()=>txEdit()):"<p>Periode terkunci.</p>")+rows(tx,item));
       }
     } else if(id==="mortgage"){
-      const schedule=await api("mortgage-schedule");
+      const schedule=await get("mortgage-schedule");
       content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories:cats,accounts:await get("accounts")});
 
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards";
       const [allObs,positions,plans,splits,billItems,portfolioAccounts]=await Promise.all([get("obligations"),get("plan-details"),get("plans"),get("obligation-splits"),get("bill-items"),get("portfolios")]);
-      const obs=allObs.filter(x=>isCard?x.kind==="CREDIT_CARD":["DEBT","RECEIVABLE"].includes(x.kind));
+      const obs=allObs.filter(x=>(isCard?x.kind==="CREDIT_CARD":["DEBT","RECEIVABLE"].includes(x.kind))).map(x=>({...x,paid_amount_global:x.paid_amount,paid_amount:x.paid_amount_period??x.paid_amount,asOfActive:!(x.effective_date||x.start_date)||(x.effective_date||x.start_date).slice(0,7)<=period}));
       const debtPlan=plans[0],debtRemaining=remainingDebt;
-      const outstandingObs=obs.filter(o=>remainingDebt(o)>0);
+      const outstandingObs=obs.filter(o=>remainingDebt(o)>0||remainingDebt({...o,paid_amount:o.paid_amount_global})>0);
       const iconAction=(key,label,glyph,fn,tone="")=>{actions[key]=fn;return '<button type="button" class="debt-icon '+tone+'" data-action="'+esc(key)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon(glyph)+'</button>';};
       const form = (x, preset) => {
         {
@@ -836,15 +836,15 @@ async function show() {
       const tab=isCard?cardTab:debtTab;
       const tabs=isCard?[["ALL","Ringkasan","chart"],["BILLS","Tagihan","credit"],["SPLIT","Split bill","splitNav"],["HISTORY","Riwayat","history"]]:[["ALL","Ringkasan","chart"],["DEBT","Hutang","debtNav"],["RECEIVABLE","Piutang","person"],["HISTORY","Riwayat","history"]];
       const tabbar='<div class="debt-nav mobile-subnav">'+tabs.map(([k,label,glyph])=>{const key="debt-tab-"+k;actions[key]=()=>{if(isCard)cardTab=k;else debtTab=k;show();};return '<button type="button" data-action="'+key+'" aria-current="'+(tab===k?"page":"false")+'">'+icon(glyph)+'<span>'+label+'</span></button>';}).join("")+'</div>';
-      const sum=xs=>xs.reduce((n,o)=>n+remainingDebt(o),0);
-      const due=obs.filter(o=>o.kind!=="RECEIVABLE"&&o.status==="ACTIVE"&&remainingDebt(o)>0&&o.due_date&&debtNextDate(o)?.slice(0,7)<=period).reduce((n,o)=>n+debtInstallment(o),0);
-      const hero='<section class="debt-hero"><small>'+(isCard?"Sisa tagihan kartu kredit":"Sisa hutang")+'</small><strong>'+rp(sum(obs.filter(o=>o.kind!=="RECEIVABLE")))+'</strong><div><span><small>'+(isCard?"Tagihan bulan ini":"Sisa piutang")+'</small><b>'+rp(isCard?due:sum(obs.filter(o=>o.kind==="RECEIVABLE")))+'</b></span><span><small>'+(isCard?"Tagihan aktif":"Jatuh tempo bulan ini")+'</small><b>'+(isCard?obs.filter(o=>o.status==="ACTIVE"&&remainingDebt(o)>0).length+" tagihan":rp(due))+'</b></span></div></section>';
+      const sum=xs=>xs.reduce((n,o)=>n+(o.asOfActive?remainingDebt(o):0),0);
+      const due=obs.filter(o=>o.asOfActive&&o.kind!=="RECEIVABLE"&&o.status==="ACTIVE"&&remainingDebt(o)>0&&o.due_date&&debtNextDate(o)?.slice(0,7)<=period).reduce((n,o)=>n+debtInstallment(o),0);
+      const hero='<section class="debt-hero"><small>'+(isCard?"Sisa tagihan kartu kredit":"Sisa hutang")+'</small><strong>'+rp(sum(obs.filter(o=>o.kind!=="RECEIVABLE")))+'</strong><div><span><small>'+(isCard?"Tagihan bulan ini":"Sisa piutang")+'</small><b>'+rp(isCard?due:sum(obs.filter(o=>o.kind==="RECEIVABLE")))+'</b></span><span><small>'+(isCard?"Tagihan aktif":"Jatuh tempo bulan ini")+'</small><b>'+(isCard?obs.filter(o=>o.asOfActive&&o.status==="ACTIVE"&&remainingDebt(o)>0).length+" tagihan":rp(due))+'</b></span></div></section>';
       const add=iconAction("debt-add","Tambah "+(isCard?"tagihan":tab==="RECEIVABLE"?"piutang":"hutang"),"plus",()=>form(undefined,isCard?"CREDIT_CARD":tab==="DEBT"||tab==="RECEIVABLE"?tab:undefined),"primary");
       const head=(title,buttons="")=>'<div class="debt-section-head"><h2>'+esc(title)+'</h2><div>'+buttons+'</div></div>';
       const empty=message=>'<div class="debt-empty">'+icon(isCard?"credit":"wallet")+'<strong>'+esc(message)+'</strong><small>Gunakan ikon + untuk menambahkan data.</small></div>';
       const compactDebt=o=>{
         const left=remainingDebt(o),paid=Math.max(0,o.principal-left),pct=o.principal?Math.min(100,100*paid/o.principal):0,receipt=o.kind==="RECEIVABLE",count=debtPaidCount(o),next=debtNextDate(o);
-        const canPay=left>0&&o.status==="ACTIVE"&&(receipt?debtPlan?.status!=="CLOSED":true);
+        const globalO={...o,paid_amount:o.paid_amount_global??o.paid_amount};const canPay=remainingDebt(globalO)>0&&o.status==="ACTIVE"&&(receipt?debtPlan?.status!=="CLOSED":true);
         const key="debt-detail-"+o.id;actions[key]=()=>{
           const linked=positions.filter(d=>d.obligation_id===o.id||o.account_id&&!d.obligation_id&&d.category_id===o.portfolio_category_id);
           const d=dialog("Detail · "+o.name,'<div class="debt-pay-summary"><small>Sisa '+(receipt?"piutang":isCard?"tagihan":"hutang")+'</small><strong>'+rp(left)+'</strong></div><div class="debt-detail-grid"><div><small>Total</small><strong>'+rp(o.principal)+'</strong></div><div><small>'+ (receipt?"Dikembalikan":"Sudah dibayar")+'</small><strong>'+rp(paid)+'</strong></div></div>'+
@@ -857,8 +857,8 @@ async function show() {
           if(!o.has_links){const remove=document.createElement("button");remove.type="button";remove.className="debt-remove";remove.textContent="Hapus";remove.onclick=()=>{d.close();del("obligations",o);};d.querySelector(".actions").prepend(remove);}
         };
         const detail='<button type="button" class="debt-icon" data-action="'+esc(key)+'" title="Lihat detail" aria-label="Lihat detail">'+icon("chevron")+'</button>';
-        const pay=canPay?action("debt-pay-"+o.id,receipt?"Terima":"Bayar",()=>payDebt(o,positions,debtPlan)):"";
-        return '<article class="debt-record debt-compact"><div class="debt-record-head"><span class="debt-record-icon">'+icon(isCard?"credit":receipt?"person":o.account_id?"trend":"wallet")+'</span><div class="debt-record-name"><strong>'+esc(o.name)+'</strong><small>'+ (receipt?"Sisa piutang":isCard?"Sisa tagihan":o.account_id?"Cicilan investasi":"Sisa hutang")+'</small><b>'+rp(left)+'</b></div><span class="debt-status '+(left===0?"done":"active")+'">'+(left===0?"Lunas":o.status==="ACTIVE"?"Berjalan":"Nonaktif")+'</span></div>'+
+        const pay=canPay?action("debt-pay-"+o.id,receipt?"Terima":"Bayar",()=>payDebt(globalO,positions,debtPlan)):"";
+        return '<article class="debt-record debt-compact"><div class="debt-record-head"><span class="debt-record-icon">'+icon(isCard?"credit":receipt?"person":o.account_id?"trend":"wallet")+'</span><div class="debt-record-name"><strong>'+esc(o.name)+'</strong><small>'+ (!o.asOfActive?"Mulai setelah periode dipilih":receipt?"Sisa piutang":isCard?"Sisa tagihan":o.account_id?"Cicilan investasi":"Sisa hutang")+'</small><b>'+rp(left)+'</b></div><span class="debt-status '+(left===0?"done":"active")+'">'+(left===0?"Lunas":o.status==="ACTIVE"?"Berjalan":"Nonaktif")+'</span></div>'+
           (o.installment_amount&&o.tenor?'<div class="debt-progress"><span style="width:'+pct.toFixed(2)+'%"></span></div><small class="debt-progress-caption">'+count+' / '+o.tenor+' cicilan lunas · '+Math.round(pct)+'%</small>':'<small class="debt-progress-caption">Pembayaran fleksibel / sekaligus</small>')+
           '<div class="debt-record-foot"><div><small>'+(next?"Jatuh tempo "+esc(debtDateLabel(next)):"Tidak ada tagihan berikutnya")+'</small><b>'+ (left>0?rp(debtInstallment(o)):"Lunas")+'</b></div><div class="debt-actions">'+detail+pay+'</div></div></article>';
       };
@@ -973,7 +973,7 @@ async function show() {
       const categoryDetails=panel("Rincian anggaran",Array.from(categoryGroups.values()).map(g=>'<details class="report-group"><summary><strong>'+esc(g.name)+'</strong><strong>'+money(g.total)+'</strong>'+icon("chevron")+'</summary>'+Array.from(g.children).map(([n,a])=>line(n,a)).join("")+'</details>').join("")||'<p>Belum ada anggaran.</p>');
       const max=Math.max(1,...m.monthly.flatMap(x=>[x.expense+x.obligation,x.saving+x.investment]));
       const bars=panel("Tren alokasi Januari–Desember",'<div class="report-bars">'+m.monthly.map((x,i)=>'<div><div class="report-bar-pair"><i style="height:'+((x.expense+x.obligation)/max*100)+'%"></i><i style="height:'+((x.saving+x.investment)/max*100)+'%"></i></div><small>'+months[i]+'</small></div>').join("")+'</div><p class="report-key"><span>Pengeluaran & kewajiban</span><span>Tabungan & investasi</span></p>');
-      const monthlyRows=m.monthly.map((x,i)=>[months[i],x.income,x.expense+x.obligation,x.saving+x.investment,x.remaining]);
+      const monthlyRows=m.monthly.map((x,i)=>[months[i],x.income,x.carry,x.expense+x.obligation,x.saving+x.investment,x.remaining]);
       const trendRows=m.monthly.map((x,i)=>[months[i],x.asset,x.debt,x.net]);
       const allValues=m.monthly.flatMap(x=>[x.asset,x.debt,x.net]),low=Math.min(0,...allValues),high=Math.max(1,...allValues),plotY=n=>20+(high-n)/(high-low)*140,plotX=i=>20+i*300/11;
       const trendChart='<svg class="report-trend" viewBox="0 0 340 188" role="img" aria-label="Tren aset, hutang, dan selisih per bulan"><path d="M20 '+plotY(0)+'H320" stroke="#b9c9da" stroke-dasharray="4 3"/>'+[["asset","#648ebf"],["debt","#c6a45c"],["net","#198754"]].map(([key,color])=>'<polyline fill="none" stroke="'+color+'" stroke-width="2.5" points="'+m.monthly.map((x,i)=>plotX(i)+','+plotY(x[key])).join(" ")+'"/>').join("")+months.map((n,i)=>'<text x="'+plotX(i)+'" y="179" font-size="8" text-anchor="middle" fill="#64748b">'+n+'</text>').join("")+'</svg><p class="report-trend-key"><span>Aset</span><span>Hutang</span><span>Selisih</span></p>';
@@ -985,7 +985,7 @@ async function show() {
       const bankRows=Array.from(banks.values()).map(x=>[x.name,x.amount,x.transferred,x.amount-x.transferred]);
       const analysisRows=[["Rasio tabungan & investasi",pc(m.current.savingRatio)],["Rasio alokasi kewajiban",pc(m.current.debtRatio)],["Pertumbuhan aset bulanan",pc(m.assetGrowth)],["Penurunan hutang bulanan",pc(m.debtReduction)],["Pertumbuhan rencana pendapatan bulanan",pc(m.incomeGrowth)],["Pertumbuhan rencana pendapatan tahunan",pc(m.yearGrowth)]];
       const exportSheets=[
-       {name:"Bulanan",rows:[["Periode",month],["Komponen","Rencana (Rp)"],["Pendapatan",m.current.income],["Pengeluaran",m.current.expense],["Kewajiban",m.current.obligation],["Tabungan",m.current.saving],["Investasi",m.current.investment],["Sisa anggaran",m.current.remaining],["Rincian subkategori","Nominal"],...data.plans.filter(x=>x.year===year&&x.month===Number(period.slice(5))).map(x=>[x.name,x.amount])]},
+       {name:"Bulanan",rows:[["Periode",month],["Komponen","Rencana (Rp)"],["Pendapatan",m.current.income],["Dana dibawa",m.current.carry],["Pengeluaran",m.current.expense],["Kewajiban",m.current.obligation],["Tabungan",m.current.saving],["Investasi",m.current.investment],["Sisa anggaran",m.current.remaining],["Rincian subkategori","Nominal"],...data.plans.filter(x=>x.year===year&&x.month===Number(period.slice(5))).map(x=>[x.name,x.amount])]},
        {name:"Tahunan",rows:[["Tahun",year],["Bulan","Pendapatan","Pengeluaran dan kewajiban","Tabungan dan investasi","Sisa"],...monthlyRows,["Total",m.annual.income,m.annual.expense+m.annual.obligation,m.annual.saving+m.annual.investment,m.annual.remaining]]},
        {name:"Aset",rows:[["Tahun",year],["Komponen","Nominal"],...assetLines,["Portofolio","Saldo periode terpilih"],...m.now.assets.map(a=>[a.name,a.balance])]},
        {name:"Kewajiban",rows:[["Periode",month],["Kewajiban","Total","Terbayar","Sisa","Estimasi tenor selesai"],...debtRows]},
@@ -995,13 +995,13 @@ async function show() {
       const exportFile=()=>{const blob=makeWorkbook(exportSheets),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="FinPlan-Laporan-"+period+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
       const print=()=>{const hidden=!reportVisible,closed=[...root.querySelectorAll("[data-module=reports] details:not([open])")];closed.forEach(x=>x.open=true);if(hidden)root.querySelectorAll("[data-report-money]").forEach(e=>e.textContent=e.dataset.reportMoney);try{window.print();}finally{closed.forEach(x=>x.open=false);if(hidden)root.querySelectorAll("[data-report-money]").forEach(e=>e.textContent="Rp ••••••");}};
       let body="";
-      if(reportTab==="MONTH"||isYear)body=hero("Rencana pendapatan",v.income,[["Pengeluaran",v.expense],["Kewajiban",v.obligation],["Tabungan & investasi",v.saving+v.investment],["Sisa anggaran",v.remaining]],isYear?String(year):month)+donut+(isYear?bars+panel("Rekap 12 bulan",table(["Bulan","Pendapatan","Pengeluaran & kewajiban","Tabungan & investasi","Sisa"],monthlyRows)):"")+categoryDetails+panel("Arus transaksi tercatat",line("Pendapatan aktual",v.actualIncome)+line("Pengeluaran biasa",v.actualExpense)+line("Pembayaran kewajiban",v.actualDebt)+line("Penambahan aset",v.deposits)+line("Pencairan aset",v.withdrawals)+line("Pengembalian piutang",v.receivable)+'<p class="muted">Pencairan dan pengembalian piutang bukan pendapatan baru. Distribusi tidak dihitung sebagai pengeluaran.</p>');
+      if(reportTab==="MONTH"||isYear)body=hero("Rencana pendapatan",v.income,[["Dana dibawa",v.carry],["Pengeluaran",v.expense],["Kewajiban",v.obligation],["Tabungan & investasi",v.saving+v.investment],["Sisa anggaran",v.remaining]],isYear?String(year):month)+donut+(isYear?bars+panel("Rekap 12 bulan",table(["Bulan","Pendapatan","Dana dibawa","Pengeluaran & kewajiban","Tabungan & investasi","Sisa"],monthlyRows)):"")+categoryDetails+panel("Arus transaksi tercatat",line("Pendapatan aktual",v.actualIncome)+line("Pengeluaran biasa",v.actualExpense)+line("Pembayaran kewajiban",v.actualDebt)+line("Penambahan aset",v.deposits)+line("Pencairan aset",v.withdrawals)+line("Pengembalian piutang",v.receivable)+line("Arus bersih tercatat",v.netFlow)+'<p class="muted">Pencairan dan pengembalian piutang bukan pendapatan baru. Distribusi tidak dihitung sebagai pengeluaran.</p>');
       else if(reportTab==="ASSET")body=hero("Saldo aset tercatat",m.now.asset,[["Tabungan",sumLocal(m.now.assets.filter(a=>a.kind==="SAVING"),"balance")],["Investasi (modal)",sumLocal(m.now.assets.filter(a=>a.kind==="INVESTMENT"),"balance")]],month)+panel("Perkembangan aset tahun "+year,assetLines.map(x=>line(...x)).join(""))+panel("Saldo portofolio periode terpilih",m.now.assets.map(a=>line(a.name,a.balance)).join("")||"<p>Belum ada aset.</p>");
       else if(reportTab==="DEBT")body=hero("Sisa kewajiban tercatat",m.now.debt,[["Terbayar",sumLocal(m.now.liabilities,"paid")],["Total kewajiban terjadwal",sumLocal(m.now.liabilities,"total")]],month)+panel("Detail dan proyeksi pelunasan",table(["Kewajiban","Total","Terbayar","Sisa","Akhir tenor"],debtRows)+'<p class="muted">Akhir tenor mengikuti jadwal, bukan prediksi pembayaran aktual. Hutang fleksibel tidak memiliki proyeksi.</p>')+panel("Perkembangan kewajiban",table(["Bulan","Aset","Hutang","Selisih"],trendRows));
       else if(reportTab==="DIST")body=hero("Distribusi periode terpilih",m.current.allocatedBank,[["Sudah transfer",m.current.transferred],["Belum transfer",m.current.allocatedBank-m.current.transferred],["Belum dialokasikan",Math.max(0,m.current.allocated-m.current.allocatedBank)]],month)+panel("Distribusi per rekening",table(["Rekening","Alokasi","Sudah transfer","Belum transfer"],bankRows))+panel("Rekap distribusi tahunan",table(["Bulan","Alokasi","Sudah transfer","Belum transfer","Belum dialokasikan"],distRows)+'<p class="muted">Konfirmasi transfer tidak mengubah saldo bank atau pengeluaran.</p>');
       else body=hero("Selisih aset dan hutang tercatat",m.now.net,[["Aset tercatat",m.now.asset],["Sisa kewajiban",m.now.debt]],month)+panel("Kesehatan keuangan",'<div class="report-ratios">'+analysisRows.map(([label,val])=>'<div><small>'+esc(label)+'</small><strong>'+esc(val)+'</strong></div>').join("")+'</div><p class="muted">Rasio memakai anggaran pendapatan; jika pembagi tidak tersedia, hasil ditampilkan —. Tidak mencakup nilai rumah dan aset lain yang belum dicatat.</p>')+panel("Perkembangan aset dan kewajiban",trendChart+table(["Bulan","Aset","Hutang","Selisih"],trendRows));
       function sumLocal(xs,k){return xs.reduce((n,x)=>n+(x[k]||0),0);}
-      content=nav+body+'<p class="muted report-footnote">Saldo historis memakai saldo awal master dan transaksi bertanggal. Perubahan master di masa lalu tidak direkonstruksi. Data bulan mendatang dapat mencakup transaksi yang sudah dicatat untuk masa depan.</p>';
+      content=nav+body+'<p class="muted report-footnote">Saldo historis memakai tanggal efektif saldo awal (pembuatan master atau mutasi pertama jika lebih awal) dan transaksi bertanggal. Perubahan master di masa lalu tidak direkonstruksi. Sisa tahunan hanya memakai dana dibawa Januari agar carry-over antarbulan tidak dihitung ganda. Data bulan mendatang dapat mencakup transaksi yang sudah dicatat untuk masa depan.</p>';
     } else {
       const profile = await api("profile");
       content = '<section class="panel editorial-hero soft"><small>Akun pribadi</small><h2>'+esc(profile.name)+'</h2><p>Preferensi aplikasi</p></section>' +

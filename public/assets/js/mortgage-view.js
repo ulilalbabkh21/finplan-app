@@ -162,14 +162,14 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
    v=>api("mortgage-schedule","POST",{name:v.name,start_date:v.start_date,tenor:Number(v.tenor),monthly_amount:money(v.monthly_amount)})));
  if(!mortgages.length)return panel("Mulai KPR",'<div class="kpr-empty"><p>Masukkan tanggal mulai, tenor, dan cicilan awal. Jadwal otomatis terbentuk.</p>'+create+'</div>');
  const cards=mortgages.map(m=>{
-  const model=mortgageModel(schedule,m,period),current=model.current;
-  const finished=model.rows.filter(x=>x.status==="PAID").length;
-  const next=model.rows.find(x=>x.remaining>0);
-  const summary='<section class="kpr-hero"><small>'+esc(m.name)+' · Sisa kewajiban terjadwal</small><strong class="kpr-big">'+rp(model.remaining)+'</strong>'+
-  '<div class="kpr-progress" role="progressbar" aria-label="Persentase kewajiban terbayar" aria-valuenow="'+Math.round(model.percentage)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+Math.min(100,model.percentage)+'%"></i></div>'+
-  '<div class="kpr-progress-label"><span>'+model.percentage.toLocaleString("id-ID",{maximumFractionDigits:1})+'% terbayar</span><span>'+finished+' / '+m.tenor+' cicilan lunas</span></div>'+
-  '<div class="kpr-totals"><div><small>Total terjadwal</small><strong>'+rp(model.total)+'</strong></div><div><small>Sudah dibayar</small><strong>'+rp(model.paid)+'</strong></div></div></section>';
-  const currentCard='<section class="kpr-highlights"><div><small>Cicilan periode dipilih</small><strong>'+(current?rp(current.amount):"—")+'</strong><span>'+(current?current.status==="PAID"?"Lunas":current.status==="PARTIAL"?"Dibayar sebagian":"Belum dibayar":"Di luar jadwal KPR")+'</span></div><div><small>Angsuran berikutnya</small><strong>'+(next?rp(next.remaining):"Lunas")+'</strong><span>'+(next?"Ke-"+next.installment_no+(next.period?" · "+monthLabel(next.period):""):"Semua cicilan selesai")+'</span></div></section>';
+  const model=mortgageModel(schedule,m,period),asOf=mortgageModel({...schedule,payments:schedule.periodPayments??schedule.payments},m,period),current=asOf.current;
+  const finished=asOf.rows.filter(x=>x.status==="PAID").length;
+  const next=model.rows.find(x=>x.remaining>0),nextAsOf=asOf.rows.find(x=>x.remaining>0);
+  const summary='<section class="kpr-hero"><small>'+esc(m.name)+' · Sisa kewajiban terjadwal per periode</small><strong class="kpr-big">'+rp(m.start_date?.slice(0,7)>period?0:asOf.remaining)+'</strong>'+
+  '<div class="kpr-progress" role="progressbar" aria-label="Persentase kewajiban terbayar" aria-valuenow="'+Math.round(asOf.percentage)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+Math.min(100,asOf.percentage)+'%"></i></div>'+
+  '<div class="kpr-progress-label"><span>'+asOf.percentage.toLocaleString("id-ID",{maximumFractionDigits:1})+'% terbayar</span><span>'+finished+' / '+m.tenor+' cicilan lunas</span></div>'+
+  '<div class="kpr-totals"><div><small>Total terjadwal</small><strong>'+rp(model.total)+'</strong></div><div><small>Sudah dibayar</small><strong>'+rp(asOf.paid)+'</strong></div></div></section>';
+  const currentCard='<section class="kpr-highlights"><div><small>Cicilan periode dipilih</small><strong>'+(current?rp(current.amount):"—")+'</strong><span>'+(current?current.status==="PAID"?"Lunas":current.status==="PARTIAL"?"Dibayar sebagian":"Belum dibayar":"Di luar jadwal KPR")+'</span></div><div><small>Angsuran berikutnya</small><strong>'+(nextAsOf?rp(nextAsOf.remaining):"Lunas")+'</strong><span>'+(nextAsOf?"Ke-"+nextAsOf.installment_no+(nextAsOf.period?" · "+monthLabel(nextAsOf.period):""):"Semua cicilan selesai")+'</span></div></section>';
   const futureIndex=next?.installment_no||m.tenor+1;
   const change=action("kpr-rate-"+m.id,"Ubah cicilan berikutnya",()=>dialog("Perubahan cicilan · "+m.name,
    '<p class="muted">Berlaku mulai nomor cicilan yang dipilih. Cicilan yang sudah dibayar tidak boleh diubah.</p>'+
@@ -232,7 +232,7 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
    '<div class="kpr-range-list"><h3>Cicilan berdasarkan rentang tahun</h3>'+rangeRows+'</div>'+yearEditor+
    '<small>'+rates.length+' perubahan nominal tersimpan. Nominal lama tetap berlaku untuk cicilan sebelumnya.</small>'+
    (m.status==="ACTIVE"&&m.tenor>=2?change:"")+'</section>';
-  const groups=[];for(let i=0;i<model.rows.length;i+=12)groups.push(model.rows.slice(i,i+12));
+  const groups=[];for(let i=0;i<asOf.rows.length;i+=12)groups.push(asOf.rows.slice(i,i+12));
   const activeGroup=current?Math.floor((current.installment_no-1)/12):-1;
   const scheduleHtml='<section class="panel kpr-schedule"><h2>Jadwal Cicilan</h2><p class="muted">Pilih tahun untuk melihat rincian angsuran.</p>'+
     groups.map((group,j)=>'<details '+(j===activeGroup?'open':'')+'><summary><div class="kpr-year-title"><strong>Tahun ke-'+(j+1)+'</strong><small>'+group.filter(x=>x.status==="PAID").length+'/'+group.length+' lunas</small></div><strong class="kpr-year-total">'+rp(group.reduce((n,x)=>n+x.amount,0))+'</strong><span class="kpr-year-chevron" aria-hidden="true">›</span></summary>'+
