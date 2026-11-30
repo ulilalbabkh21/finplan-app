@@ -752,12 +752,15 @@ test("XLSX output uses ZIP and escapes all user text as literal cells",async()=>
  assert.ok(source.includes("<v>1000</v>"));
 });
 
-test("page shell returns actual markup before loading data",()=>{
+test("page shell returns actual markup before loading data",async()=>{
  const source=readFileSync("public/assets/js/app.js","utf8");
  const start=source.indexOf("function pageShell("),end=source.indexOf("function bindMobileMenu(",start);
  assert.ok(start>=0&&end>start);
- const render=new Function("navGroup","mainMenu","menuLink","routes","esc","icon","period",source.slice(start,end)+';return pageShell("dashboard",null,"<section>READY</section>")');
- const markup=render(x=>x,[["dashboard","Beranda"]],()=>"<a>Beranda</a>",[["dashboard","Beranda"]],String,()=>"<svg></svg>","2026-12");
+ const {descriptions}=await import("../public/assets/js/ui-standard.js");
+ const render=new Function("navGroup","mainMenu","menuLink","routes","esc","icon","period","descriptions","monthLabelFor","id",source.slice(start,end)+';return pageShell(id,null,"<section>READY</section>")');
+ const args=[x=>x,[["dashboard","Beranda"]],()=>"<a>Beranda</a>",[["dashboard","Beranda"],["settings","Pengaturan"]],String,()=>"<svg></svg>","2026-12",descriptions,()=>"Desember 2026"];
+ const markup=render(...args,"dashboard");
+ assert.doesNotMatch(render(...args,"settings"),/id="period"/);
  assert.equal(typeof markup,"string");
  assert.match(markup,/READY/);
  assert.match(markup,/id="menu-sheet"/);
@@ -765,8 +768,7 @@ test("page shell returns actual markup before loading data",()=>{
 });
 
 test("internal validation messages preserve required, email, range and custom error checks",async()=>{
- const source=readFileSync("public/assets/js/notifications.js","utf8");
- const mod=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+ const mod=await import("../public/assets/js/notifications.js");
  const el=(validity,extra={})=>({validity,getAttribute:()=> "Nominal",...extra});
  assert.match(mod.validationMessage(el({valueMissing:true})),/wajib diisi/);
  assert.match(mod.validationMessage(el({valueMissing:true},{type:"checkbox"})),/Centang/);
