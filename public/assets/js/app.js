@@ -13,7 +13,8 @@ const root = document.querySelector("#app"),
     ["debts", "Hutang & Piutang"],
     ["savings", "Tabungan & Investasi"],
     ["reports", "Rekap Tahunan"],
-    ["master", "Master Data"],
+    ["master", "Master Kategori"],
+    ["accounts", "Master Rekening"],
     ["settings", "Pengaturan"],
   ];
 let period = new Intl.DateTimeFormat("sv-SE", {
@@ -43,7 +44,7 @@ function pickPeriod(){
  d.querySelector("[data-close]").onclick=()=>d.close();};
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
-const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",distribution:"wallet",realization:"tx",debts:"wallet",savings:"trend",reports:"chart",master:"database",settings:"settings"};
+const menuIcons={dashboard:"home",planning:"report",mortgage:"home",allocation:"chart",distribution:"wallet",realization:"tx",debts:"wallet",savings:"trend",reports:"chart",master:"database",accounts:"wallet",settings:"settings"};
 const menuLink=(k,n,id)=>'<a href="#'+k+'" '+(k===id?'aria-current="page"':'')+'>'+icon(menuIcons[k])+'<span>'+esc(n)+'</span></a>';
 const rp = (n) =>
   new Intl.NumberFormat("id-ID", {
@@ -174,7 +175,7 @@ async function show() {
     const actions = {};
     const action = (key, label, fn) => {
       actions[key] = fn;
-      const glyph=({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","+ Isi":"plus","Hapus":"trash"}[label]);
+      const glyph=({"Edit":"edit","Edit kategori":"edit","Nonaktifkan":"power","Aktifkan":"restore","+ Tambah subkategori":"plus","Tambah kategori":"plus","Tambah akun":"plus","Tambah rekening":"plus","+ Isi":"plus","Hapus":"trash"}[label]);
       return glyph?'<button type="button" class="master-icon standard-icon '+glyph+'" data-action="'+esc(key)+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+icon(glyph)+'</button>':btn(key,label);
     };
     const edit = (resource, x, fields, convert) =>
@@ -188,11 +189,6 @@ async function show() {
     let content = "";
     const catName = (id) => cats.find((c) => c.id === id)?.name || "—";
     if (id === "master") {
-      const [accounts,defaults] = await Promise.all([get("accounts"),get("distribution-defaults")]);
-      const targets=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
-      const defaultAccount=x=>accounts.find(a=>a.id===defaults.find(d=>d.category_id===x.id)?.account_id);
-      const defaultAction=x=>x.kind==="INCOME"?"":action("md-"+x.id,"Rekening default",()=>dialog("Rekening default · "+x.name,select("account_id","Rekening tujuan",[{id:"",name:"Tanpa default"},...targets],targets.some(a=>a.id===defaultAccount(x)?.id)?defaultAccount(x).id:""),v=>api("distribution-defaults","POST",{category_id:x.id,account_id:v.account_id})));
-      const defaultLabel=x=>{const a=defaultAccount(x);return a?`<small>Rekening default: ${esc(a.name)}${a.active?"":" (nonaktif)"}</small>`:"";};
       const labels = {
         INCOME: "Pendapatan",
         EXPENSE: "Pengeluaran",
@@ -212,16 +208,21 @@ async function show() {
           v=>api("categories"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),sort_order:num(v.sort_order),kind:kind||v.kind,parent_id:x?x.parent_id:parent?.id||null}));
       };
       const statusAction=x=>action("status-"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>dialog(x.active?"Nonaktifkan kategori":"Aktifkan kategori",'<p>'+esc(x.name)+'</p><p>Riwayat transaksi dan anggaran tetap tersimpan.</p>',()=>api("categories/"+x.id,"PATCH",{name:x.name,kind:x.kind,parent_id:x.parent_id,active:x.active?0:1})));
-      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+(x.active?defaultAction(x):"")+defaultLabel(x)+'</div></div>';
+      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Edit",()=>catEdit(x))+statusAction(x)+'</div></div>';
       const categoryCards=cats.filter(x=>!x.parent_id).map(x=>{
         const children=cats.filter(c=>c.parent_id===x.id);
-        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+(x.active?defaultAction(x):"")+defaultLabel(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
+        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Edit kategori",()=>catEdit(x))+statusAction(x)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
       }).join("");
+      content=panel("Master kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||"<p>Belum ada kategori.</p>")+'</div>');
+    } else if(id==="accounts"){
+      const accounts=await get("accounts");
+      const labels={CASH:"Tunai",BANK:"Bank",SAVING:"Tabungan",INVESTMENT:"Investasi",CREDIT_CARD:"Kartu kredit"};
+      const choices=ks=>ks.map(k=>({id:k,name:labels[k]}));
       const accEdit = (x) =>
         edit(
           "accounts",
           x,
-          field("name", "Nama akun", "text", x?.name || "") +
+          field("name", "Nama rekening", "text", x?.name || "") +
             (x
               ? "<p>Jenis: " +
                 esc(labels[x.kind]) +
@@ -257,10 +258,9 @@ async function show() {
           },
         );
       content =
-        panel("Master kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||"<p>Belum ada kategori.</p>")+'</div>') +
         panel(
-          "Akun",
-          action("acc", "Tambah akun", () => accEdit()) +
+          "Master Rekening",
+          action("acc", "Tambah rekening", () => accEdit()) +
             rows(
               accounts,
               (x) =>
