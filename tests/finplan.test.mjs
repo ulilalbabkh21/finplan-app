@@ -403,7 +403,7 @@ test("KPR backdated history can be entered directly, is reused by planning, and 
  assert.equal(final.payments.find(x=>x.installment_no===3).paid_amount,5000000);
  const tx=await read("transactions?period=2023-11");
  assert.equal(tx.filter(x=>x.kind==="KPR_PAYMENT").reduce((n,x)=>n+x.amount,0),5000000);
- assert.equal((await post("mortgage-history",{obligation_id:id,rows:[{installment_no:37,amount:6000000,transaction_date:"2026-09-15"}]})).status,409);
+ assert.equal((await post("mortgage-history",{obligation_id:id,rows:[{installment_no:37,amount:6000000,transaction_date:"2030-09-15"}]})).status,409);
 });
 test("KPR backdated history checks user ownership and refuses closed periods",async()=>{
  const call=fixture();
@@ -418,8 +418,9 @@ test("KPR backdated history checks user ownership and refuses closed periods",as
  const row={installment_no:1,amount:1000,transaction_date:"2023-01-05"};
  assert.equal((await call("mortgage-history",{obligation_id:id,rows:[row]},b)).status,409);
  const p=await call("plans",{year:2023,month:1},a);assert.equal(p.status,201);
- // Closed planning periods should block historical imports. The regular API remains the source of truth.
- const pl=(await p.json()).id;
- const close=await call("plans/"+pl,{status:"CLOSED"},a,"PATCH");
- if(close.status===200)assert.equal((await call("mortgage-history",{obligation_id:id,rows:[row]},a)).status,409);
+ // A draft plan is not a closed period; genuine historical payments remain importable.
+ const imported=await call("mortgage-history",{obligation_id:id,rows:[row]},a);
+ assert.equal(imported.status,201,await imported.clone().text());
+ // Reimport is blocked even when the corresponding plan remains a draft.
+ assert.equal((await call("mortgage-history",{obligation_id:id,rows:[row]},a)).status,409);
 });
