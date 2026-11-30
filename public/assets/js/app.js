@@ -44,7 +44,7 @@ let period = new Intl.DateTimeFormat("sv-SE", {
     month: "2-digit",
   }).format(new Date()),
   seq = 0;
-let debtTab="ALL",cardTab="ALL",assetTab="ALL",debtFilter="OPEN",cardFilter="OPEN",assetFilter="ACTIVE",assetVisible=false;
+let debtTab="ALL",cardTab="ALL",assetTab="ALL",assetFilter="ACTIVE",assetVisible=false;
 let bankFilter="ALL",bankSort="DESC",distVisible=false;
 let reportTab="MONTH",reportVisible=false;
 const paths={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/>',trend:'<path d="m3 17 6-6 4 4 8-9m-6 0h6v6"/>',wallet:'<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-6 5h6"/>',tx:'<path d="M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4"/>',chart:'<path d="M4 3v18h17M9 16v-5m5 5V6m5 10V9"/>',report:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/>',database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/>',refresh:'<path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m0 5v-5h-5"/>',settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/>',gold:'<path d="m5 8 14 0 3 11H2zM8 8l2-4h4l2 4"/>',logout:'<path d="M10 4h10v16H10m-7-8h12m-4-4 4 4-4 4"/>',plus:'<path d="M12 4v16M4 12h16"/>',minus:'<path d="M4 12h16"/>',chevron:'<path d="m9 5 7 7-7 7"/>',menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'};
@@ -786,6 +786,7 @@ async function show() {
       const [allObs,positions,plans,splits,billItems,portfolioAccounts]=await Promise.all([get("obligations"),get("plan-details"),get("plans"),get("obligation-splits"),get("bill-items"),get("portfolios")]);
       const obs=allObs.filter(x=>isCard?x.kind==="CREDIT_CARD":["DEBT","RECEIVABLE"].includes(x.kind));
       const debtPlan=plans[0],debtRemaining=remainingDebt;
+      const outstandingObs=obs.filter(o=>remainingDebt(o)>0);
       const iconAction=(key,label,glyph,fn,tone="")=>{actions[key]=fn;return '<button type="button" class="debt-icon '+tone+'" data-action="'+esc(key)+'" title="'+esc(label)+'" aria-label="'+esc(label)+'">'+icon(glyph)+'</button>';};
       const form = (x, preset) => {
         {
@@ -861,14 +862,13 @@ async function show() {
         const history=(await get("transactions")).filter(t=>isCard?t.kind==="CREDIT_CARD_PAYMENT":["DEBT_PAYMENT","RECEIVABLE_PAYMENT","RECEIVABLE_RECEIPT"].includes(t.kind));
         content='<section class="panel debt-panel">'+head("Riwayat pembayaran")+(history.length?history.map(t=>'<div class="debt-history"><div><strong>'+esc(allObs.find(o=>o.id===t.obligation_id)?.name||"Kewajiban")+'</strong><small>'+esc(debtDateLabel(t.transaction_date))+'</small><b>'+rp(t.amount)+'</b></div><div class="debt-actions">'+(debtPlan?.status!=="CLOSED"&&!t.has_related&&!t.related_transaction_id&&!t.split_id&&!t.from_account_id&&!t.to_account_id?iconAction("edit-pay-"+t.id,"Koreksi","edit",()=>dialog("Koreksi nominal",field("amount","Nominal","number",t.amount),v=>api("obligation-payments/"+t.id,"PATCH",{amount:num(v.amount),expected_amount:t.amount})))+iconAction("undo-pay-"+t.id,"Hapus","trash",()=>dialog("Koreksi pembayaran","<p>Hapus pembayaran ini?</p>",()=>api("obligation-payments/"+t.id,"DELETE")),"danger"):"")+'</div></div>').join(""):empty("Belum ada riwayat"))+'</section>';
       }else if(isCard&&tab==="SPLIT"){
-        const cards=obs.filter(o=>billItems.some(x=>x.obligation_id===o.id));
-        content='<section class="panel debt-panel">'+head("Rincian split bill",add)+(cards.length?cards.map(o=>'<article class="debt-record"><strong>'+esc(o.name)+'</strong>'+splitSummary(billItems.filter(x=>x.obligation_id===o.id),o.principal)+'</article>').join(""):empty("Belum ada split bill"))+(splits.length?'<h3>Pembagian piutang lama</h3>'+splits.map(x=>'<div class="debt-history"><span>'+esc(x.participant_name)+'</span><b>'+rp(x.amount)+'</b></div>').join(""):"")+'</section>';
+        const cards=outstandingObs.filter(o=>billItems.some(x=>x.obligation_id===o.id));
+        const outstandingSplits=splits.filter(x=>Number(x.amount)>Number(x.paid_amount||0));
+        content='<section class="panel debt-panel">'+head("Rincian split bill",add)+(cards.length?cards.map(o=>'<article class="debt-record"><strong>'+esc(o.name)+'</strong>'+splitSummary(billItems.filter(x=>x.obligation_id===o.id),o.principal)+'</article>').join(""):empty("Belum ada split bill"))+(outstandingSplits.length?'<h3>Pembagian piutang belum lunas</h3>'+outstandingSplits.map(x=>'<div class="debt-history"><span>'+esc(x.participant_name)+'</span><b>'+rp(x.amount)+'</b></div>').join(""):"")+'</section>';
       }else{
-        const statusFilter=isCard?cardFilter:debtFilter;
-        const visible=obs.filter(o=>statusFilter==="ALL"||(statusFilter==="PAID"?remainingDebt(o)===0:remainingDebt(o)>0));
+        const visible=outstandingObs;
         const groups=isCard?[["Daftar tagihan",visible]]:tab==="ALL"?[["Hutang",visible.filter(o=>o.kind==="DEBT")],["Piutang",visible.filter(o=>o.kind==="RECEIVABLE")]]:[[tab==="DEBT"?"Hutang":"Piutang",visible.filter(o=>o.kind===tab)]];
-        const filter='<div class="debt-filter-row"><label>Filter status <select data-debt-filter><option value="OPEN" '+(statusFilter==="OPEN"?"selected":"")+'>Belum lunas</option><option value="PAID" '+(statusFilter==="PAID"?"selected":"")+'>Lunas</option><option value="ALL" '+(statusFilter==="ALL"?"selected":"")+'>Semua</option></select></label></div>';
-        content='<section class="panel debt-panel">'+head(isCard?"Tagihan kartu kredit":"Daftar kewajiban",add)+filter+groups.map(([label,items])=>'<h3 class="debt-group-label">'+esc(label)+' <span>'+items.length+'</span></h3>'+(items.length?items.map(card).join(""):empty("Belum ada "+label.toLowerCase()))).join("")+'</section>';
+        content='<section class="panel debt-panel">'+head(isCard?"Tagihan kartu kredit":"Daftar kewajiban",add)+groups.map(([label,items])=>'<h3 class="debt-group-label">'+esc(label)+' <span>'+items.length+'</span></h3>'+(items.length?items.map(card).join(""):empty("Tidak ada "+label.toLowerCase()+" yang belum lunas"))).join("")+'</section>';
       }
       content=hero+tabbar+content;
     } else if (id === "savings") {
@@ -1076,7 +1076,6 @@ async function show() {
     root.querySelectorAll("[data-dist-eye]").forEach(el=>el.onclick=()=>{distVisible=!distVisible;root.querySelectorAll("[data-dist-eye]").forEach(b=>{b.innerHTML=icon(distVisible?"eye":"eyeOff");b.setAttribute("aria-pressed",String(distVisible));b.setAttribute("aria-label",(distVisible?"Sembunyikan":"Tampilkan")+" nominal");});root.querySelectorAll("[data-dist-money]").forEach(x=>x.textContent=distVisible?x.dataset.distMoney:"Rp ••••••");});
     root.querySelectorAll("[data-asset-eye]").forEach(el=>el.onclick=()=>{assetVisible=!assetVisible;el.innerHTML=icon(assetVisible?"eye":"eyeOff");el.setAttribute("aria-pressed",String(assetVisible));el.setAttribute("aria-label",(assetVisible?"Sembunyikan":"Tampilkan")+" nominal aset");root.querySelectorAll("[data-asset-money]").forEach(x=>x.textContent=assetVisible?x.dataset.assetMoney:"Rp ••••••");});
     root.querySelectorAll("[data-asset-filter]").forEach(el=>el.onchange=()=>{assetFilter=el.value;show();});
-    root.querySelectorAll("[data-debt-filter]").forEach(el=>el.onchange=()=>{if(id==="credit-cards")cardFilter=el.value;else debtFilter=el.value;show();});
     root.querySelectorAll("[data-kpr-settings-open]").forEach(button=>{const popup=button.closest(".kpr-card-tools").nextElementSibling;button.onclick=()=>popup.showModal();popup.querySelector("[data-kpr-settings-close]").onclick=()=>popup.close();popup.addEventListener("click",e=>{if(e.target.closest("[data-action]"))popup.close();},true);});
     root.querySelectorAll("[data-income-toggle]").forEach(button=>{
       button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const visible=button.getAttribute("aria-pressed")!=="true";button.setAttribute("aria-pressed",String(visible));const label=visible?"Sembunyikan nominal pemasukan dan dana tersedia":"Tampilkan nominal pemasukan dan dana tersedia";button.setAttribute("aria-label",label);button.title=label;button.innerHTML=icon(visible?"eye":"eyeOff");button.closest('[data-module="planning"]').querySelectorAll("[data-income-amount]").forEach(el=>{el.textContent=visible?el.dataset.incomeAmount:"Rp ••••••";});});
