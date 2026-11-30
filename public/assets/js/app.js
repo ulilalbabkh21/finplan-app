@@ -40,12 +40,13 @@ const mainMenu = [
 const masterMenu = [["master","Master Kategori"],["accounts","Master Rekening"],["portfolios","Master Portofolio"]];
 const planningMenu = [["planning","Rencana Bulanan"],["allocation","Alokasi"],["realization","Realisasi"]];
 const navGroup = (id) => masterMenu.some(([k])=>k===id) ? "master" : planningMenu.some(([k])=>k===id) ? "planning" : id;
-let period = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-  }).format(new Date()),
-  seq = 0;
+const PERIOD_KEY="finplan.selectedPeriod";
+const validPeriod=p=>typeof p==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(p)&&Number(p.slice(0,4))>=1900;
+function currentPeriod(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date());}
+function loadPeriod(){try{const saved=sessionStorage.getItem(PERIOD_KEY);if(validPeriod(saved))return saved;}catch{}return currentPeriod();}
+let period=loadPeriod(),seq=0;
+function setPeriod(value){if(!validPeriod(value))return;period=value;try{sessionStorage.setItem(PERIOD_KEY,value);}catch{}}
+function resetPeriod(){period=currentPeriod();try{sessionStorage.removeItem(PERIOD_KEY);}catch{}}
 let debtTab="ALL",cardTab="ALL",assetTab="ALL",assetFilter="ACTIVE",assetVisible=true;
 let bankFilter="ALL",bankSort="DESC",distVisible=true;
 let reportTab="MONTH",reportVisible=true,incomeVisible=true;
@@ -60,7 +61,7 @@ Object.assign(paths,{credit:'<rect x="2" y="5" width="20" height="14" rx="3"/><p
 Object.assign(paths,{filter:'<path d="M3 5h18l-7 8v5l-4 2v-7z"/>',sort:'<path d="M8 3v18m-4-4 4 4 4-4M16 21V3m-4 4 4-4 4 4"/>',bank:'<path d="m3 9 9-6 9 6M4 10h16M6 11v7m6-7v7m6-7v7M3 21h18"/>',cash:'<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 12h1m12 0h1"/>'});
 const monthNames=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const monthLabelFor=p=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(p+"-01T00:00:00Z"));
-const currentPeriod=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date());
+
 function pickPeriod(){
  const d=document.createElement("dialog");d.className="period-dialog";let y=Number(period.slice(0,4)),m=Number(period.slice(5));
  const draw=()=>{d.innerHTML='<h2>Pilih periode</h2><div class="period-year"><button type="button" data-prev aria-label="Tahun sebelumnya">'+icon("back")+'</button><input aria-label="Tahun" type="number" min="1900" max="9999" value="'+y+'"><button type="button" data-next aria-label="Tahun berikutnya">'+icon("chevron")+'</button></div><div class="period-grid">'+monthNames.map((n,i)=>'<button type="button" data-month="'+(i+1)+'" aria-pressed="'+(m===i+1)+'">'+n+'</button>').join("")+'</div><div class="period-footer"><button type="button" data-now>Bulan ini</button><button type="button" data-apply>Terapkan</button></div><button type="button" data-close>Batal</button>';
@@ -69,7 +70,7 @@ function pickPeriod(){
  d.querySelector("[data-next]").onclick=()=>{if(sync()){y=Math.min(9999,y+1);draw()}};
  d.querySelectorAll("[data-month]").forEach(b=>b.onclick=()=>{if(sync()){m=Number(b.dataset.month);draw()}});
  d.querySelector("[data-now]").onclick=()=>{const p=currentPeriod();y=Number(p.slice(0,4));m=Number(p.slice(5));draw()};
- d.querySelector("[data-apply]").onclick=()=>{if(sync()){period=String(y)+"-"+String(m).padStart(2,"0");d.close();show()}};
+ d.querySelector("[data-apply]").onclick=()=>{if(sync()){setPeriod(String(y)+"-"+String(m).padStart(2,"0"));d.close();show()}};
  d.querySelector("[data-close]").onclick=()=>d.close();};
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
@@ -229,6 +230,7 @@ function dialog(title, fields, submit) {
   return d;
 }
 function login() {
+  resetPeriod();
   root.innerHTML = auth();
   authMount();
   mountRecovery(root, api, login);
@@ -242,7 +244,7 @@ async function show() {
   const detailMatch = /^#distribution\/bank\/([^/?#]+)(?:\?period=(\d{4}-(?:0[1-9]|1[0-2]))&from=(planning|distribution))?$/.exec(location.hash);
   const detailBankId = detailMatch ? detailMatch[1] : null;
   const detailFrom = detailMatch?.[3] || "distribution";
-  if(detailMatch?.[2])period=detailMatch[2];
+  if(detailMatch?.[2])setPeriod(detailMatch[2]);
   const id = detailBankId ? "distribution" : routes.some((r) => r[0] === location.hash.slice(1))
     ? location.hash.slice(1)
     : "dashboard";
