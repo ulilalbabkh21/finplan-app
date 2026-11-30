@@ -7,11 +7,12 @@ import test from "node:test";
 import { onRequest as auth } from "../functions/api/auth/[[action]].js";
 import { onRequest as finance } from "../functions/api/[[path]].js";
 
-function fixture() {
+function fixture(onDatabase) {
   const sqlite = new DatabaseSync(":memory:");
   for (const migration of readdirSync("migrations").sort()) {
     sqlite.exec(readFileSync(join("migrations", migration), "utf8"));
   }
+  if(onDatabase)onDatabase(sqlite);
   const db = {
     prepare(sql) {
       return {
@@ -531,4 +532,31 @@ test("integrated debt payment creates target-month budget and bank without dupli
  assert.equal((await post("debt-pay",{...b,amount:2000001,idempotency_key:crypto.randomUUID()})).status,409);
  assert.equal((await read("obligations")).find(o=>o.id===debt).paid_amount,1000000);
  assert.equal((await read("plan-details?period=2026-11")).length,0);
+});
+
+test("integrated investment installment uses mapped portfolio, reuses budget, preserves bank balance and rejects locked periods",async()=>{
+ let db;const call=fixture(x=>{db=x}),u={name:"QA Portfolio Debt",email:"portfolio-debt-pay@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const parent=await create("categories",{name:"QA Investasi",kind:"INVESTMENT",parent_id:null,sort_order:1});
+ const cat=await create("categories",{name:"QA Emas",kind:"INVESTMENT",parent_id:parent,sort_order:1});
+ const wrong=await create("categories",{name:"QA Saham",kind:"INVESTMENT",parent_id:parent,sort_order:2});
+ const asset=await create("portfolios",{name:"Emas QA",portfolio_type:"EMAS",portfolio_category_id:cat,opening_balance:0,active:1});
+ const bank=await create("accounts",{name:"QA Bank",kind:"BANK",opening_balance:5000000});
+ const debt=await create("obligations",{name:"Cicilan Emas",kind:"DEBT",principal:3000000,installment_amount:1000000,tenor:3,due_date:"2026-12-10",opening_paid_installments:0,portfolio_id:asset});
+ const pid=await create("plans",{year:2026,month:12});
+ const detail=await create("plan-details",{plan_id:pid,category_id:cat,planned_amount:1200000});
+ const body={obligation_id:debt,category_id:cat,account_id:bank,transaction_date:"2026-12-10",amount:1000000,idempotency_key:crypto.randomUUID()};
+ assert.equal((await post("debt-pay",{...body,category_id:wrong})).status,409);
+ assert.equal((await read("transactions?period=2026-12")).length,0);
+ const paid=await post("debt-pay",body);assert.equal(paid.status,201,await paid.clone().text());
+ const rows=await read("plan-details?period=2026-12");assert.equal(rows.length,1);assert.equal(rows[0].id,detail);assert.equal(rows[0].planned_amount,1200000);
+ const tx=(await read("transactions?period=2026-12")).find(x=>x.obligation_id===debt);assert.equal(tx.to_account_id,asset);assert.equal(tx.plan_detail_id,detail);
+ const accounts=await read("accounts?period=2026-12");assert.equal(accounts.find(a=>a.id===asset).balance,1000000);assert.equal(accounts.find(a=>a.id===bank).balance,5000000);
+ const ds=await read("distributions?period=2026-12");assert.equal(ds[0].account_id,bank);assert.equal(ds[0].amount,1000000);assert.equal(ds[0].transferred_on,null);
+ db.prepare("UPDATE t_monthly_plan SET status='CLOSED' WHERE id=?").run(pid);
+ assert.equal((await post("debt-pay",{...body,amount:1000000,idempotency_key:crypto.randomUUID()})).status,409);
+ assert.equal((await read("obligations")).find(o=>o.id===debt).paid_amount,1000000);
+ assert.equal((await read("transactions?period=2026-12")).length,1);
 });
