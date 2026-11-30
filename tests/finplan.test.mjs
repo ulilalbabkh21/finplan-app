@@ -744,3 +744,15 @@ test("XLSX output uses ZIP and escapes all user text as literal cells",async()=>
  assert.ok(!source.includes("<f>"));
  assert.ok(source.includes("<v>1000</v>"));
 });
+
+test("page shell returns actual markup before loading data",()=>{
+ const source=readFileSync("public/assets/js/app.js","utf8");
+ const start=source.indexOf("function pageShell("),end=source.indexOf("function bindMobileMenu(",start);
+ assert.ok(start>=0&&end>start);
+ const render=new Function("navGroup","mainMenu","menuLink","routes","esc","icon","period",source.slice(start,end)+';return pageShell("dashboard",null,"<section>READY</section>")');
+ const markup=render(x=>x,[["dashboard","Beranda"]],()=>"<a>Beranda</a>",[["dashboard","Beranda"]],String,()=>"<svg></svg>","2026-12");
+ assert.equal(typeof markup,"string");
+ assert.match(markup,/READY/);
+ assert.match(markup,/id="menu-sheet"/);
+ assert.match(markup,/id="period"/);
+});

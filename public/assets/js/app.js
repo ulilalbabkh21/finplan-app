@@ -240,8 +240,7 @@ function pageShell(id,detailBankId,content){
     const bottomMenu=[["dashboard","Beranda"],["planning","Rencana"],["distribution","Distribusi"],["reports","Report"]];
     const bottomIds=new Set(bottomMenu.map(([k])=>k));
     const bottom=bottomMenu.map(([k,n])=>menuLink(k,n,activeMenu)).join("");
-    return 
-      '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
+    return '<div class="shell"><nav><div class="brand">finplan.<small>PERSONAL FINANCE</small></div><small class="nav-label">MENU UTAMA</small>' +
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Beranda" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
