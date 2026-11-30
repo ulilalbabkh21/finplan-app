@@ -373,6 +373,10 @@ async function show() {
       const obligations = id === "planning" ? await get("obligations") : [];
       const previousPeriod=()=>{const [y,m]=period.split("-").map(Number);return m===1?(y-1)+"-12":y+"-"+String(m-1).padStart(2,"0")};
       const previousDetails=id==="planning"?await api("plan-details?period="+encodeURIComponent(previousPeriod())):[];
+      const planningAccounts=id==="planning"?await get("accounts"):[];
+      const planningDistributions=id==="planning"?await get("distributions"):[];
+      const planningDefaults=id==="planning"?await get("distribution-defaults"):[];
+
       function calculatorState(initial=0){
  let current=String(initial),stored=null,op=null,fresh=true;
  const round=n=>Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER/100?String(Math.round((n+Math.sign(n)*Number.EPSILON)*100)/100):"Error";
@@ -399,14 +403,84 @@ function budgetCalculator(input){
         const available=planned("INCOME")+(p?.carry_amount||0);
         const allocated=details.reduce((n,d)=>n+d.planned_amount,0)-planned("INCOME");
         const remaining=available-allocated,old=x?.planned_amount||0,sign=c.kind==="INCOME"?1:-1;
-        const prior=previousDetails.find(z=>z.category_id===c.id&&!z.obligation_id);const initial=x?.planned_amount??prior?.planned_amount??"";
+        const prior=previousDetails.find(z=>z.category_id===c.id&&!z.obligation_id);
+        const initial=x?.planned_amount??prior?.planned_amount??"";
+        const current= x?planningDistributions.filter(t=>t.plan_detail_id===x.id):[];
+        const committed=current.reduce((n,t)=>n+t.amount,0);
+        const validAccounts=planningAccounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
+        const accountDefault=[c.id,c.parent_id].map(id=>planningDefaults.find(d=>d.category_id===id)?.account_id).find(id=>validAccounts.some(a=>a.id===id))||"";
+        let savedDetailId=x?.id||null;
+        const bankSection=c.kind==="INCOME"?"":'<section class="plan-bank-box"><div class="plan-bank-heading"><strong>Distribusi ke rekening</strong><small>Opsional · Tetapkan rekening tujuan bersama anggaran</small></div>'+
+          (current.length?'<div class="plan-bank-existing"><small>Distribusi yang sudah tersimpan (ubah melalui rincian distribusi):</small>'+current.map(t=>'<div class="split"><span>'+esc(t.account_name)+' '+(t.transferred_on?'· Sudah transfer':'· Belum transfer')+'</span><strong>'+rp(t.amount)+'</strong></div>').join("")+'</div>':'')+
+          (validAccounts.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(accountDefault&&!x?'checked':'')+'> Tentukan rekening tujuan sekarang</label><div class="plan-bank-controls" hidden><div class="plan-bank-rows"></div><button type="button" data-add-bank>Pecah ke rekening lain</button><div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Nominal dapat dibagi ke beberapa rekening, maksimal sejumlah sisa anggaran. Konfirmasi transfer dilakukan nanti per rekening.</small></div>':
+          '<p class="muted">Belum ada rekening tujuan aktif. Anggaran tetap dapat disimpan; tambahkan rekening melalui Master Rekening.</p>')+
+          '</section>';
         const d=dialog((x?"Edit rencana ":"Rencana ")+c.name,
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
           '<label>Nominal anggaran (Rp)<div class="budget-input"><input required name="planned_amount" type="text" inputmode="text" autocomplete="off" value="'+esc(initial)+'" placeholder="Masukkan nominal"><button type="button" data-calc aria-label="Kalkulator" title="Kalkulator">▦</button></div></label>'+(!x&&prior?'<small>Nominal dari bulan sebelumnya</small>':'')+
-          '<div class="plan-remaining"><div class="plan-balance-row"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong></div><div class="plan-balance-row plan-balance-result"><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div></div>',
-          v=>api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",{plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:num(v.planned_amount)}));
+          '<div class="plan-remaining"><div class="plan-balance-row"><small>Saldo tersisa saat ini</small><strong>'+rp(remaining)+'</strong></div><div class="plan-balance-row plan-balance-result"><small>Saldo setelah perubahan</small><strong data-remaining aria-live="polite">'+rp(remaining)+'</strong></div></div>'+bankSection,
+          async v=>{
+            const newAmount=num(v.planned_amount);
+            const selected= d.querySelector('[name="assign_account"]')?.checked;
+            let portions=[];
+            if(selected){
+              portions=[...d.querySelectorAll(".plan-bank-row")].map(row=>({
+                account_id:row.querySelector("select").value,
+                amount:Number(moneyRaw(row.querySelector("input").value))
+              }));
+              if(!portions.length||portions.some(z=>!z.account_id||!Number.isSafeInteger(z.amount)||z.amount<=0))throw Error("Pilih rekening dan isi nominal distribusi yang valid.");
+              if(new Set(portions.map(z=>z.account_id)).size!==portions.length)throw Error("Satu rekening cukup ditambahkan sekali untuk subkategori ini.");
+              if(portions.reduce((n,z)=>n+z.amount,0)+committed>newAmount)throw Error("Total distribusi tidak boleh melebihi anggaran.");
+            }
+            const payload={plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:newAmount};
+            const result=await api("plan-details"+(x?"/"+x.id:""),x?"PATCH":"POST",payload);
+            savedDetailId=savedDetailId||result.id;
+            try {
+              for(const portion of portions){
+                await api("distributions?period="+encodeURIComponent(period),"POST",{detail_id:savedDetailId,...portion});
+              }
+            }catch(err){
+              // The budget and earlier rows may already be committed; never silently retry them.
+              throw Error("Anggaran tersimpan, tetapi sebagian distribusi belum berhasil: "+err.message+". Tutup form dan periksa Distribusi Dana sebelum mencoba lagi.");
+            }
+          });
         const input=d.querySelector('[name="planned_amount"]'),out=d.querySelector('[data-remaining]');
-        input.addEventListener("input",()=>{const n=input.value===""?old:Number(moneyRaw(input.value));out.textContent=rp(remaining+sign*(n-old));out.classList.toggle("negative",remaining+sign*(n-old)<0);});
+        const toggle=d.querySelector('[name="assign_account"]'),bankControls=d.querySelector(".plan-bank-controls"),bankRows=d.querySelector(".plan-bank-rows");
+        const entered=()=>input.value===""?0:Number(moneyRaw(input.value));
+        const refresh=()=>{
+          const n=input.value===""?old:Number(moneyRaw(input.value));
+          out.textContent=rp(remaining+sign*(n-old));
+          out.classList.toggle("negative",remaining+sign*(n-old)<0);
+          if(bankRows){
+            const used=[...bankRows.querySelectorAll(".plan-bank-row input")].reduce((v,i)=>v+(Number(moneyRaw(i.value))||0),0);
+            const rest=entered()-committed-used;
+            const label=d.querySelector("[data-bank-remainder]");
+            label.textContent=rp(rest);
+            label.classList.toggle("negative",rest<0);
+          }
+        };
+        const addBank=(first=false)=>{
+          if(!bankRows)return;
+          const row=document.createElement("div");row.className="plan-bank-row";
+          row.innerHTML='<label>Rekening<select aria-label="Rekening tujuan">'+validAccounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join("")+'</select></label>'+
+            '<label>Nominal distribusi<input data-amount type="text" inputmode="text" aria-label="Nominal distribusi" value="'+(first?String(Math.max(0,entered()-committed)):"0")+'"></label><button type="button" data-remove-bank aria-label="Hapus rekening distribusi" title="Hapus pembagian ini">×</button>';
+          bankRows.append(row);
+          if(first&&accountDefault)row.querySelector("select").value=accountDefault;
+          mountMoney(row.querySelector("input"));
+          row.querySelector("input").addEventListener("input",refresh);
+          row.querySelector("[data-remove-bank]").onclick=()=>{row.remove();refresh();};
+          refresh();
+        };
+        if(toggle){
+          toggle.onchange=()=>{
+            bankControls.hidden=!toggle.checked;
+            if(toggle.checked&&!bankRows.children.length)addBank(true);
+            refresh();
+          };
+          d.querySelector("[data-add-bank]").onclick=()=>addBank(false);
+          toggle.onchange();
+        }
+        input.addEventListener("input",refresh);
         d.querySelector("[data-calc]").onclick=()=>budgetCalculator(input);
         input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();
         return d;
