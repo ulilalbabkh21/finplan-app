@@ -26,6 +26,13 @@ export async function onRequest({request,env,params}){
  const x=await db.prepare("INSERT INTO m_distribution_default(user_id,category_id,account_id,created_by,changed_by) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1 AND kind!='INCOME') AND EXISTS(SELECT 1 FROM m_account WHERE user_id=? AND id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')) ON CONFLICT(user_id,category_id) DO UPDATE SET account_id=excluded.account_id,changed_by=excluded.changed_by,changed_on=CURRENT_TIMESTAMP").bind(uid,b.category_id,b.account_id,uid,uid,uid,b.category_id,uid,b.account_id).run();
  return x.meta.changes?json({ok:true}):json({error:'Kategori atau rekening tidak aktif'},409);
  }
+ if(route==='distribution-audit'){
+  if(request.method!=='GET')return json({error:'Metode tidak tersedia'},405);
+  const period=url.searchParams.get('period');
+  if(!/^\\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
+  const result=await env.DB.prepare("SELECT a.id,a.distribution_id,a.account_id,a.amount,a.event,a.previous_transferred_on,a.transferred_on,a.created_on FROM t_fund_transfer_audit a JOIN t_monthly_plan_detail d ON d.id=(SELECT f.plan_detail_id FROM t_fund_distribution f WHERE f.id=a.distribution_id AND f.user_id=a.user_id) AND d.user_id=a.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE a.user_id=? AND printf('%04d-%02d',p.year,p.month)=? ORDER BY a.created_on DESC,a.id DESC LIMIT 100").bind(uid,period).all();
+  return json({data:result.results});
+ }
  if(route==='distributions'||route.startsWith('distributions/')){
  const db=env.DB,period=url.searchParams.get('period'),id=route.split('/')[1];
  if(route.split('/').length>2||request.method==='GET'&&id)return json({error:'Endpoint tidak ditemukan'},404);
@@ -44,6 +51,12 @@ export async function onRequest({request,env,params}){
  const eligible="user_id=? AND account_id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open;
  const x=await db.prepare("WITH pending AS MATERIALIZED (SELECT id,amount FROM t_fund_distribution WHERE "+eligible+") UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE id IN (SELECT id FROM pending) AND ?=(SELECT COALESCE(SUM(amount),0) FROM pending)").bind(uid,b.account_id,uid,period,uid,b.expected_amount).run();
  return x.meta.changes?json({ok:true}):json({error:'Nominal berubah atau periode terkunci. Refresh dahulu.'},409);
+ }
+ if(request.method==='PATCH'&&id&&id!=='bank'&&id!=='defaults'&&b?.cancel_transfer===true){
+  if(typeof b.expected_transferred_on!=='string'||b.expected_transferred_on.length>40||!b.expected_transferred_on.trim())return json({error:'Tanggal konfirmasi tidak valid'},400);
+  const sql="UPDATE t_fund_distribution SET transferred_on=NULL,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on=? AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open;
+  const x=await db.prepare(sql).bind(uid,uid,id,b.expected_transferred_on,uid,period).run();
+  return x.meta.changes?json({ok:true}):json({error:'Transfer sudah berubah atau periode terkunci. Refresh dahulu.'},409);
  }
  if(request.method==='PATCH'&&id&&b?.confirm===true)return json({error:'Konfirmasi transfer hanya per rekening'},400);
  if(request.method==='PATCH'&&id&&id!=='bank'){
