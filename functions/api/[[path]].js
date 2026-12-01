@@ -226,9 +226,9 @@ export async function onRequest({request,env,params}){
  }
  if(request.method==='PATCH'&&id&&id!=='bank'&&id!=='defaults'&&b?.cancel_transfer===true){
   if(typeof b.expected_transferred_on!=='string'||b.expected_transferred_on.length>40||!b.expected_transferred_on.trim())return json({error:'Tanggal konfirmasi tidak valid'},400);
-  const sql="UPDATE t_fund_distribution SET transferred_on=NULL,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on=? AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open;
+  const sql="UPDATE t_fund_distribution SET transferred_on=NULL,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on=? AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open+" AND NOT EXISTS(SELECT 1 FROM t_fund_distribution z WHERE z.user_id=t_fund_distribution.user_id AND z.plan_detail_id=t_fund_distribution.plan_detail_id AND z.account_id=t_fund_distribution.account_id AND z.transferred_on IS NULL AND z.id<>t_fund_distribution.id)";
   const x=await db.prepare(sql).bind(uid,uid,id,b.expected_transferred_on,uid,year,month).run();
-  return x.meta.changes?json({ok:true}):json({error:'Transfer sudah berubah atau periode terkunci. Refresh dahulu.'},409);
+  return x.meta.changes?json({ok:true}):json({error:'Transfer sudah berubah, ada alokasi belum transfer ke rekening yang sama, atau periode terkunci. Periksa rincian terlebih dahulu.'},409);
  }
  if(request.method==='PATCH'&&id&&b?.confirm===true)return json({error:'Konfirmasi transfer hanya per rekening'},400);
  if(request.method==='PATCH'&&id&&id!=='bank'){
