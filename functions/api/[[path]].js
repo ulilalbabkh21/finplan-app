@@ -1,3 +1,4 @@
+import {editPlanDistribution} from '../../server/plan-distribution-edit.js';
 import {isCarryProtected,carryProtectedMessage} from '../../server/carry-protection.js';
 import {paymentFingerprint} from '../../server/payment-fingerprint.js';
 import { portfolios } from '../../server/portfolios.js';
@@ -442,6 +443,7 @@ export async function onRequest({request,env,params}){
  }else{
  // Only a single, entirely allocated, unconfirmed distribution to an active account follows the budget.
  // Explicit additional allocations, partial and multi-account allocations retain their existing amounts.
+ if(b.distribution_rows!==undefined)return await editPlanDistribution({db,uid,key,b,json});
  const expected=b.expected_planned_amount;
  if(expected!==undefined&&(!Number.isSafeInteger(expected)||expected<0))return json({error:'Nominal anggaran sebelumnya tidak valid'},400);
  const choice=b.sync_distribution;
