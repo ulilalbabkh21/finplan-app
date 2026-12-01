@@ -782,12 +782,12 @@ async function show() {
             const label=x=>planningObligations.find(o=>o.id===x.obligation_id)?.name||(x.obligation_id?"Kewajiban":"Anggaran umum");
             if(existing.length>1||existing.some(x=>x.obligation_id)){
               const total=existing.reduce((n,x)=>n+x.planned_amount,0);
-              return '<details class="plan-subgroup"><summary><div><strong>'+esc(c.name)+'</strong><small>'+existing.length+' pos anggaran</small></div><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</summary><div class="plan-subgroup-body">'+existing.map(x=>'<div class="plan-line"><div><strong>'+esc(label(x))+'</strong>'+portfolioBreakdown(x)+'</div><div class="plan-values"><div><strong>'+amountView(x.planned_amount)+'</strong><div class="plan-actions">'+controls(x)+'</div></div></div></div>').join("")+'</div></details>';
+              return '<details class="plan-subgroup" data-plan-expand="sub-'+esc(c.id)+'"><summary><div><strong>'+esc(c.name)+'</strong><small>'+existing.length+' pos anggaran</small></div><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</summary><div class="plan-subgroup-body">'+existing.map(x=>'<div class="plan-line"><div><strong>'+esc(label(x))+'</strong>'+portfolioBreakdown(x)+'</div><div class="plan-values"><div><strong>'+amountView(x.planned_amount)+'</strong><div class="plan-actions">'+controls(x)+'</div></div></div></div>').join("")+'</div></details>';
             }
             return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+(existing.length?'Sudah direncanakan':'Belum dianggarkan')+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+amountView(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+'<div class="plan-actions">'+controls(x)+'</div></div>').join(""):'<strong>'+amountView(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
           }).join("");
           const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)</div><div>'+amountView(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
-          return '<details class="category-group plan-group"><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small></div><div class="plan-group-total"><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
+          return '<details class="category-group plan-group" data-plan-expand="cat-'+esc(parent.id)+'"><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small></div><div class="plan-group-total"><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
         content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
       }
@@ -1105,9 +1105,16 @@ async function show() {
       content=subnav+content;
     }
     if(ticket!==seq)return;
+    // Preserve the expanded categories and scroll only on a refresh of the same planning period.
+    // First visit, navigation from another menu and period changes start fully collapsed.
+    const restorePlan=id==="planning"&&root.dataset.renderedKey===renderKey;
+    const openPlan=restorePlan?new Set([...root.querySelectorAll("[data-plan-expand][open]")].map(el=>el.dataset.planExpand)):null;
+    const oldScroll=restorePlan?{x:window.scrollX,y:window.scrollY,content:root.querySelector(".content")?.scrollTop||0,module:root.querySelector(".dash.module")?.scrollTop||0}:null;
     root.innerHTML=pageShell(id,detailBankId,content);
     root.dataset.renderedKey=renderKey;
+    if(openPlan)root.querySelectorAll("[data-plan-expand]").forEach(el=>{el.open=openPlan.has(el.dataset.planExpand);});
     finishPending();
+    if(oldScroll){const restore=()=>{if(ticket!==seq||root.dataset.renderedKey!==renderKey)return;const c=root.querySelector(".content"),m=root.querySelector(".dash.module");if(c)c.scrollTop=oldScroll.content;if(m)m.scrollTop=oldScroll.module;window.scrollTo({left:oldScroll.x,top:oldScroll.y,behavior:"instant"});};restore();requestAnimationFrame(restore);}
     if(window.matchMedia("(max-width:760px)").matches)root.querySelectorAll(".mobile-subnav").forEach(nav=>{const active=nav.querySelector('[aria-current="page"]');if(active&&nav.scrollWidth>nav.clientWidth){nav.scrollLeft=Math.max(0,active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2);}});
     root.querySelectorAll(".mobile-nav a").forEach(a=>{if(a.getAttribute("href")==="#"+id)a.setAttribute("aria-current","page")});
     root.querySelectorAll("[data-ui-eye]").forEach(el=>el.onclick=()=>{const group=el.dataset.uiEye;const visible=!(group==="kpr"?kprVisible:group==="card"?cardVisible:debtVisible);if(group==="kpr")kprVisible=visible;else if(group==="card")cardVisible=visible;else debtVisible=visible;root.querySelectorAll('[data-ui-eye="'+group+'"]').forEach(b=>{b.innerHTML=icon(visible?"eye":"eyeOff");b.setAttribute("aria-pressed",String(visible));b.setAttribute("aria-label",(visible?"Sembunyikan":"Tampilkan")+" nominal");});root.querySelectorAll('[data-ui-money-group="'+group+'"]').forEach(x=>x.textContent=visible?x.dataset.uiMoney:"Rp ••••••");});
