@@ -834,3 +834,6 @@ html[data-fin-theme="dark"] .home-v2 .home-panel,html[data-fin-theme="dark"] .ho
 .fin-page-error{display:grid;gap:12px;max-width:640px;margin:24px auto;padding:20px}
 .fin-page-error button{justify-self:start}
 @media(max-width:760px){#fin-notifications{top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;width:auto}.fin-toast{padding:12px}}
+
+/* Missing destination account indicator in monthly planning */
+.plan-group .plan-distribution-warning{display:block;color:#b45309;font-size:.75rem;font-weight:600;line-height:1.4;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
