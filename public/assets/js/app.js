@@ -525,17 +525,18 @@ async function show() {
       };
       const choices = (ks) => ks.map((k) => ({ id: k, name: labels[k] }));
       const catEdit = (x,parent) => {
-        const kind=x?.kind||parent?.kind;
+        const assetChild=!x&&parent&&['SAVING','INVESTMENT'].includes(parent.kind);
+        const kind=x?.kind||(assetChild?null:parent?.kind);
         dialog(x?(x.parent_id?"Ubah subkategori":"Ubah kategori"):parent?"Tambah subkategori":"Tambah kategori",
           field("name",parent||x?.parent_id?"Nama subkategori":"Nama kategori","text",x?.name||"")+field("sort_order","Nomor urut","number",x?.sort_order??(Math.max(0,...cats.filter(c=>(c.parent_id??null)===(parent?.id??null)).map(c=>c.sort_order))+1))+
-          (kind?'<p class="muted">'+esc(parent?.name||labels[kind])+'</p>':select("kind","Jenis kategori",choices(["INCOME","EXPENSE","SAVING","INVESTMENT","OBLIGATION"]))),
+          (kind?'<p class="muted">'+esc(parent?.name||labels[kind])+'</p>':select("kind","Jenis kategori",choices(assetChild?["SAVING","INVESTMENT"]:["INCOME","EXPENSE","SAVING","INVESTMENT","OBLIGATION"]))),
           v=>api("categories"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),sort_order:num(v.sort_order),kind:kind||v.kind,parent_id:x?x.parent_id:parent?.id||null}));
       };
       const statusAction=x=>action("status-"+x.id,x.active?"Nonaktifkan":"Aktifkan",()=>dialog(x.active?"Nonaktifkan kategori":"Aktifkan kategori",'<p>'+esc(x.name)+'</p><p>Riwayat transaksi dan anggaran tetap tersimpan.</p>',()=>api("categories/"+x.id,"PATCH",{name:x.name,kind:x.kind,parent_id:x.parent_id,active:x.active?0:1})));
-      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+'</small></div><div class="category-actions">'+action("c"+x.id,"Ubah",()=>catEdit(x))+statusAction(x)+masterDeleteAction("categories",x,deletable)+'</div></div>';
+      const catRow=x=>'<div class="category-child"><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small class="category-status '+(x.active?'on':'off')+'">'+(x.active?'Aktif':'Nonaktif')+' · '+esc(labels[x.kind])+'</small></div><div class="category-actions">'+action("c"+x.id,"Ubah",()=>catEdit(x))+statusAction(x)+masterDeleteAction("categories",x,deletable)+'</div></div>';
       const categoryCards=cats.filter(x=>!x.parent_id).map(x=>{
         const children=cats.filter(c=>c.parent_id===x.id);
-        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Ubah kategori",()=>catEdit(x))+statusAction(x)+masterDeleteAction("categories",x,deletable)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
+        return '<details class="category-group" open><summary><div><strong><span class="order-number">'+esc(x.sort_order)+'</span> '+esc(x.name)+'</strong><small>'+esc(['SAVING','INVESTMENT'].includes(x.kind)?'Tabungan & Investasi':labels[x.kind])+' · '+children.filter(c=>c.active).length+' aktif / '+children.length+' subkategori'+(x.active?'':' · Nonaktif')+'</small></div>'+icon("chevron")+'</summary><div class="category-body"><div class="category-actions">'+action("c"+x.id,"Ubah kategori",()=>catEdit(x))+statusAction(x)+masterDeleteAction("categories",x,deletable)+'</div>'+children.map(catRow).join("")+(x.active?action("sub-"+x.id,"+ Tambah subkategori",()=>catEdit(null,x)):"")+'</div></details>';
       }).join("");
       content=panel("Master Kategori",action("cat","Tambah kategori",()=>catEdit())+'<div class="category-list">'+(categoryCards||'<div class="ui-empty"><strong>Belum ada kategori.</strong><p>Yuk, buat kategori pertamamu!</p></div>')+'</div>');
     } else if(id==="portfolios"){
