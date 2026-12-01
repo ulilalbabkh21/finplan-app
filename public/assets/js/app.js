@@ -682,14 +682,12 @@ async function show() {
         const validAccounts=planningAccounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
         const accountDefault=[c.id,c.parent_id].map(id=>planningDefaults.find(d=>d.category_id===id)?.account_id).find(id=>validAccounts.some(a=>a.id===id))||"";
         const savedDetailId=x?.id||null;
-        const canSync=!!(x&&c.kind!=="INCOME"&&current.length===1&&!current[0].transferred_on&&validAccounts.some(a=>a.id===current[0].account_id));
+        const canSync=!!(x&&c.kind!=="INCOME"&&current.length===1&&!current[0].transferred_on&&validAccounts.some(a=>a.id===current[0].account_id));const editExisting=!!(x&&c.kind!=="INCOME"&&current.length);
         const autoFull=canSync&&current[0].amount===old;
-        const bankSection=c.kind==="INCOME"?"":'<section class="plan-bank-box"><div class="plan-bank-heading"><strong>Distribusi ke rekening</strong><small>Opsional · Tetapkan rekening tujuan bersama anggaran</small></div>'+
-          (current.length?'<div class="plan-bank-existing"><small>'+ (autoFull?'Alokasi penuh ke rekening ini mengikuti nominal anggaran selama belum ditransfer.':'Distribusi yang sudah tersimpan (ubah melalui rincian distribusi):') +'</small>'+current.map(t=>'<div class="split"><span>'+esc(t.account_name)+(t.account_number?' · '+esc(t.account_number):'')+' '+(t.transferred_on?'· Sudah transfer':'· Belum transfer')+'</span><strong'+(canSync?' data-auto-bank-amount':'')+'>'+rp(t.amount)+'</strong></div>').join("")+'</div>':'')+
-          (canSync&&!autoFull?'<label class="plan-bank-enable"><input type="checkbox" name="sync_distribution"> Samakan alokasi rekening dengan nominal anggaran</label>':'')+
-          (validAccounts.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(accountDefault&&!x?'checked':'')+'> Tentukan rekening tujuan sekarang</label><div class="plan-bank-controls" hidden><div class="plan-bank-rows"></div><button type="button" data-add-bank>Pecah ke rekening lain</button><div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Nominal dapat dibagi ke beberapa rekening, maksimal sejumlah sisa anggaran. Konfirmasi transfer dilakukan nanti per rekening.</small></div>':
-          '<p class="muted">Belum ada rekening tujuan aktif. Anggaran tetap dapat disimpan; tambahkan rekening melalui Master Rekening.</p>')+
-          '</section>';
+        const bankSection=c.kind==="INCOME"?"":'<section class="plan-bank-box"><div class="plan-bank-heading"><strong>Distribusi ke rekening</strong><small>Bank, tabungan, atau rekening tujuan lainnya</small></div>'+
+          (editExisting?'<p class="muted">Rekening dan nominal yang sudah tersimpan dapat diubah selama belum ditransfer. Transfer yang sudah dikonfirmasi tetap terkunci.</p>':'')+
+          (validAccounts.length||current.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(editExisting?'checked disabled':accountDefault&&!x?'checked':'')+'> '+(editExisting?'Rekening tujuan tersimpan':'Tentukan rekening tujuan sekarang')+'</label><div class="plan-bank-controls" '+(editExisting?'':'hidden')+'><div class="plan-bank-rows"></div>'+(validAccounts.length?'<button type="button" data-add-bank>Pecah ke rekening lain</button>':'')+'<div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Jumlah distribusi tidak boleh melebihi anggaran.</small></div>':
+          '<p class="muted">Belum ada rekening tujuan aktif. Anggaran tetap dapat disimpan.</p>')+'</section>';
         const d=dialog((x?"Ubah rencana ":"Rencana ")+c.name,
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
           '<label>Nominal anggaran (Rp)<div class="budget-input"><input required name="planned_amount" type="text" inputmode="text" autocomplete="off" value="'+esc(initial)+'" placeholder="Masukkan nominal"><button type="button" data-calc aria-label="Kalkulator" title="Kalkulator">▦</button></div></label>'+(!x&&prior?'<small>Nominal dari bulan sebelumnya</small>':'')+
@@ -698,6 +696,7 @@ async function show() {
             const newAmount=num(v.planned_amount);
             const selected= d.querySelector('[name="assign_account"]')?.checked;
             let portions=[];
+            if(editExisting){const distribution_rows=[...d.querySelectorAll(".plan-bank-row")].map(row=>({id:row.dataset.distributionId||null,account_id:row.querySelector("select").value,amount:Number(moneyRaw(row.querySelector("input").value))}));if(distribution_rows.some(z=>!z.account_id||!Number.isSafeInteger(z.amount)||z.amount<=0)||distribution_rows.reduce((n,z)=>n+z.amount,0)>newAmount)throw Error("Periksa rekening dan nominal distribusi.");await api("plan-details/"+savedDetailId,"PATCH",{planned_amount:newAmount,expected_planned_amount:old,distribution_rows,expected_distributions:current.map(z=>({id:z.id,account_id:z.account_id,amount:z.amount,transferred_on:z.transferred_on||null}))});return;}
             if(selected){
               portions=[...d.querySelectorAll(".plan-bank-row")].map(row=>({
                 account_id:row.querySelector("select").value,
@@ -719,11 +718,11 @@ async function show() {
           out.textContent=rp(remaining+sign*(n-old));
           out.classList.toggle("negative",remaining+sign*(n-old)<0);
           const preview=d.querySelector("[data-auto-bank-amount]");
-          const effectiveCommitted=canSync&&(autoFull||syncChoice?.checked)&&!toggle?.checked?Math.max(0,n):committed;
+          const effectiveCommitted=editExisting?0:committed;
           if(preview)preview.textContent=rp(effectiveCommitted);
           if(bankRows){
             const auto=bankRows.querySelector('input[data-autofill="1"]');
-            if(auto){auto.value=String(Math.max(0,entered()-committed));formatMoneyInput(auto);}
+            if(auto){auto.value=String(Math.max(0,entered()-(editExisting?0:committed)));formatMoneyInput(auto);}
             const used=[...bankRows.querySelectorAll(".plan-bank-row input")].reduce((v,i)=>v+(Number(moneyRaw(i.value))||0),0);
             const rest=entered()-effectiveCommitted-(toggle?.checked?used:0);
             const label=d.querySelector("[data-bank-remainder]");
@@ -731,17 +730,17 @@ async function show() {
             label.classList.toggle("negative",rest<0);
           }
         };
-        const addBank=(first=false)=>{
+        const addBank=(first=false,existing=null)=>{
           if(!bankRows)return;
-          const row=document.createElement("div");row.className="plan-bank-row";
-          row.innerHTML='<label>Rekening<select aria-label="Rekening tujuan">'+validAccounts.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join("")+'</select></label>'+
-            '<label>Nominal distribusi<input data-amount type="text" inputmode="text" aria-label="Nominal distribusi" value="'+(first?String(Math.max(0,entered()-committed)):"0")+'"></label><button type="button" data-remove-bank aria-label="Hapus rekening distribusi" title="Hapus pembagian ini">'+icon("close")+'</button>';
+          const row=document.createElement("div");row.className="plan-bank-row";if(existing)row.dataset.distributionId=existing.id;const options=existing&&!validAccounts.some(a=>a.id===existing.account_id)?[...validAccounts,{id:existing.account_id,name:existing.account_name+" (Nonaktif)"}]:validAccounts;
+          row.innerHTML='<label>Rekening<select aria-label="Rekening tujuan">'+options.map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name)+'</option>').join("")+'</select></label>'+
+            '<label>Nominal distribusi<input data-amount type="text" inputmode="text" aria-label="Nominal distribusi" value="'+(existing?String(existing.amount):first?String(Math.max(0,entered()-committed)):"0")+'"></label><button type="button" data-remove-bank aria-label="Hapus rekening distribusi" title="Hapus pembagian ini">'+icon("close")+'</button>';
           bankRows.append(row);
-          if(first&&accountDefault)row.querySelector("select").value=accountDefault;
+          if(existing)row.querySelector("select").value=existing.account_id;else if(first&&accountDefault)row.querySelector("select").value=accountDefault;
           mountMoney(row.querySelector("input"));
-          row.querySelector("input").dataset.autofill=first?"1":"0";
+          row.querySelector("input").dataset.autofill=(first||existing&&autoFull&&!existing.transferred_on)?"1":"0";
           row.querySelector("input").addEventListener("input",()=>{row.querySelector("input").dataset.autofill="0";refresh();});
-          row.querySelector("[data-remove-bank]").onclick=()=>{row.remove();refresh();};
+          if(existing?.transferred_on){row.querySelector("select").disabled=true;row.querySelector("input").readOnly=true;row.querySelector("[data-remove-bank]").remove();const status=document.createElement("small");status.textContent="Sudah transfer · terkunci";row.append(status);}else row.querySelector("[data-remove-bank]").onclick=()=>{row.remove();refresh();};
           refresh();
         };
         if(toggle){
@@ -751,8 +750,7 @@ async function show() {
             if(toggle.checked&&!bankRows.children.length)addBank(true);
             refresh();
           };
-          d.querySelector("[data-add-bank]").onclick=()=>addBank(false);
-          toggle.onchange();
+          const addButton=d.querySelector("[data-add-bank]");if(addButton)addButton.onclick=()=>addBank(false);if(editExisting){current.forEach(z=>addBank(false,z));refresh();}else toggle.onchange();
         }
         syncChoice?.addEventListener("change",refresh);
         input.addEventListener("input",refresh);
