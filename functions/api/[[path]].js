@@ -18,7 +18,7 @@ export async function onRequest({request,env,params}){
  const cookie=request.headers.get('Cookie')||'',token=cookie.match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!token){const s=await readSystem(env.DB);return s.maintenance_enabled?maintenanceResponse(json,s):json({error:'Authentication required'},401);}
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,'0')).join('');
- const session=await env.DB.prepare("SELECT t.user_id,u.role,s.maintenance_enabled,s.maintenance_message,s.changed_on FROM s_auth_token t JOIN m_user u ON u.id=t.user_id CROSS JOIN s_system_setting s WHERE s.id=1 AND t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(hash).first();
+ const session=await env.DB.prepare("SELECT t.user_id,u.role,s.maintenance_enabled,s.maintenance_message,s.changed_on FROM s_auth_token t JOIN m_user u ON u.id=t.user_id CROSS JOIN s_system_setting s WHERE s.id=1 AND t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP AND u.status='ACTIVE' AND (?=0 OR u.email_verified_on IS NOT NULL)").bind(hash,env.REQUIRE_EMAIL_VERIFICATION==='true'?1:0).first();
  if(!session){const s=await readSystem(env.DB);return s.maintenance_enabled?maintenanceResponse(json,s):json({error:'Authentication required'},401);}
  if(session.maintenance_enabled&&session.role!=='ADMIN')return maintenanceResponse(json,session);
  const uid=session.user_id;

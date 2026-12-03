@@ -21,8 +21,9 @@ export async function recover({
     )
       return json({ error: "Email tidak valid." }, 400);
     const email = b.email.trim().toLowerCase();
-    const account=await db.prepare("SELECT name FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
+    const account=await db.prepare("SELECT name,email_verified_on FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
     if(!account)return json({code:"EMAIL_NOT_REGISTERED",error:"Email tidak terdaftar. Pastikan email kamu sudah benar."},404);
+    if(env.REQUIRE_EMAIL_VERIFICATION==='true'&&!account.email_verified_on)return json({code:'EMAIL_NOT_VERIFIED',error:'Akun belum aktif. Silakan kirim ulang email aktivasi.'},403);
     const send = async () => {
       const token = hex(crypto.getRandomValues(new Uint8Array(32))),
         hash = await digest(token);
