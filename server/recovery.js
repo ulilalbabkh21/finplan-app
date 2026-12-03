@@ -1,3 +1,4 @@
+import {sendAuthMail} from "./auth-mail.js";
 export async function recover({
   action,
   b,
@@ -20,6 +21,8 @@ export async function recover({
     )
       return json({ error: "Email tidak valid." }, 400);
     const email = b.email.trim().toLowerCase();
+    const account=await db.prepare("SELECT name FROM m_user WHERE email=? AND status='ACTIVE'").bind(email).first();
+    if(!account)return json({code:"EMAIL_NOT_REGISTERED",error:"Email tidak terdaftar. Pastikan email kamu sudah benar."},404);
     const send = async () => {
       const token = hex(crypto.getRandomValues(new Uint8Array(32))),
         hash = await digest(token);
@@ -27,31 +30,14 @@ export async function recover({
         .prepare(
           `INSERT INTO s_auth_token(id,user_id,token_hash,kind,expires_on,created_by,changed_by)
        SELECT ?,id,?,'RESET_PASSWORD',datetime('now','+15 minutes'),id,id FROM m_user u WHERE email=? AND status='ACTIVE'
-       AND NOT EXISTS(SELECT 1 FROM s_auth_token t WHERE t.user_id=u.id AND t.kind='RESET_PASSWORD' AND t.created_on>=datetime('now','-5 minutes'))`,
+       AND NOT EXISTS(SELECT 1 FROM s_auth_token t WHERE t.user_id=u.id AND t.kind='RESET_PASSWORD' AND t.revoked_on IS NULL AND t.created_on>=datetime('now','-5 minutes'))`,
         )
         .bind(crypto.randomUUID(), hash, email)
         .run();
-      if (!result.meta.changes) return;
+      if (!result.meta.changes) return json({code:'EMAIL_COOLDOWN',error:'Tautan baru saja diminta. Cek kotak masuk atau folder spam, atau coba lagi dalam 5 menit.'},429);
       try {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + env.RESEND_API_KEY,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: env.RESET_EMAIL_FROM,
-            to: [email],
-            subject: "Atur ulang password FinPlan",
-            text:
-              "Gunakan tautan ini dalam 15 menit untuk membuat password baru.\n" +
-              origin +
-              "/#reset=" +
-              token +
-              "\nJika Anda tidak meminta perubahan ini, abaikan email ini.",
-          }),
-        });
-        if (!response.ok) throw Error("Email delivery failed");
+        await sendAuthMail(env,email,"reset",account.name,origin+"/#reset="+token);
+        return json({ok:true,email_sent:true},202);
       } catch {
         await db
           .prepare(
@@ -60,10 +46,10 @@ export async function recover({
           .bind(hash)
           .run();
         console.error("FinPlan reset email delivery failed");
+        return json({code:"EMAIL_DELIVERY_FAILED",error:"Email belum terkirim. Silakan coba lagi."},502);
       }
     };
-    waitUntil(send());
-    return json({ ok: true }, 202);
+    return await send();
   }
   if (
     typeof b?.token !== "string" ||
@@ -95,6 +81,7 @@ export async function recover({
       )
       .bind(u.user_id),
   ]);
+  if(updated.meta.changes)try{const account=await db.prepare("SELECT email,name FROM m_user WHERE id=?").bind(u.user_id).first();if(account)await sendAuthMail(env,account.email,"changed",account.name);}catch{console.error("FinPlan password update email failed");}
   return updated.meta.changes
     ? json({ ok: true }, 200, {
         "Set-Cookie":

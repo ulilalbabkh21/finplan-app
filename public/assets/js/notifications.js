@@ -61,3 +61,10 @@ export function notify(message,type="success",title){
  item.append(mark,body,close);host.append(item);
  if(type!=="error")toastTimer=setTimeout(()=>item.remove(),5000);
 }
+
+export function popup(message,type="info",title,options={}){
+ const labels={success:"Berhasil!",error:"Belum berhasil",warning:"Perhatian",info:"Informasi"};
+ const d=document.createElement("dialog");d.className="fin-dialog ui-dialog fin-notice";d.style.cssText="width:min(420px,calc(100% - 32px));text-align:center;padding:28px;border-radius:18px";d.setAttribute("aria-label",title||labels[type]);
+ const mark=document.createElement("div");mark.textContent=type==="success"?"✓":type==="error"?"×":type==="warning"?"!":"i";mark.style.cssText="width:54px;height:54px;border:2px solid currentColor;border-radius:50%;display:grid;place-items:center;font-size:32px;font-weight:bold;margin:0 auto 16px;color:"+({success:"#16834c",error:"#c63d45",warning:"#b47715",info:"#315c91"}[type]||"#315c91");
+ const h=document.createElement("h2");h.textContent=title||labels[type]||"Informasi";const p=document.createElement("p");p.textContent=message;p.style.cssText="line-height:1.6;margin:12px 0 24px";const actions=document.createElement("div");actions.style.cssText="display:grid;gap:10px";const btn=document.createElement("button");btn.type="button";btn.className="ui-confirm";btn.style.cssText="background:#183459;color:white;padding:12px;border-radius:9px;border:0";btn.textContent=options.label||"Oke";btn.onclick=()=>{d.close();options.onConfirm?.();};actions.append(btn);if(options.cancel){const cancel=document.createElement("button");cancel.type="button";cancel.textContent=options.cancel;cancel.onclick=()=>d.close();actions.append(cancel);}d.append(mark,h,p,actions);d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+}

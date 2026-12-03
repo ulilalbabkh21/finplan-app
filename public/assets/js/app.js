@@ -321,7 +321,7 @@ async function show() {
     ? location.hash.slice(1)
     : "dashboard";
   try {
-    if (location.hash.startsWith("#reset=")) {
+    if ((location.hash.startsWith("#reset=")||location.hash.startsWith("#verify="))) {
       login();
       return;
     }
