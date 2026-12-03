@@ -5,7 +5,7 @@ function mailTemplate(kind,name,link){const [subject,title,body,button,note]=cop
 function doGet(){return jsonResponse({ok:true,service:"FinPlan Email Service"});}
 function doPost(e){
  try{
-  const data=JSON.parse(e.postData.contents),secret=PropertiesService.getScriptProperties().getProperty("FINPLAN_EMAIL_TOKEN");
+  const data=JSON.parse(e.postData.contents),secret=PropertiesService.getScriptProperties().getProperty("AUTH_MAIL_SECRET");
   if(!secret||typeof data.token!=="string"||data.token!==secret)return jsonResponse({ok:false,error:"Unauthorized"});
   const email=String(data.email||"").trim(),name=String(data.name||"there").slice(0,120),type=String(data.type||""),link=String(data.link||"");
   if(email.length>254||! /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)||!["activation","reset","changed"].includes(type))return jsonResponse({ok:false,error:"Invalid request"});
