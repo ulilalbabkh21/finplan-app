@@ -55,10 +55,10 @@ export async function recover({
     typeof b?.token !== "string" ||
     !/^\w{64}$/.test(b.token) ||
     typeof b.password !== "string" ||
-    b.password.length < 12 ||
+    b.password.length < 6 ||
     b.password.length > 128
   )
-    return json({ error: "Tautan atau password tidak valid." }, 400);
+    return json({ error: "Tautan tidak valid atau kata sandi baru kurang dari 6 karakter." }, 400);
   const hash = await digest(b.token);
   const valid =
     "SELECT user_id FROM s_auth_token WHERE token_hash=? AND kind='RESET_PASSWORD' AND revoked_on IS NULL AND expires_on>CURRENT_TIMESTAMP";

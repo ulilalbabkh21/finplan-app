@@ -3,13 +3,13 @@ import {descriptions,displayDate,displayStamp,uiMessage,dialogAction,allocationC
 import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-ui-v1";
 import {renderDashboard} from "./dashboard-view.js?v=20261130-ui-v1";
 let dashboardVisible=true;
-import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261130-ui-v1";
-import { mountRecovery } from "./recovery.js?v=20261130-ui-v1";
+import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261203-auth6";
+import { mountRecovery } from "./recovery.js?v=20261203-auth6";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js?v=20261130-ui-v1";
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-ui-v1";
 import { allocationPanel } from "./planning-tools.js?v=20261130-ui-v1";
 import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v2";
-import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261201-albab-brand";
+import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261203-auth6";
 import { esc, field, select } from "./demo-store.js";
 installNotifications();
 let successfulMutations=0,lastServerCheck=0;let historyPage=0,assetHistoryPage=0;

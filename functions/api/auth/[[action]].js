@@ -33,7 +33,7 @@ export async function onRequest({request,env,params,waitUntil}){
  if(action==='change-password'){
  const t=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)finplan_session=([A-Za-z0-9_-]{32,128})(?:;|$)/)?.[1];
  if(!t)return json({error:'Authentication required'},401);
- if(!b||typeof b.current_password!=='string'||b.current_password.length>128||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Invalid password'},400);
+ if(!b||typeof b.current_password!=='string'||b.current_password.length>128||typeof b.password!=='string'||b.password.length < 6||b.password.length>128)return json({error:'Kata sandi baru minimal 6 karakter dan maksimal 128 karakter.'},400);
  const u=await db.prepare("SELECT u.id,u.password_hash,u.role,u.email,u.name FROM m_user u JOIN s_auth_token t ON t.user_id=u.id WHERE t.token_hash=? AND t.kind='SESSION' AND t.revoked_on IS NULL AND t.expires_on>CURRENT_TIMESTAMP AND u.status='ACTIVE'").bind(await digest(t)).first();
  if(!u)return json({error:'Authentication required'},401);
  if(expectedUser&&expectedUser!==u.id)return json({code:'SESSION_CHANGED',error:'Akun pada browser telah berganti. Silakan masuk kembali.'},409);
@@ -46,7 +46,7 @@ export async function onRequest({request,env,params,waitUntil}){
  try{await sendAuthMail(env,u.email,'changed',u.name);}catch{console.error('FinPlan password update email failed');}
  return json({ok:true},200,{'Set-Cookie':'finplan_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
  }
- if(!b||typeof b.email!=='string'||b.email.length>254||!/^\S+@\S+\.\S+$/.test(b.email)||typeof b.password!=='string'||b.password.length<12||b.password.length>128)return json({error:'Invalid credentials'},400);
+ if(!b||typeof b.email!=='string'||b.email.length>254||!/^\S+@\S+\.\S+$/.test(b.email)||typeof b.password!=='string'||b.password.length < 6||b.password.length>128)return json({error:'Invalid credentials'},400);
  const email=b.email.trim().toLowerCase();
  if(action==='register'){
  if(env.ALLOW_DEV_REGISTRATION!=='true'&&env.ALLOW_REGISTRATION!=='true')return json({error:'Registration unavailable'},403);

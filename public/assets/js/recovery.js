@@ -1,11 +1,11 @@
 import {inlineMessage,notify,popup} from "./notifications.js?v=20261130-ui-v1";
-import {passwordField,mountPasswordToggles} from "../../modules/auth/fields.js?v=20261130-ui-v1";
+import {passwordField,mountPasswordToggles} from "../../modules/auth/fields.js?v=20261203-auth6";
 export function mountRecovery(root,api,login){
  const form=root.querySelector("#auth-form"),forgot=root.querySelector("#forgot-password"),back=root.querySelector("#recovery-back"),register=root.querySelector("#register-toggle");
  const render=(token,email='')=>{
   root.querySelector(".auth").classList.add("auth-single");
   root.querySelector("#auth-title").textContent=token?"Atur ulang kata sandi":"Lupa kata sandi";
-  root.querySelector("#auth-subtitle").textContent=token?"Buat kata sandi baru minimal 12 karakter.":"Masukkan email yang terdaftar. Tautan reset berlaku 15 menit.";
+  root.querySelector("#auth-subtitle").textContent=token?"Buat kata sandi baru minimal 6 karakter.":"Masukkan email yang terdaftar. Tautan reset berlaku 15 menit.";
   form.innerHTML=(token?passwordField("password","Kata sandi baru","new-password")+passwordField("confirm","Konfirmasi kata sandi","new-password"):'<label>Email<input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Masukkan email" autocapitalize="none" spellcheck="false"></label>')+'<p role="alert" id="auth-message" data-fin-validation></p><button type="submit" class="auth-submit">'+(token?"Simpan kata sandi":"Kirim tautan")+'</button>';
   if(!token)form.elements.email.value=email;mountPasswordToggles(form);register.hidden=true;back.hidden=false;back.onclick=login;
   const btn=form.querySelector('button[type="submit"]'),msg=form.querySelector("#auth-message");
