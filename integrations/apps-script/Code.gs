@@ -1,0 +1,21 @@
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const copy={activation:["Account Activation","Welcome to FinPlan!","Thank you for joining FinPlan. Please activate your account to get started.","Activate My Account","This link expires in 24 hours. If you did not create this account, please ignore this email."],reset:["Password Reset","Reset your password","We received a request to reset your FinPlan password. Click below to create a new password.","Reset My Password","This link expires in 15 minutes. If you did not request this, ignore this email. Your password will remain unchanged."],changed:["Password Updated","Password successfully updated","Your FinPlan account password has been successfully updated.","","If you did not make this change, please contact the FinPlan administrator immediately."]};
+function mailTemplate(kind,name,link){const [subject,title,body,button,note]=copy[kind],greeting="Hi, "+(name||"there");return {subject:"FinPlan | "+subject,text:[title,greeting,body,link,note,"Best regards, FinPlan Team","Albab Apps | Smart Digital Solutions","This is an automated email. Please do not reply."].filter(Boolean).join("\n\n"),html:'<!doctype html><html lang="en"><body style="margin:0;background:#eef2f8;font-family:Arial,sans-serif;color:#192c46"><table role="presentation" width="100%"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" style="max-width:560px;background:white;border-radius:16px;overflow:hidden" cellspacing="0" cellpadding="0"><tr><td align="center" style="background:#142c50;background-image:linear-gradient(135deg,#10213e,#294d79);padding:32px;color:white"><div style="font-size:32px;font-weight:bold">finplan.</div>Plan today, build your future.</td></tr><tr><td style="padding:30px;line-height:1.6"><h1 style="font-size:24px">'+esc(title)+'</h1><p>'+esc(greeting)+'</p><p>'+esc(body)+'</p>'+(link?'<p style="text-align:center;margin:28px 0"><a href="'+esc(link)+'" style="display:inline-block;background:#183459;color:white;text-decoration:none;padding:14px 24px;border-radius:8px;font-weight:bold">'+esc(button)+'</a></p><p style="font-size:12px;overflow-wrap:anywhere">If the button does not work, open this link: '+esc(link)+'</p>':'')+'<p style="font-size:13px;color:#53647a">'+esc(note)+'</p><p>Best regards,<br><strong>FinPlan Team</strong></p></td></tr><tr><td align="center" style="padding:22px;background:#f4f6fa;font-size:12px;color:#53647a"><strong>ALBAB APPS</strong><br>Smart Digital Solutions<br><br>This is an automated email. Please do not reply.</td></tr></table></td></tr></table></body></html>'};}
+
+function doGet(){return jsonResponse({ok:true,service:"FinPlan Email Service"});}
+function doPost(e){
+ try{
+  const data=JSON.parse(e.postData.contents),secret=PropertiesService.getScriptProperties().getProperty("FINPLAN_EMAIL_TOKEN");
+  if(!secret||typeof data.token!=="string"||data.token!==secret)return jsonResponse({ok:false,error:"Unauthorized"});
+  const email=String(data.email||"").trim(),name=String(data.name||"there").slice(0,120),type=String(data.type||""),link=String(data.link||"");
+  if(email.length>254||! /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)||!["activation","reset","changed"].includes(type))return jsonResponse({ok:false,error:"Invalid request"});
+  if(type==="activation"&&!/^https:\/\/finplan-id\.pages\.dev\/#verify=[a-f0-9]{64}$/.test(link))return jsonResponse({ok:false,error:"Invalid link"});
+  if(type==="reset"&&!/^https:\/\/finplan-id\.pages\.dev\/#reset=[a-f0-9]{64}$/.test(link))return jsonResponse({ok:false,error:"Invalid link"});
+  const t=mailTemplate(type,name,type==="changed"?"":link);
+  if(MailApp.getRemainingDailyQuota()<1)return jsonResponse({ok:false,error:"Quota exceeded"});
+  MailApp.sendEmail({to:email,subject:t.subject,body:t.text,htmlBody:t.html,name:"FinPlan | Albab Apps"});
+  return jsonResponse({ok:true,message:"Email sent"});
+ }catch(e){return jsonResponse({ok:false,error:"Email delivery failed"});}
+}
+function jsonResponse(data){return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);}
+function authorizeEmail(){Logger.log("Remaining email quota: "+MailApp.getRemainingDailyQuota());}

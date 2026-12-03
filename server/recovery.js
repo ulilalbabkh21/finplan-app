@@ -1,4 +1,4 @@
-import {sendAuthMail} from "./auth-mail.js";
+import {sendAuthMail,mailConfigured} from "./auth-mail.js";
 export async function recover({
   action,
   b,
@@ -12,7 +12,7 @@ export async function recover({
 }) {
   const db = env.DB;
   if (action === "forgot-password") {
-    if (!env.RESEND_API_KEY || !env.RESET_EMAIL_FROM)
+    if (!mailConfigured(env))
       return json({ error: "Email pemulihan belum diaktifkan." }, 503);
     if (
       typeof b?.email !== "string" ||
