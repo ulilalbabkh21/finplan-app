@@ -6,7 +6,12 @@ export async function defaultMasterRoute({request,db,uid,role,route,json}){
  const admin=route.startsWith('settings/admin/'),base=admin?'settings/admin/default-master':'settings/master-reference',id=route.slice(base.length+1)||null,method=request.method;
  if(admin&&role!=='ADMIN')return report(json,'Akses khusus admin.',403);
  if(route!==base&&(!route.startsWith(base+'/')||!id||id.includes('/')))return report(json,'Master tidak ditemukan.',404);
- const table=admin?'s_default_master':'m_master_reference';
+ if(!admin&&id==='import-defaults'&&method==='POST'){
+  const b=await request.json().catch(()=>null);
+  if(!['BANK','PAYMENT'].includes(b?.group_code))return report(json,'Jenis referensi tidak valid.');
+  const r=await db.prepare("INSERT INTO m_master_reference(id,user_id,group_code,name,sort_order,active) SELECT lower(hex(randomblob(16))),?,d.group_code,d.name,d.sort_order,1 FROM s_default_master d WHERE d.group_code=? AND d.active=1 AND NOT EXISTS(SELECT 1 FROM m_master_reference u WHERE u.user_id=? AND u.group_code=d.group_code AND lower(trim(u.name))=lower(trim(d.name))) ON CONFLICT DO NOTHING").bind(uid,b.group_code,uid).run();
+  return json({ok:true,added:r.meta.changes});
+ }
  if(method==='GET'&&!id)return json({data:(await (admin?db.prepare('SELECT * FROM s_default_master ORDER BY group_code,sort_order,id').bind():db.prepare('SELECT id,group_code,name,sort_order,active FROM m_master_reference WHERE user_id=? ORDER BY group_code,sort_order,id').bind(uid)).all()).results});
  if(!['POST','PATCH','DELETE'].includes(method)||(method==='POST')===!!id)return report(json,'Metode tidak tersedia.',405);
  if(method==='DELETE'){

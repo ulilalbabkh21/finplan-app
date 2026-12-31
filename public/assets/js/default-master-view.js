@@ -7,7 +7,7 @@ export function masterCatalog({admin,api,dialog,field,select,esc,notify}){
   try{
    const all=await api(path),matches=all.filter(x=>x.group_code===group);
    const parentName=x=>all.find(p=>p.id===x.parent_id)?.name||'';
-   const d=dialog(admin?'Default Master Data':'Referensi pribadi','<p class="muted">'+(admin?'Perubahan hanya berlaku untuk akun baru yang belum diinisialisasi.':'Daftar referensi milikmu sendiri. Tidak membuat rekening atau transaksi.')+'</p>'+select('group_filter','Jenis master',opts(groupList),group)+'<p>'+matches.length+' data</p><button type="button" data-add>+ Tambah</button><div class="settings-admin-users">'+matches.map(x=>'<div class="settings-session"><strong>'+esc(x.name)+'</strong><small>'+esc([kinds.find(k=>k[0]===x.kind)?.[1],parentName(x),x.active?'Aktif':'Nonaktif'].filter(Boolean).join(' · '))+'</small><div class="category-actions"><button type="button" data-edit="'+esc(x.id)+'">Ubah</button><button type="button" data-delete="'+esc(x.id)+'">Hapus</button></div></div>').join('')+'</div>',async()=>{});
+   const d=dialog(admin?'Default Master Data':'Referensi pribadi','<p class="muted">'+(admin?'Perubahan hanya berlaku untuk akun baru yang belum diinisialisasi.':'Daftar referensi milikmu sendiri. Tidak membuat rekening atau transaksi.')+'</p>'+select('group_filter','Jenis master',opts(groupList),group)+'<p>'+matches.length+' data</p><button type="button" data-add>+ Tambah</button>'+(!admin?'<button type="button" data-import>Salin referensi default</button>':'')+'<div class="settings-admin-users">'+matches.map(x=>'<div class="settings-session"><strong>'+esc(x.name)+'</strong><small>'+esc([kinds.find(k=>k[0]===x.kind)?.[1],parentName(x),x.active?'Aktif':'Nonaktif'].filter(Boolean).join(' · '))+'</small><div class="category-actions"><button type="button" data-edit="'+esc(x.id)+'">Ubah</button><button type="button" data-delete="'+esc(x.id)+'">Hapus</button></div></div>').join('')+'</div>',async()=>{});
    d.querySelector('button:not([type])').hidden=true;d.querySelector('[data-cancel]').textContent='Tutup';
    d.querySelector('[name=group_filter]').onchange=e=>{group=e.target.value;d.close();show();};
    const edit=x=>{
@@ -20,6 +20,7 @@ export function masterCatalog({admin,api,dialog,field,select,esc,notify}){
     f.addEventListener('close',()=>show(),{once:true});
    };
    d.querySelector('[data-add]').onclick=()=>edit();
+   const imp=d.querySelector('[data-import]');if(imp)imp.onclick=()=>{d.close();const f=dialog('Salin referensi default','<p>Tambahkan referensi default yang belum ada. Nama dan status referensi yang sudah ada tidak diubah.</p>',()=>api(path+'/import-defaults','POST',{group_code:group}));f.addEventListener('close',()=>show(),{once:true});};
    d.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>edit(matches.find(x=>x.id===b.dataset.edit)));
    d.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{const x=matches.find(x=>x.id===b.dataset.delete);d.close();const f=dialog('Hapus master','<p>Hapus '+esc(x.name)+'? '+(admin?'Salinan pengguna yang sudah ada tidak berubah.':'')+'</p>',()=>api(path+'/'+x.id,'DELETE'));f.addEventListener('close',()=>show(),{once:true});});
   }catch(e){notify(e.message,'error');}

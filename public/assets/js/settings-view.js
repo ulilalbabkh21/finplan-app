@@ -1,4 +1,4 @@
-import {masterCatalog} from './default-master-view.js?v=20270101-master-v1';
+import {masterCatalog} from './default-master-view.js?v=20270101-master-v2';
 import {brandCopy,displayStamp,roleLabel,statusLabel} from "./ui-standard.js?v=20261130-ui-v1";
 import {makeWorkbook,downloadFile} from './settings-export.js?v=20261130-settings-v1';
 export const SETTINGS_VERSION='2026.11.30 · Pengaturan';

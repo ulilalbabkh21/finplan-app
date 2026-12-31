@@ -5,7 +5,7 @@ import {descriptions,displayDate,displayStamp,uiMessage,dialogAction,allocationC
 import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-ui-v1";
 import {renderDashboard} from "./dashboard-view.js?v=20261231-dashboard-summary-v3";
 let dashboardVisible=true;
-import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20270101-master-v1";
+import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20270101-master-v2";
 import { mountRecovery } from "./recovery.js?v=20261203-verify-gate";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js?v=20261130-ui-v1";
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261231-cancel-v1";
@@ -624,11 +624,12 @@ async function show() {
     } else if (
       ["planning", "allocation", "realization"].includes(id)
     ) {
-      const [plans, rawDetails, tx, moves] = await Promise.all([
+      const [plans, rawDetails, tx, moves, paymentRefs] = await Promise.all([
         get("plans"),
         get("plan-details"),
         get("transactions"),
         id === "allocation" ? get("reallocations") : Promise.resolve([]),
+        id === "realization" ? api("settings/master-reference") : Promise.resolve([]),
       ]);
       const details=id==='realization'?rawDetails:rawDetails.filter(d=>!paymentGeneratedPlan(d));
       const p = plans[0];
@@ -644,6 +645,8 @@ async function show() {
       ];
       const txEdit = (x, preset) => {
         const defaults = x || preset;
+        const paymentOptions=[{id:"",name:"Tidak dipilih"},...paymentRefs.filter(r=>r.group_code==="PAYMENT"&&r.active).map(r=>({id:r.id,name:r.name}))];
+        if(x?.payment_method_id){const pos=paymentOptions.findIndex(r=>r.id===x.payment_method_id);const historical={id:x.payment_method_id,name:x.payment_method_name||"Metode sebelumnya"};if(pos===-1)paymentOptions.push({...historical,name:historical.name+" (histori)"});else paymentOptions[pos]=historical;}
         const validCats=k=>cats.filter(c=>c.kind===k&&(c.active||c.id===x?.category_id));
         const form = edit(
           "transactions",
@@ -677,6 +680,7 @@ async function show() {
               "date",
               x?.transaction_date || period + "-01",
             ) +
+            select("payment_method_id","Metode pembayaran (opsional)",paymentOptions,x?.payment_method_id||"") +
             '<label>Keterangan<input name="notes" value="' +
             esc(x?.notes || "") +
             '"></label>',
@@ -684,6 +688,7 @@ async function show() {
             ...v,
             amount: num(v.amount),
             plan_detail_id: v.plan_detail_id || null,
+            payment_method_id: v.payment_method_id || null,
             notes: v.notes || null,
             idempotency_key: form.dataset.requestId,
           }),
@@ -925,7 +930,7 @@ async function show() {
       if (id === "realization") {
         const labels={INCOME:"Pendapatan",EXPENSE:"Pengeluaran",DEBT_PAYMENT:"Bayar utang",KPR_PAYMENT:"Cicilan KPR",CREDIT_CARD_PAYMENT:"Bayar kartu kredit",RECEIVABLE_PAYMENT:"Pengembalian piutang",SAVING_DEPOSIT:"Setoran tabungan",SAVING_WITHDRAWAL:"Penarikan tabungan",INVESTMENT_BUY:"Pembelian investasi",INVESTMENT_SELL:"Penjualan investasi",TRANSFER:"Transfer",ADJUSTMENT:"Penyesuaian"};
         const editable=x=>p?.status!=="CLOSED"&&["INCOME","EXPENSE"].includes(x.kind)&&!x.obligation_id&&!x.from_account_id&&!x.to_account_id&&!x.related_transaction_id&&!x.has_related&&!x.split_id;
-        const item=x=>'<div><strong>'+esc(labels[x.kind]||x.kind)+' · '+rp(x.amount)+'</strong><small>'+esc(displayDate(x.transaction_date))+' · '+esc(catName(x.category_id))+(x.plan_detail_id?' · Terhubung anggaran':' · Tanpa pos anggaran')+'</small>'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div>'+(editable(x)?action("t"+x.id,"Ubah",()=>txEdit(x))+action("dt"+x.id,"Hapus",()=>dialog("Hapus transaksi","<p>"+esc(labels[x.kind])+" · "+rp(x.amount)+"</p><p>Realisasi periode akan dihitung ulang.</p>",()=>api("transactions/"+x.id,"DELETE"))):"");
+        const item=x=>'<div><strong>'+esc(labels[x.kind]||x.kind)+' · '+rp(x.amount)+'</strong><small>'+esc(displayDate(x.transaction_date))+' · '+esc(catName(x.category_id))+(x.plan_detail_id?' · Terhubung anggaran':' · Tanpa pos anggaran')+(x.payment_method_name?' · '+esc(x.payment_method_name):'')+'</small>'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div>'+(editable(x)?action("t"+x.id,"Ubah",()=>txEdit(x))+action("dt"+x.id,"Hapus",()=>dialog("Hapus transaksi","<p>"+esc(labels[x.kind])+" · "+rp(x.amount)+"</p><p>Realisasi periode akan dihitung ulang.</p>",()=>api("transactions/"+x.id,"DELETE"))):"");
         const used=sum(tx.filter(t=>["EXPENSE","KPR_PAYMENT","DEBT_PAYMENT","CREDIT_CARD_PAYMENT"].includes(t.kind)));
         const income=sum(tx.filter(t=>t.kind==="INCOME")),budget=planned("EXPENSE")+planned("OBLIGATION");
         const unlinked=sum(tx.filter(t=>t.kind==="EXPENSE"&&!t.plan_detail_id));
