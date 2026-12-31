@@ -21,6 +21,7 @@ INSERT INTO t_fund_distribution VALUES('f1','u','other','bni',1000000,'2026-12-3
 INSERT INTO t_fund_transfer_audit VALUES('a1','u','f1','bni',1000000,'CONFIRMED'),('a2','u','f2','bni',5000000,'CONFIRMED'),('a3','u','f3','bca',600000,'CONFIRMED');`);
 sq.exec(readFileSync(new URL('../migrations/20261231_distribution_revision.sql',import.meta.url),'utf8'));
 sq.exec(readFileSync(new URL('../migrations/20261231_distribution_pool_transfer.sql',import.meta.url),'utf8'));
+sq.exec(readFileSync(new URL('../migrations/20261231_distribution_instruction.sql',import.meta.url),'utf8'));
 const json=(body,status=200)=>({body,status});
 const snap=id=>sq.prepare('SELECT id,account_id,amount,transferred_on FROM t_fund_distribution WHERE plan_detail_id=?').all(id);
 const change=async(key,amount,rows,old,snapshot=snap(key))=>editPlanDistribution({db,uid:'u',key,b:{planned_amount:amount,expected_planned_amount:old,distribution_rows:rows,expected_distributions:snapshot},json});
@@ -63,6 +64,22 @@ assert.equal(balance('bca'),200000);
 assert.equal(sq.prepare("SELECT SUM(delta) n FROM v_distribution_pool_delta").get().n,1100000);
 const list=await distributionAdjustment({db,uid:'u',year:2027,month:1,json,request:new Request('https://example.com')});
 assert.equal(list.body.data.filter(x=>x.kind==='POOL_TRANSFER').length,2);
+const instruction=async(operation,payload)=>distributionAdjustment({db,uid:'u',year:2027,month:1,json,request:new Request('https://example.com',{method:'POST',body:JSON.stringify({operation,...payload})})});
+const instructionId=crypto.randomUUID();
+assert.equal((await instruction('PLAN_POOL_TRANSFER',{idempotency_key:instructionId,source_account_id:'bni',target_account_id:'bca',amount:800000})).status,200);
+assert.equal(balance('bni'),900000); // instruction alone does not move money
+assert.equal((await poolMove('bni','bca',200000,900000)).status,409); // reserved
+assert.equal((await instruction('PLAN_POOL_TRANSFER',{idempotency_key:crypto.randomUUID(),source_account_id:'bni',target_account_id:'bca',amount:200000})).status,409);
+assert.equal((await instruction('CONFIRM_POOL_INSTRUCTION',{idempotency_key:instructionId,confirmed_move:true})).status,200);
+assert.equal(balance('bni'),100000);
+assert.equal(balance('bca'),1000000);
+assert.equal((await instruction('CONFIRM_POOL_INSTRUCTION',{idempotency_key:instructionId,confirmed_move:true})).status,200);
+assert.equal(balance('bni'),100000);
+const cancelId=crypto.randomUUID();
+assert.equal((await instruction('PLAN_POOL_TRANSFER',{idempotency_key:cancelId,source_account_id:'bca',target_account_id:'bni',amount:500000})).status,200);
+assert.equal((await instruction('CANCEL_POOL_INSTRUCTION',{idempotency_key:cancelId})).status,200);
+assert.equal((await instruction('CONFIRM_POOL_INSTRUCTION',{idempotency_key:cancelId,confirmed_move:true})).status,409);
+assert.equal(balance('bca'),1000000);
 sq.exec("UPDATE t_monthly_plan SET status='CLOSED'");
 assert.equal((await poolMove('bni','bca',100000,900000)).status,409);
 assert.equal((await change('wife',4700000,snap('wife'),4700000)).status,409);
