@@ -9,6 +9,18 @@ export async function distributionAdjustment({db,uid,request,year,month,json}){
  }
  if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
  let b;try{const raw=await request.text();if(raw.length>4000)return json({error:'Payload terlalu besar'},413);b=JSON.parse(raw)}catch{return json({error:'JSON tidak valid'},400)}
+ if(b?.operation==='CONFIRM_POOL_GROUP'){
+   const ids=b.ids;
+   if(b.confirmed_move!==true||!Array.isArray(ids)||!ids.length||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!/^[-a-f0-9]{36}$/i.test(id)))return json({error:'Instruksi tidak valid'},400);
+   const marks=ids.map(()=>'?').join(',');
+   const rows=(await db.prepare("SELECT i.*,p.status AS period_status,t.id AS transfer_id FROM t_distribution_pool_instruction i JOIN t_monthly_plan p ON p.id=i.plan_id AND p.user_id=i.user_id LEFT JOIN t_distribution_pool_transfer t ON t.id=i.id AND t.user_id=i.user_id WHERE i.user_id=? AND p.year=? AND p.month=? AND i.id IN ("+marks+")").bind(uid,year,month,...ids).all()).results;
+   const first=rows[0];
+   if(rows.length!==ids.length||rows.some(i=>i.cancelled_on||i.source_account_id!==first.source_account_id||i.target_account_id!==first.target_account_id||i.plan_id!==first.plan_id))return json({error:'Instruksi berbeda atau berubah. Muat ulang.'},409);
+   if(rows.every(i=>i.transfer_id))return json({ok:true});
+   if(rows.some(i=>i.transfer_id||i.period_status==='CLOSED'))return json({error:'Instruksi berubah atau periode terkunci. Muat ulang.'},409);
+   const statements=rows.map(i=>db.prepare("INSERT INTO t_distribution_pool_transfer(id,user_id,plan_id,source_account_id,target_account_id,amount,notes) SELECT ?,?,q.plan_id,?,?,?,? FROM (SELECT 1) LEFT JOIN (SELECT p.id AS plan_id FROM t_monthly_plan p JOIN t_distribution_pool_instruction i ON i.plan_id=p.id AND i.user_id=p.user_id WHERE p.id=? AND p.user_id=? AND p.status!='CLOSED' AND i.id=? AND i.cancelled_on IS NULL AND EXISTS(SELECT 1 FROM m_account a WHERE a.user_id=p.user_id AND a.id=i.target_account_id AND a.active=1) AND EXISTS(SELECT 1 FROM v_distribution_pool_reserved r WHERE r.user_id=p.user_id AND r.plan_id=p.id AND r.id=i.id AND r.amount=i.amount) AND COALESCE((SELECT SUM(delta) FROM v_distribution_pool_delta d WHERE d.user_id=p.user_id AND d.plan_id=p.id AND d.account_id=i.source_account_id),0)>=COALESCE((SELECT SUM(amount) FROM v_distribution_pool_reserved r WHERE r.user_id=p.user_id AND r.plan_id=p.id AND r.account_id=i.source_account_id),0)) q ON 1=1").bind(i.id,uid,i.source_account_id,i.target_account_id,i.amount,i.notes,i.plan_id,uid,i.id));
+   try{await db.batch(statements);return json({ok:true});}catch{return json({error:'Dana atau instruksi berubah. Tidak ada transfer grup yang disimpan.'},409);}
+ }
  if(['PLAN_POOL_TRANSFER','CONFIRM_POOL_INSTRUCTION','CANCEL_POOL_INSTRUCTION'].includes(b?.operation))return await poolInstruction({db,uid,year,month,b,json});
  if(b?.operation==='TRANSFER_POOL')return await transferPool({db,uid,year,month,b,json});
  if(typeof b?.distribution_id!=='string'||typeof b.source_account_id!=='string'||typeof b.target_account_id!=='string'||!Number.isSafeInteger(b.amount)||b.amount<=0||!Number.isSafeInteger(b.expected_amount)||b.expected_amount<b.amount||b.source_account_id!==b.target_account_id&&b.confirmed_move!==true)return json({error:'Data pemakaian dana tidak valid atau transfer antar rekening belum dikonfirmasi.'},400);
