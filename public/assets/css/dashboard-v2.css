@@ -3,3 +3,20 @@
 @media(max-width:1050px){.home-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.home-v2{gap:12px}.home-columns{grid-template-columns:minmax(0,1fr);gap:12px}.home-v2 .home-hero{padding:20px 16px;border-radius:20px}.home-hero-grid{gap:8px;margin:16px 0 12px}.home-hero-grid>div{padding-left:7px}.home-hero-grid small{font-size:10px}.home-hero-grid b{font-size:12px}.home-panel{padding:16px;border-radius:16px}.home-tiles,.home-position{gap:8px}.home-tile{padding:11px 8px;gap:7px}.home-tile strong{font-size:13px}.home-glyph{width:30px;height:30px;flex-basis:30px}.home-glyph svg{width:16px;height:16px}.home-due{grid-template-columns:30px minmax(0,1fr) minmax(0,.85fr)}.home-head h2{font-size:15px}.home-donut strong{font-size:11px}.home-legend>div{font-size:11px}.home-donut-layout{grid-template-columns:minmax(100px,1fr) minmax(115px,1fr)}}
 @media(max-width:350px){.home-tile{align-items:flex-start;flex-direction:column}.home-donut-layout{grid-template-columns:minmax(0,1fr)}.home-donut svg{max-width:165px}.home-hero-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Dashboard budget status: preserve hero branding, highlight the actual condition. */
+.home-v2 .home-hero .home-hero-grid-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.home-v2 .home-hero-deficit .home-main-value,.home-v2 .home-hero-deficit .home-plan-status{color:#ffcf9d}
+.home-v2 .home-hero-deficit .home-progress i{background:#f4ae73}
+.home-v2 .home-hero-balanced .home-main-value,.home-v2 .home-hero-balanced .home-plan-status{color:#b6efd4}
+.home-v2 .home-hero-balanced .home-progress i{background:#8cceb1}
+.home-v2 .home-hero-surplus .home-main-value,.home-v2 .home-hero-surplus .home-plan-status{color:#c5e5ff}
+.home-v2 .home-hero-surplus .home-progress i{background:#9cc6e6}
+.home-v2 .home-hero .home-deficit-note{margin:9px 0 0;padding:8px 10px;border:1px solid #ffcf9d45;background:#102a4544;border-radius:10px;color:#ffdfbd;font-size:12px;line-height:1.4}
+.home-v2 .home-hero .home-deficit-note>small{display:block;color:#ffdfbd}
+.home-v2 .home-hero .home-deficit-note summary{cursor:pointer;color:#ffdfbd;font-weight:600}
+.home-v2 .home-hero .home-deficit-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:3px}
+.home-v2 .home-hero .home-deficit-row span{min-width:0;overflow-wrap:anywhere}
+.home-v2 .home-hero .home-deficit-row b{text-align:right;overflow-wrap:anywhere;color:#ffcf9d}
+.home-v2 .home-hero .home-plan-status{display:block;font-size:12px;line-height:1.4}
+#dashboard-scope{width:auto;max-width:100%;min-width:132px}

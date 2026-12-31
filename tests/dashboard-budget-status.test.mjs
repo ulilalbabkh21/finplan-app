@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { dashboardPeriodDeficits, dashboardModel, renderDashboard } from '../public/assets/js/dashboard-view.js';
+const data={period:"2026-12",scope:"ALL",plans:[{year:2026,month:12,kind:"INCOME",amount:27100000},{year:2026,month:12,kind:"EXPENSE",amount:27100450},{year:2027,month:1,kind:"INCOME",amount:27100000},{year:2027,month:1,kind:"EXPENSE",amount:27100000}],carries:[],accounts:[],obligations:[],rates:[],payments:[],dist:[],moves:[],flows:[]};
+const params={rp:n=>"Rp "+Number(n).toLocaleString("id-ID"),esc:String,icon:()=>"",visible:true};
+assert.equal(dashboardModel(data).remaining,-450);
+assert.deepEqual(dashboardPeriodDeficits(data).map(x=>[x.period,x.shortage]),[["2026-12",450]]);
+const html=renderDashboard(data,undefined,params);assert.ok(html.includes("home-hero-deficit")&&html.includes("Desember 2026")&&html.includes("Rencana melebihi dana tersedia"));
+const jan={...data,period:"2027-01",scope:undefined};
+assert.ok(renderDashboard(jan,undefined,params).includes("home-hero-balanced"));
+assert.ok(renderDashboard({...jan,plans:[{year:2027,month:1,kind:"INCOME",amount:100},{year:2027,month:1,kind:"EXPENSE",amount:50}]},undefined,params).includes("home-hero-surplus"));
+assert.equal(dashboardPeriodDeficits({...data,period:"2027-12",scope:"YEAR"}).length,0);
+assert.equal(dashboardPeriodDeficits({...data,carries:[{year:2026,month:12,carry_amount:450}]}).length,0);
+assert.ok(renderDashboard(data,undefined,{...params,visible:false}).includes("Rp ••••••"));
+console.log("PASS: dashboard shortage source, balance, surplus, scope, carry and privacy");
