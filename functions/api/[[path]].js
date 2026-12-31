@@ -41,13 +41,14 @@ export async function onRequest({request,env,params}){
  if(route==='mortgage-schedule'){
   if(request.method==='GET'){
    const selected=url.searchParams.get("period");if(selected&&!/^\d{4}-(0[1-9]|1[0-2])$/.test(selected))return json({error:"Periode tidak valid"},400);
-   const [mortgages,rates,payments,periodPayments]=await Promise.all([
+   const [mortgages,rates,payments,periodPayments,paymentRows]=await Promise.all([
     env.DB.prepare("SELECT id,name,start_date,tenor,installment_amount,opening_paid_installments,principal,status,created_on FROM t_obligation WHERE user_id=? AND kind='KPR' ORDER BY created_on,id").bind(uid).all(),
     env.DB.prepare("SELECT r.obligation_id,r.start_installment,r.monthly_amount,r.created_on FROM t_mortgage_rate r JOIN t_obligation o ON o.user_id=r.user_id AND o.id=r.obligation_id AND o.kind='KPR' WHERE r.user_id=? ORDER BY r.obligation_id,r.start_installment").bind(uid).all(),
     env.DB.prepare("SELECT t.obligation_id,t.installment_no,SUM(t.amount) AS paid_amount,MAX(t.transaction_date) AS last_payment_date FROM t_transaction t JOIN t_obligation o ON o.user_id=t.user_id AND o.id=t.obligation_id AND o.kind='KPR' WHERE t.user_id=? AND t.kind='KPR_PAYMENT' GROUP BY t.obligation_id,t.installment_no ORDER BY t.obligation_id,t.installment_no").bind(uid).all(),
-    selected?env.DB.prepare("SELECT t.obligation_id,t.installment_no,SUM(t.amount) AS paid_amount,MAX(t.transaction_date) AS last_payment_date FROM t_transaction t JOIN t_obligation o ON o.user_id=t.user_id AND o.id=t.obligation_id AND o.kind='KPR' WHERE t.user_id=? AND t.kind='KPR_PAYMENT' AND t.transaction_date<=? GROUP BY t.obligation_id,t.installment_no ORDER BY t.obligation_id,t.installment_no").bind(uid,selected+"-31").all():Promise.resolve(null)
+    selected?env.DB.prepare("SELECT t.obligation_id,t.installment_no,SUM(t.amount) AS paid_amount,MAX(t.transaction_date) AS last_payment_date FROM t_transaction t JOIN t_obligation o ON o.user_id=t.user_id AND o.id=t.obligation_id AND o.kind='KPR' WHERE t.user_id=? AND t.kind='KPR_PAYMENT' AND t.transaction_date<=? GROUP BY t.obligation_id,t.installment_no ORDER BY t.obligation_id,t.installment_no").bind(uid,selected+"-31").all():Promise.resolve(null),
+    env.DB.prepare("SELECT t.id,t.obligation_id,t.installment_no,t.amount,t.transaction_date FROM t_transaction t WHERE t.user_id=? AND t.kind='KPR_PAYMENT' AND t.from_account_id IS NULL AND t.to_account_id IS NULL AND t.split_id IS NULL AND t.related_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t.user_id AND printf('%04d-%02d',p.year,p.month)=substr(t.transaction_date,1,7) AND p.status='CLOSED') ORDER BY t.transaction_date,t.id").bind(uid).all()
    ]);
-   return json({data:{mortgages:mortgages.results,rates:rates.results,payments:payments.results,periodPayments:periodPayments?.results??payments.results}});
+   return json({data:{mortgages:mortgages.results,rates:rates.results,payments:payments.results,periodPayments:periodPayments?.results??payments.results,paymentRows:paymentRows.results}});
   }
   if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
   const b=await request.json().catch(()=>null);
