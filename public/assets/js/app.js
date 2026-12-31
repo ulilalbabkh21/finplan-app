@@ -171,7 +171,9 @@ const heroCard=(label,value,note,tone)=>'<section class="panel editorial-hero '+
 const opt = (arr) => arr.map((x) => ({ id: x.id, name: x.name }));
 const kinds = (arr) => arr.map((x) => ({ id: x, name: x }));
 // Same available-minus-allocated calculation as the monthly plan; clamp only the calculator input.
+const paymentGeneratedPlan=d=>!!d.obligation_id&&['Histori KPR · realisasi pembayaran tercatat','Cicilan KPR · otomatis dari pembayaran'].includes(d.notes);
 function planBudgetOverview(details,categories,plan){
+  details=details.filter(d=>!paymentGeneratedPlan(d));
   const incomeIds=new Set(categories.filter(c=>c.kind==="INCOME").map(c=>c.id));
   const income=details.filter(d=>incomeIds.has(d.category_id)).reduce((n,d)=>n+d.planned_amount,0);
   const available=income+(plan?.carry_amount||0);
@@ -426,7 +428,7 @@ async function show() {
     async function distributionPanels(mode){
       const [plans,details,accounts,dist,defaults,audit]=await Promise.all([get("plans"),get("plan-details"),get("accounts"),get("distributions"),get("distribution-defaults"),mode==="detail"?get("distribution-audit"):Promise.resolve([])]);
       const obligations=details.some(d=>d.obligation_id)?await get("obligations"):[];
-      const p=plans[0],eligible=details.filter(d=>cats.find(c=>c.id===d.category_id)?.kind!=="INCOME");
+      const p=plans[0],eligible=details.filter(d=>!paymentGeneratedPlan(d)&&cats.find(c=>c.id===d.category_id)?.kind!=="INCOME");
       const targets=accounts.filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
       const sum=xs=>xs.reduce((n,x)=>n+x.amount,0),budget=eligible.reduce((n,x)=>n+x.planned_amount,0),allocated=sum(dist),sent=sum(dist.filter(x=>x.transferred_on));
       const detailMap=new Map(details.map(d=>[d.id,d])),catMap=new Map(cats.map(c=>[c.id,c])),obMap=new Map(obligations.map(o=>[o.id,o])),distMap=new Map();for(const x of dist){if(!distMap.has(x.plan_detail_id))distMap.set(x.plan_detail_id,[]);distMap.get(x.plan_detail_id).push(x);}
@@ -576,12 +578,13 @@ async function show() {
     } else if (
       ["planning", "allocation", "realization"].includes(id)
     ) {
-      const [plans, details, tx, moves] = await Promise.all([
+      const [plans, rawDetails, tx, moves] = await Promise.all([
         get("plans"),
         get("plan-details"),
         get("transactions"),
         id === "allocation" ? get("reallocations") : Promise.resolve([]),
       ]);
+      const details=id==='realization'?rawDetails:rawDetails.filter(d=>!paymentGeneratedPlan(d));
       const p = plans[0];
       const sum = (arr) => arr.reduce((s, x) => s + x.amount, 0);
       const planned = (k) =>
@@ -804,7 +807,7 @@ async function show() {
           const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)<small>'+planStatus([x])+'</small></div><div>'+amountView(x.planned_amount)+(!sourceKind(parent.kind)&&p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
           return '<details class="category-group plan-group" data-plan-expand="cat-'+esc(parent.id)+'"><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small>'+distributionWarning(ds)+'</div><div class="plan-group-total"><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
-        content=p?panel("Anggaran per kategori",'<p class="muted">Isi anggaran kategori umum. Kewajiban dan realisasinya otomatis berasal dari menu pembayaran.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
+        content=p?panel("Anggaran per kategori",'<p class="muted">Isi anggaran kategori umum. Pembayaran KPR tanpa anggaran dicatat sebagai realisasi, bukan rencana.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
       }
       if (id === "planning") {
         if(settings.preferences.carry_suggestion&&p&&p.status!=="CLOSED"&&!p.carry_from_id){const preview=await get("carry");if(preview.available>0)content=panel("Sisa dana bulan sebelumnya", "<p>Dana yang bisa dibawa: "+rp(preview.available)+".</p>"+action("carry-pref","Bawa sisa dana",()=>dialog("Bawa sisa dana",field("amount","Nominal yang dibawa","number",preview.available),v=>api("carry?period="+encodeURIComponent(period),"POST",{amount:num(v.amount)}))))+content;}
