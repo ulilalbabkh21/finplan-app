@@ -1,3 +1,4 @@
+import {paymentCategoryAllowed,dedicatedPaymentCategory} from './payment-category.js?v=20261231-payment-source';
 import {readReportForPeriod} from './report-cache.js?v=20261130-performance-v1';
 import {descriptions,displayDate,displayStamp,uiMessage,dialogAction,allocationColors,categoricalColors,brandCopy} from "./ui-standard.js?v=20261130-ui-v1";
 import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-ui-v1";
@@ -6,7 +7,7 @@ let dashboardVisible=true;
 import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261203-verify-gate";
 import { mountRecovery } from "./recovery.js?v=20261203-verify-gate";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js?v=20261130-ui-v1";
-import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261130-ui-v1";
+import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261231-payment-source";
 import { allocationPanel } from "./planning-tools.js?v=20261130-ui-v1";
 import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v2";
 import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261203-verify-gate";
@@ -375,9 +376,9 @@ async function show() {
     };
     async function integratedDebtPay(o,positions,selected){
       const accounts=(await get("accounts")).filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
-      const choices=cats.filter(c=>c.active&&c.parent_id&&!cats.some(z=>z.active&&z.parent_id===c.id)&&cats.some(p=>p.id===c.parent_id&&p.active)&&(o.account_id?c.id===o.portfolio_category_id&&["SAVING","INVESTMENT"].includes(c.kind):c.kind==="OBLIGATION"));
+      const choices=cats.filter(c=>c.active&&c.parent_id&&!cats.some(z=>z.active&&z.parent_id===c.id)&&cats.some(p=>p.id===c.parent_id&&p.active)&&(o.account_id?c.id===o.portfolio_category_id&&["SAVING","INVESTMENT"].includes(c.kind):c.kind==="OBLIGATION"&&paymentCategoryAllowed(c.name,o.kind)));
       if(!choices.length||!accounts.length){const d=dialog("Lengkapi Master Data",'<p>'+(!choices.length?"Tambahkan subkategori kewajiban aktif atau hubungkan portofolio ke subkategori.":"Tambahkan rekening tujuan aktif.")+'</p><p><a href="'+(!choices.length?'#master':'#accounts')+'">Buka Master Data</a></p>',async()=>{});d.querySelector(".actions button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";d.querySelector("a").onclick=()=>d.close();return d;}
-      const preferred=selected?.category_id||positions.find(x=>x.obligation_id===o.id)?.category_id||o.portfolio_category_id||choices.find(c=>c.name.toLowerCase()===o.name.toLowerCase())?.id||(o.kind==="CREDIT_CARD"?choices.find(c=>/kartu kredit|credit card/i.test(c.name))?.id:null);
+      const preferred=selected?.category_id||positions.find(x=>x.obligation_id===o.id)?.category_id||o.portfolio_category_id||choices.find(c=>c.name.toLowerCase()===o.name.toLowerCase())?.id||(o.kind==="CREDIT_CARD"?choices.find(c=>dedicatedPaymentCategory(c.name,o.kind))?.id:null);
       const next=debtNextDate(o),[y,m]=period.split("-").map(Number),day=Math.min(Number(next?.slice(8,10)||o.due_date?.slice(8,10)||1),new Date(Date.UTC(y,m,0)).getUTCDate());
       const initialDate=period+"-"+String(day).padStart(2,"0"),left=remainingDebt(o);
       const d=dialog("Bayar · "+o.name,
@@ -786,18 +787,20 @@ async function show() {
           const list=entries.filter(c=>c.active||ds.some(d=>d.category_id===c.id)).map(c=>{
             const existing=ds.filter(d=>d.category_id===c.id);
             const add=()=>planBudgetDialog(c,null);
-            const controls=x=>p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"";
+            const sourceOnly=c.kind==="OBLIGATION";
+            const controls=x=>!sourceOnly&&p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"";
+            const realized=x=>sourceOnly?'<small>Realisasi: '+rp(actual(x))+'</small>':"";
             const label=x=>planningObligations.find(o=>o.id===x.obligation_id)?.name||(x.obligation_id?"Kewajiban":"Anggaran umum");
             if(existing.length>1||existing.some(x=>x.obligation_id)){
               const total=existing.reduce((n,x)=>n+x.planned_amount,0);
-              return '<details class="plan-subgroup" data-plan-expand="sub-'+esc(c.id)+'"><summary><div><strong>'+esc(c.name)+'</strong><small>'+existing.length+' pos anggaran</small></div><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</summary><div class="plan-subgroup-body">'+existing.map(x=>'<div class="plan-line"><div><strong>'+esc(label(x))+'</strong><small>'+planStatus([x])+'</small>'+portfolioBreakdown(x)+'</div><div class="plan-values"><div><strong>'+amountView(x.planned_amount)+'</strong><div class="plan-actions">'+controls(x)+'</div></div></div></div>').join("")+'</div></details>';
+              return '<details class="plan-subgroup" data-plan-expand="sub-'+esc(c.id)+'"><summary><div><strong>'+esc(c.name)+'</strong><small>'+existing.length+' pos anggaran</small></div><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</summary><div class="plan-subgroup-body">'+existing.map(x=>'<div class="plan-line"><div><strong>'+esc(label(x))+'</strong><small>'+planStatus([x])+'</small>'+portfolioBreakdown(x)+realized(x)+'</div><div class="plan-values"><div><strong>'+amountView(x.planned_amount)+'</strong><div class="plan-actions">'+controls(x)+'</div></div></div></div>').join("")+'</div></details>';
             }
-            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+planStatus(existing)+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+amountView(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+'<div class="plan-actions">'+controls(x)+'</div></div>').join(""):'<strong>'+amountView(0)+'</strong>'+(p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
+            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+planStatus(existing)+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+amountView(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+realized(x)+'<div class="plan-actions">'+controls(x)+'</div></div>').join(""):'<strong>'+amountView(0)+'</strong>'+(sourceOnly?'<small>Bayar dari menu terkait</small>':p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
           }).join("");
-          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)<small>'+planStatus([x])+'</small></div><div>'+amountView(x.planned_amount)+(p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
+          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)<small>'+planStatus([x])+'</small></div><div>'+amountView(x.planned_amount)+(parent.kind!=="OBLIGATION"&&p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
           return '<details class="category-group plan-group" data-plan-expand="cat-'+esc(parent.id)+'"><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small>'+distributionWarning(ds)+'</div><div class="plan-group-total"><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
-        content=p?panel("Anggaran per kategori",'<p class="muted">Buka kategori untuk mengisi nominal setiap subkategori.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
+        content=p?panel("Anggaran per kategori",'<p class="muted">Isi anggaran kategori umum. Kewajiban dan realisasinya otomatis berasal dari menu pembayaran.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
       }
       if (id === "planning") {
         if(settings.preferences.carry_suggestion&&p&&p.status!=="CLOSED"&&!p.carry_from_id){const preview=await get("carry");if(preview.available>0)content=panel("Sisa dana bulan sebelumnya", "<p>Dana yang bisa dibawa: "+rp(preview.available)+".</p>"+action("carry-pref","Bawa sisa dana",()=>dialog("Bawa sisa dana",field("amount","Nominal yang dibawa","number",preview.available),v=>api("carry?period="+encodeURIComponent(period),"POST",{amount:num(v.amount)}))))+content;}

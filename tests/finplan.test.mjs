@@ -1096,3 +1096,32 @@ test("unused draft budget deletes pending bank distributions atomically, protect
  assert.equal((await del("plan-details/"+closed)).status,409);assert.equal(count(closed),1);
  assert.equal(db.prepare("PRAGMA foreign_key_check").all().length,0);
 });
+
+
+test("source-menu payments reuse legacy budgets, reject wrong categories and preserve ordinary planning",async()=>{
+ let db;const call=fixture(x=>db=x),u={name:"Payment Source QA",email:"payment-source@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie);
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const parent=await create("categories",{name:"Kewajiban QA",kind:"OBLIGATION"}),card=await create("categories",{name:"Kartu Credit BNI",kind:"OBLIGATION",parent_id:parent}),mort=await create("categories",{name:"KPR BNI",kind:"OBLIGATION",parent_id:parent}),expense=await create("categories",{name:"Makan QA",kind:"EXPENSE"});
+ const bank=await create("accounts",{name:"BNI QA",kind:"BANK"}),p=await create("plans",{year:2026,month:12});
+ const cc=await create("obligations",{name:"Tagihan",kind:"CREDIT_CARD",principal:1000}),kpr=await create("mortgage-schedule",{name:"Rumah",start_date:"2026-01-01",tenor:120,monthly_amount:1000});
+ const uid=db.prepare("SELECT user_id FROM t_monthly_plan WHERE id=?").get(p).user_id;
+ for(const [id,cat,amount] of [["legacy-card",card,700],["legacy-kpr",mort,600]]){
+  db.prepare("INSERT INTO t_monthly_plan_detail(id,user_id,created_by,changed_by,plan_id,category_id,original_amount,planned_amount) VALUES(?,?,?,?,?,?,?,?)").run(id,uid,uid,uid,p,cat,amount,amount);
+  db.prepare("INSERT INTO t_fund_distribution(id,user_id,created_by,changed_by,plan_detail_id,account_id,amount) VALUES(?,?,?,?,?,?,?)").run(id+"-bank",uid,uid,uid,id,bank,amount);
+ }
+ const pay={obligation_id:cc,category_id:card,account_id:bank,transaction_date:"2026-12-10",amount:1000,idempotency_key:crypto.randomUUID()};
+ assert.equal((await post("card-pay",{...pay,category_id:mort})).status,409);
+ let r=await post("card-pay",pay);assert.equal(r.status,201,await r.clone().text());assert.equal((await post("card-pay",pay)).status,200);
+ const mortgage={...pay,obligation_id:kpr,category_id:mort,installment_no:12,idempotency_key:crypto.randomUUID()};
+ assert.equal((await post("mortgage-pay",{...mortgage,category_id:card})).status,409);
+ r=await post("mortgage-pay",mortgage);assert.equal(r.status,201,await r.clone().text());assert.equal((await post("mortgage-pay",mortgage)).status,200);
+ for(const [id,oid] of [["legacy-card",cc],["legacy-kpr",kpr]]){
+  assert.equal(db.prepare("SELECT obligation_id FROM t_monthly_plan_detail WHERE id=?").get(id).obligation_id,oid);
+  assert.equal(db.prepare("SELECT SUM(amount) n FROM t_fund_distribution WHERE plan_detail_id=?").get(id).n,1000);
+  assert.equal(db.prepare("SELECT SUM(amount) n FROM t_transaction WHERE plan_detail_id=?").get(id).n,1000);
+ }
+ assert.equal((await post("plan-details",{plan_id:p,category_id:card,planned_amount:500})).status,409);
+ assert.equal((await post("plan-details",{plan_id:p,category_id:expense,planned_amount:500})).status,201);
+});

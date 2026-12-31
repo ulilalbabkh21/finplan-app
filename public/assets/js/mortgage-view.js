@@ -1,3 +1,4 @@
+import {paymentCategoryAllowed,dedicatedPaymentCategory} from './payment-category.js?v=20261231-payment-source';
 import {displayDate} from "./ui-standard.js?v=20261130-ui-v1";
 // Shared KPR schedule. Regular payments use mortgage-pay to link monthly planning and distribution.
 const pad=n=>String(n).padStart(2,"0");
@@ -177,8 +178,8 @@ export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,pan
    '<label>Mulai cicilan ke<input name="start_installment" type="number" min="2" max="'+m.tenor+'" required value="'+Math.max(2,Math.min(m.tenor,futureIndex))+'"></label>'+
    '<label>Nominal cicilan baru<input name="monthly_amount" data-amount type="text" required value="'+(next?.amount||m.installment_amount)+'"></label>',
    v=>api("mortgage-rates","POST",{obligation_id:m.id,start_installment:Number(v.start_installment),monthly_amount:money(v.monthly_amount)})));
-  const choices=categories.filter(c=>c.active&&c.kind==="OBLIGATION"&&c.parent_id);
-  const preferred=choices.find(c=>/kpr/i.test(c.name))||choices.find(c=>/cicilan/i.test(c.name));
+  const choices=categories.filter(c=>c.active&&c.kind==="OBLIGATION"&&c.parent_id&&paymentCategoryAllowed(c.name,"KPR"));
+  const preferred=choices.find(c=>dedicatedPaymentCategory(c.name,"KPR"))||choices.find(c=>/cicilan/i.test(c.name));
   const unpaid=model.rows.filter(x=>x.remaining>0&&!x.historical);
   const pay=unpaid.length&&m.status==="ACTIVE"
    ?action("kpr-pay-"+m.id,"Bayar cicilan",()=>{
