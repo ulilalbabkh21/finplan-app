@@ -548,7 +548,7 @@ test("integrated investment installment uses mapped portfolio, reuses budget, pr
  const parent=await create("categories",{name:"QA Investasi",kind:"INVESTMENT",parent_id:null,sort_order:1});
  const cat=await create("categories",{name:"QA Emas",kind:"INVESTMENT",parent_id:parent,sort_order:1});
  const wrong=await create("categories",{name:"QA Saham",kind:"INVESTMENT",parent_id:parent,sort_order:2});
- const asset=await create("portfolios",{name:"Emas QA",portfolio_type:"EMAS",portfolio_category_id:cat,opening_balance:0,active:1});
+ const asset=await create("portfolios",{name:"Emas QA",category_id:parent,portfolio_category_id:cat,opening_balance:0,active:1});
  const bank=await create("accounts",{name:"QA Bank",kind:"BANK",opening_balance:5000000});
  const debt=await create("obligations",{name:"Cicilan Emas",kind:"DEBT",principal:3000000,installment_amount:1000000,tenor:3,due_date:"2026-12-10",opening_paid_installments:0,portfolio_id:asset});
  const pid=await create("plans",{year:2026,month:12});
@@ -600,8 +600,8 @@ test("portfolio deposits integrate future monthly plans, bank and shared categor
  const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
  const parent=await create("categories",{name:"QA Investasi",kind:"INVESTMENT",parent_id:null,sort_order:1});
  const cat=await create("categories",{name:"QA Emas",kind:"INVESTMENT",parent_id:parent,sort_order:1});
- const asset=await create("portfolios",{name:"Emas A",portfolio_type:"EMAS",portfolio_category_id:cat,opening_balance:0,active:1});
- const asset2=await create("portfolios",{name:"Emas B",portfolio_type:"EMAS",portfolio_category_id:cat,opening_balance:0,active:1});
+ const asset=await create("portfolios",{name:"Emas A",category_id:parent,portfolio_category_id:cat,opening_balance:0,active:1});
+ const asset2=await create("portfolios",{name:"Emas B",category_id:parent,portfolio_category_id:cat,opening_balance:0,active:1});
  const bank=await create("accounts",{name:"QA Bank",kind:"BANK",opening_balance:10000000});
  const body={account_id:asset,bank_id:bank,transaction_date:"2026-12-10",amount:1000000,idempotency_key:crypto.randomUUID()};
  let res=await post("asset-deposit",body);assert.equal(res.status,201,await res.clone().text());assert.equal((await post("asset-deposit",body)).status,200);
@@ -761,8 +761,8 @@ test("page shell returns actual markup before loading data",async()=>{
  const start=source.indexOf("function pageShell("),end=source.indexOf("function bindMobileMenu(",start);
  assert.ok(start>=0&&end>start);
  const {descriptions}=await import("../public/assets/js/ui-standard.js");
- const render=new Function("navGroup","mainMenu","menuLink","routes","esc","icon","period","descriptions","monthLabelFor","id",source.slice(start,end)+';return pageShell(id,null,"<section>READY</section>")');
- const args=[x=>x,[["dashboard","Beranda"]],()=>"<a>Beranda</a>",[["dashboard","Beranda"],["settings","Pengaturan"]],String,()=>"<svg></svg>","2026-12",descriptions,()=>"Desember 2026"];
+ const render=new Function("navGroup","mainMenu","menuLink","routes","esc","icon","period","descriptions","monthLabelFor","dashboardScope","reportTab","id",source.slice(start,end)+';return pageShell(id,null,"<section>READY</section>")');
+ const args=[x=>x,[["dashboard","Beranda"]],()=>"<a>Beranda</a>",[["dashboard","Beranda"],["settings","Pengaturan"]],String,()=>"<svg></svg>","2026-12",descriptions,()=>"Desember 2026","MONTH","MONTH"];
  const markup=render(...args,"dashboard");
  assert.doesNotMatch(render(...args,"settings"),/id="period"/);
  assert.equal(typeof markup,"string");
@@ -969,7 +969,7 @@ test("master hard delete only unused records, including inactive children, mappe
  const create=async(r,b)=>{const z=await post(r,b);assert.equal(z.status,201,await z.clone().text());return (await z.json()).id;};
  const root=await create("categories",{name:"Unused parent",kind:"SAVING"}),sub=await create("categories",{name:"Unused child",kind:"SAVING",parent_id:root});
  const unused=await create("accounts",{name:"Unused bank",kind:"BANK"});
- const portfolio=await create("portfolios",{name:"Gold for education",portfolio_type:"EMAS",portfolio_category_id:sub,opening_balance:0,active:1});
+ const portfolio=await create("portfolios",{name:"Gold for education",category_id:root,portfolio_category_id:sub,opening_balance:0,active:1});
  assert.equal((await read("master-usage/categories")).find(x=>x.id===root).can_delete,0);
  assert.equal((await read("master-usage/categories")).find(x=>x.id===sub).can_delete,0);
  assert.equal((await read("master-usage/portfolios")).find(x=>x.id===portfolio).can_delete,1);
@@ -1002,13 +1002,13 @@ test("all portfolio types accept zero and either active asset budget kind; mappe
  const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
  const create=async(r,b)=>{const z=await post(r,b);assert.equal(z.status,201,await z.clone().text());return (await z.json()).id;};
  const root=await create("categories",{name:"Tabungan & Investasi",kind:"SAVING"}),sub=await create("categories",{name:"Pendidikan",kind:"SAVING",parent_id:root}),bank=await create("accounts",{name:"Bank",kind:"BANK"});
- const ids={};for(const type of ["TABUNGAN","SAHAM","REKSA_DANA","EMAS","DEPOSITO","OBLIGASI","LAINNYA"])ids[type]=await create("portfolios",{name:type,portfolio_type:type,portfolio_category_id:sub,opening_balance:0,active:1});
- const list=await read("portfolios");assert.equal(list.length,7);assert.ok(list.every(x=>x.opening_balance===0&&x.portfolio_category_id===sub));assert.equal(list.find(x=>x.id===ids.EMAS).kind,"INVESTMENT");
- assert.equal((await post("portfolios",{name:"Invalid parent",portfolio_type:"EMAS",portfolio_category_id:root,opening_balance:0,active:1})).status,409);
+ const ids={};for(const type of ["TABUNGAN","SAHAM","REKSA_DANA","EMAS","DEPOSITO","OBLIGASI","LAINNYA"])ids[type]=await create("portfolios",{name:type,category_id:root,portfolio_category_id:sub,opening_balance:0,active:1});
+ const list=await read("portfolios");assert.equal(list.length,7);assert.ok(list.every(x=>x.opening_balance===0&&x.portfolio_category_id===sub));assert.equal(list.find(x=>x.id===ids.EMAS).kind,"SAVING");
+ assert.equal((await post("portfolios",{name:"Invalid parent",category_id:root,portfolio_category_id:root,opening_balance:0,active:1})).status,409);
  const req={account_id:ids.EMAS,bank_id:bank,amount:100000,transaction_date:"2026-12-10",idempotency_key:crypto.randomUUID()};
  const z=await post("asset-deposit",req);assert.equal(z.status,201,await z.clone().text());
  const d=await read("plan-details?period=2026-12");assert.equal(d[0].category_id,sub);assert.equal(d[0].planned_amount,100000);
- assert.equal((await read("transactions?period=2026-12"))[0].kind,"INVESTMENT_BUY");
+ assert.equal((await read("transactions?period=2026-12"))[0].kind,"SAVING_DEPOSIT");
  assert.equal((await read("accounts?period=2026-12")).find(x=>x.id===ids.EMAS).balance,100000);
  assert.equal((await call("portfolios/"+ids.EMAS,null,cookie,"DELETE")).status,409);
  assert.equal((await read("master-usage/portfolios")).find(x=>x.id===ids.EMAS).can_delete,0);
@@ -1056,7 +1056,8 @@ test("allocation calculator defaults to the same unallocated balance as monthly 
  const s=readFileSync("public/assets/js/app.js","utf8");
  const start=s.indexOf("function planBudgetOverview("),end=s.indexOf("const num = (v) =>",start);
  assert.ok(start>=0&&end>start);
- const overview=new Function(s.slice(start,end)+";return planBudgetOverview")();
+ const helper=s.match(/const paymentGeneratedPlan=[^\n]+/)[0];
+ const overview=new Function(helper+"\n"+s.slice(start,end)+";return planBudgetOverview")();
  const cats=[{id:"income",kind:"INCOME"},{id:"expense",kind:"EXPENSE"},{id:"asset",kind:"SAVING"},{id:"debt",kind:"OBLIGATION"},{id:"investment",kind:"INVESTMENT"}];
  const details=[{category_id:"income",planned_amount:2000000},{category_id:"expense",planned_amount:300000},{category_id:"asset",planned_amount:400000},{category_id:"debt",planned_amount:500000},{category_id:"investment",planned_amount:100000}];
  assert.deepEqual(overview(details,cats,{carry_amount:100000}),{available:2100000,allocated:1300000,remaining:800000});
