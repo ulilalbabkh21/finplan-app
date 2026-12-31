@@ -8,7 +8,7 @@ const inputs = `SELECT p.id AS plan_id,p.status,p.carry_amount,d.id AS detail_id
   WHERE p.user_id=? AND p.year=? AND p.month=? ORDER BY d.id`;
 const rules = `SELECT r.id,r.category_id,r.mode,r.value,c.name,c.active FROM m_allocation_rule r
   JOIN m_category c ON c.user_id=r.user_id AND c.id=r.category_id
-  WHERE r.user_id=? AND r.active=1 ORDER BY r.id`;
+  WHERE r.user_id=? AND r.active=1 AND c.kind='EXPENSE' ORDER BY r.id`;
 const snapshot = (sql) =>
   "SELECT json_group_array(json_object(" +
   (sql === inputs
@@ -61,7 +61,7 @@ export async function allocation(request, db, uid, route) {
     const result = await db
       .prepare(
         `INSERT INTO m_allocation_rule(id,user_id,category_id,mode,value,created_by,changed_by)
-      SELECT ?,?,?,?,?,?,? FROM m_category c WHERE c.id=? AND c.user_id=? AND c.active=1 AND c.kind!='INCOME'
+      SELECT ?,?,?,?,?,?,? FROM m_category c WHERE c.id=? AND c.user_id=? AND c.active=1 AND c.kind='EXPENSE'
       AND NOT EXISTS(SELECT 1 FROM m_allocation_rule WHERE user_id=c.user_id AND category_id=c.id AND active=1)`,
       )
       .bind(

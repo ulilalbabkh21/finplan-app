@@ -552,7 +552,9 @@ test("integrated investment installment uses mapped portfolio, reuses budget, pr
  const bank=await create("accounts",{name:"QA Bank",kind:"BANK",opening_balance:5000000});
  const debt=await create("obligations",{name:"Cicilan Emas",kind:"DEBT",principal:3000000,installment_amount:1000000,tenor:3,due_date:"2026-12-10",opening_paid_installments:0,portfolio_id:asset});
  const pid=await create("plans",{year:2026,month:12});
- const detail=await create("plan-details",{plan_id:pid,category_id:cat,planned_amount:1200000});
+ assert.equal((await post("plan-details",{plan_id:pid,category_id:cat,planned_amount:1200000})).status,409);
+ const allocation=await post("asset-allocation",{period:"2026-12",total:1200000,rows:[{portfolio_id:asset,mode:"MANUAL",value:1200000}],expected:[{category_id:cat,amount:null}]});assert.equal(allocation.status,200,await allocation.clone().text());
+ const detail=(await read("plan-details?period=2026-12"))[0].id;
  const body={obligation_id:debt,category_id:cat,account_id:bank,transaction_date:"2026-12-10",amount:1000000,idempotency_key:crypto.randomUUID()};
  assert.equal((await post("debt-pay",{...body,category_id:wrong})).status,409);
  assert.equal((await read("transactions?period=2026-12")).length,0);
@@ -1124,4 +1126,18 @@ test("source-menu payments reuse legacy budgets, reject wrong categories and pre
  }
  assert.equal((await post("plan-details",{plan_id:p,category_id:card,planned_amount:500})).status,409);
  assert.equal((await post("plan-details",{plan_id:p,category_id:expense,planned_amount:500})).status,201);
+});
+
+
+test("ordinary debt uses configured Pinjaman and All reports include older and future recorded months",async()=>{
+ const call=fixture(),u={name:"Source Filter QA",email:"source-filter@example.invalid",password:"finplan-test-pass"};assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0],post=(r,b)=>call(r,b,cookie),read=async r=>(await (await call(r,null,cookie)).json()).data;
+ const create=async(r,b)=>{const x=await post(r,b);assert.equal(x.status,201,await x.clone().text());return (await x.json()).id;};
+ const parent=await create("categories",{name:"Kewajiban QA",kind:"OBLIGATION"}),loan=await create("categories",{name:"Pinjaman",kind:"OBLIGATION",parent_id:parent}),other=await create("categories",{name:"Hutang",kind:"OBLIGATION",parent_id:parent});
+ const bank=await create("accounts",{name:"QA Bank",kind:"BANK"}),debt=await create("obligations",{name:"Pinjaman QA",kind:"DEBT",principal:3000});
+ const pay={obligation_id:debt,category_id:loan,account_id:bank,transaction_date:"2026-12-10",amount:1000,idempotency_key:crypto.randomUUID()};
+ assert.equal((await post("debt-pay",{...pay,category_id:other})).status,409);assert.equal((await post("debt-pay",pay)).status,201);
+ assert.equal((await post("debt-pay",{...pay,transaction_date:"2027-01-10",idempotency_key:crypto.randomUUID()})).status,201);
+ const a=await read("report-data?period=2026-12&scope=all");assert.equal(a.scope,"ALL");assert.equal(a.period,"2027-01");assert.equal(a.flows.filter(x=>x.kind==="DEBT_PAYMENT").reduce((n,x)=>n+x.amount,0),2000);
+ assert.ok((await read("report-data?period=2026-12")).flows.every(x=>x.period<="2026-12"));
 });

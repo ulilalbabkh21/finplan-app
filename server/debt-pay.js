@@ -31,6 +31,7 @@ export async function debtPay({request,env,uid,json,card=false}){
   o.account_id?q("SELECT id,portfolio_category_id FROM m_account WHERE user_id=? AND id=? AND kind='INVESTMENT' AND active=1 AND portfolio_type IS NOT NULL",uid,o.account_id).first():Promise.resolve(null),
   q("SELECT id,status FROM t_monthly_plan WHERE user_id=? AND year=? AND month=?",uid,year,month).first()
  ]);
+ if(!card&&!o.account_id){const loan=await q("SELECT c.id FROM m_category c JOIN m_category p ON p.user_id=c.user_id AND p.id=c.parent_id WHERE c.user_id=? AND c.active=1 AND p.active=1 AND c.kind=\'OBLIGATION\' AND lower(trim(c.name))=\'pinjaman\' AND NOT EXISTS(SELECT 1 FROM m_category z WHERE z.user_id=c.user_id AND z.parent_id=c.id AND z.active=1) LIMIT 1",uid).first();if(loan&&b.category_id!==loan.id)return json({error:"Pembayaran hutang wajib menggunakan kategori Pinjaman."},409);}
  if(!bank)return json({error:"Bank tujuan tidak aktif atau tidak ditemukan."},409);
  if(!cat||!paymentCategoryAllowed(cat.name,obligationKind)||o.account_id&&(!asset||asset.portfolio_category_id!==cat.id||!["SAVING","INVESTMENT"].includes(cat.kind))||!o.account_id&&cat.kind!=="OBLIGATION")return json({error:"Pilih subkategori kewajiban aktif. Cicilan investasi wajib mengikuti subkategori portofolionya."},409);
  if(plan?.status==="CLOSED")return json({error:"Rencana Bulanan periode pembayaran sudah ditutup."},409);

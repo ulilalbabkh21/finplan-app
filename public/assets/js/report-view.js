@@ -26,6 +26,16 @@ export function reportModel(data){
   const asset=sum(assets,"balance"),debt=sum(debts,"remaining");
   return {period:p,asset,debt,net:asset-debt,assets,liabilities:debts,receivables};
  };
+ const allTrend=[];
+ if(data.scope==="ALL"){
+  const earlier=new Set([...data.moves,...data.payments,...data.flows].map(x=>x.period).concat(data.plans.map(periodOf)).filter(p=>/^\d{4}-\d{2}$/.test(p)&&p<periods[0]));
+  for(const p of [...earlier])earlier.add(p.slice(0,4)+"-12");
+  for(const p of [...earlier].sort()){
+   for(const x of data.moves.filter(x=>x.period===p))add(accountMoves,x.account_id,x.delta);
+   for(const x of data.payments.filter(x=>x.period===p))add(paid,x.obligation_id+":"+x.installment_no,x.amount);
+   if(p.endsWith("-12"))allTrend.push(snapshot(p));
+  }
+ }
  const initial=snapshot((year-2)+"-12");
  for(const p of periods){
   for(const x of data.moves.filter(x=>x.period===p))add(accountMoves,x.account_id,x.delta);
@@ -43,9 +53,12 @@ export function reportModel(data){
  const yearly=y=>totals(data.plans.filter(x=>x.year===y),data.flows.filter(x=>x.period.startsWith(y+"-")),data.dist.filter(x=>x.year===y),sum((data.carries||[]).filter(x=>x.year===y&&x.month===1),"carry_amount"));
  const monthly=periods.slice(12).map(p=>({...by(p),...snapshots.get(p)}));
  const prior=selectedMonth===1?(year-1)+"-12":year+"-"+String(selectedMonth-1).padStart(2,"0");
+ const firstCarry=(data.carries||[]).slice().sort((a,b)=>a.year-b.year||a.month-b.month)[0]?.carry_amount||0;
+ const all=totals(data.plans,data.flows,data.dist,firstCarry);
  const current=by(period),annual=yearly(year),previous=by(prior),previousYear=yearly(year-1),now=snapshots.get(period),before=snapshots.get(prior),close=snapshots.get(year+"-12"),open=snapshots.get((year-1)+"-12")||initial;
  const newOpening=sum(data.accounts.filter(a=>(a.effective_date||a.created_on||"").slice(0,4)===String(year)),"opening_balance");
- return {year,period,current,annual,previous,previousYear,now,before,close,open,monthly,newOpening,recentMonths:periods.slice(12+selectedMonth-6,12+selectedMonth).map(p=>({...by(p),...snapshots.get(p)})),assetGrowth:change(now.asset,before.asset),debtReduction:before.debt>0?(before.debt-now.debt)/before.debt*100:null,incomeGrowth:change(current.income,previous.income),yearGrowth:change(annual.income,previousYear.income)};
+ if(data.scope==="ALL"){const prevClose=snapshots.get((year-1)+"-12");if(prevClose)allTrend.push(prevClose);allTrend.push(now);}
+ return {year,period,current,annual,all,allTrend,previous,previousYear,now,before,close,open,monthly,newOpening,recentMonths:periods.slice(12+selectedMonth-6,12+selectedMonth).map(p=>({...by(p),...snapshots.get(p)})),assetGrowth:change(now.asset,before.asset),debtReduction:before.debt>0?(before.debt-now.debt)/before.debt*100:null,incomeGrowth:change(current.income,previous.income),yearGrowth:change(annual.income,previousYear.income)};
 }
 export function makeWorkbook(sheets){
  const encoder=new TextEncoder(),enc=s=>encoder.encode(s),xml=s=>String(s??"").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");

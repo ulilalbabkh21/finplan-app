@@ -12,7 +12,7 @@ export async function allocationPanel({
 }) {
   const endpoint = "allocation-preview?period=" + encodeURIComponent(period);
   const { rows: rules, available, issue } = await api(endpoint);
-  const categories = cats.filter((c) => c.active && c.kind !== "INCOME");
+  const categories = cats.filter((c) => c.active && c.kind === "EXPENSE");
   const add = () =>
     dialog(
       "Tambah aturan",

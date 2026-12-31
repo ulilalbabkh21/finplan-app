@@ -1,15 +1,15 @@
-import {paymentCategoryAllowed,dedicatedPaymentCategory} from './payment-category.js?v=20261231-payment-source';
+import {paymentCategoryAllowed,dedicatedPaymentCategory} from './payment-category.js?v=20261231-source-filter-v2';
 import {readReportForPeriod} from './report-cache.js?v=20261130-performance-v1';
 import {descriptions,displayDate,displayStamp,uiMessage,dialogAction,allocationColors,categoricalColors,brandCopy} from "./ui-standard.js?v=20261130-ui-v1";
 import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-ui-v1";
-import {renderDashboard} from "./dashboard-view.js?v=20261130-ui-v1";
+import {renderDashboard} from "./dashboard-view.js?v=20261231-source-filter-v2";
 let dashboardVisible=true;
 import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261203-verify-gate";
 import { mountRecovery } from "./recovery.js?v=20261203-verify-gate";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js?v=20261130-ui-v1";
-import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261231-payment-source";
-import { allocationPanel } from "./planning-tools.js?v=20261130-ui-v1";
-import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261130-reconcile-v2";
+import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261231-source-filter-v2";
+import { allocationPanel } from "./planning-tools.js?v=20261231-source-filter-v2";
+import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261231-source-filter-v2";
 import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261203-verify-gate";
 import { esc, field, select } from "./demo-store.js";
 installNotifications();
@@ -54,12 +54,14 @@ const PERIOD_KEY="finplan.selectedPeriod";
 const validPeriod=p=>typeof p==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(p)&&Number(p.slice(0,4))>=1900;
 function currentPeriod(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Jakarta",year:"numeric",month:"2-digit"}).format(new Date());}
 function loadPeriod(){try{const saved=sessionStorage.getItem(PERIOD_KEY);if(validPeriod(saved))return saved;}catch{}return currentPeriod();}
-let period=loadPeriod(),seq=0;
+let period=loadPeriod(),seq=0,dashboardScope="ALL";
+const sourceKind=k=>["OBLIGATION","SAVING","INVESTMENT"].includes(k);
+function stepPeriod(p,delta,yearly=false){const [y,m]=p.split("-").map(Number),i=y*12+m-1+delta*(yearly?12:1);return Math.floor(i/12)+"-"+String(i%12+1).padStart(2,"0");}
 let currentSettings=null;
 function displayMaintenance(message){clearReadCache();++seq;finishPending();delete root.dataset.renderedKey;maintenancePage(root,message,show,login,esc,icon);}
 
 function setPeriod(value){if(!validPeriod(value))return;if(value!==period){historyPage=0;assetHistoryPage=0;}period=value;try{sessionStorage.setItem(PERIOD_KEY,value);}catch{}}
-function resetPeriod(){period=currentPeriod();try{sessionStorage.removeItem(PERIOD_KEY);}catch{}}
+function resetPeriod(){dashboardScope="ALL";period=currentPeriod();try{sessionStorage.removeItem(PERIOD_KEY);}catch{}}
 let debtTab="ALL",cardTab="ALL",assetTab="ALL",assetFilter="ACTIVE",assetVisible=true;
 let bankFilter="ALL",bankSort="DESC",distVisible=true;
 let reportTab="MONTH",reportVisible=true,incomeVisible=true;
@@ -79,7 +81,7 @@ Object.assign(paths,{filter:'<path d="M3 5h18l-7 8v5l-4 2v-7z"/>',sort:'<path d=
 const monthNames=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const monthLabelFor=p=>new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(p+"-01T00:00:00Z"));
 
-function pickPeriod(){
+function pickPeriod(yearly=false){
  const d=document.createElement("dialog");d.className="period-dialog";let y=Number(period.slice(0,4)),m=Number(period.slice(5));
  const draw=()=>{d.innerHTML='<h2>Pilih periode</h2><div class="period-year"><button type="button" data-prev aria-label="Tahun sebelumnya">'+icon("back")+'</button><input aria-label="Tahun" type="number" min="1900" max="9999" value="'+y+'"><button type="button" data-next aria-label="Tahun berikutnya">'+icon("chevron")+'</button></div><div class="period-grid">'+monthNames.map((n,i)=>'<button type="button" data-month="'+(i+1)+'" aria-pressed="'+(m===i+1)+'">'+n+'</button>').join("")+'</div><div class="period-footer"><button type="button" data-now>Bulan ini</button><button type="button" data-apply>Terapkan</button></div><button type="button" data-close>Batal</button>';
  const input=d.querySelector("input");const sync=()=>{if(!input.validity.valid||!input.value){showFieldError(input,"Masukkan tahun antara 1900 dan 9999.");return false}y=Number(input.value);return true};
@@ -87,7 +89,8 @@ function pickPeriod(){
  d.querySelector("[data-next]").onclick=()=>{if(sync()){y=Math.min(9999,y+1);draw()}};
  d.querySelectorAll("[data-month]").forEach(b=>b.onclick=()=>{if(sync()){m=Number(b.dataset.month);draw()}});
  d.querySelector("[data-now]").onclick=()=>{const p=currentPeriod();y=Number(p.slice(0,4));m=Number(p.slice(5));draw()};
- d.querySelector("[data-apply]").onclick=()=>{if(sync()){setPeriod(String(y)+"-"+String(m).padStart(2,"0"));d.close();show()}};
+ if(yearly)d.querySelector(".period-grid").hidden=true;
+ d.querySelector("[data-apply]").onclick=()=>{if(sync()){setPeriod(String(y)+"-"+String(yearly?12:m).padStart(2,"0"));d.close();show()}};
  d.querySelector("[data-close]").onclick=()=>d.close();};
  d.onclose=()=>d.remove();document.body.append(d);draw();d.showModal();
 }
@@ -273,7 +276,7 @@ function pageShell(id,detailBankId,content){
       nav +
       '</nav><main class="content"><div class="dash module" data-module="' + id + '"><header><div><h1>' +
       (detailBankId ? "Detail Distribusi Dana" : id === "dashboard" ? "Beranda" : id === "reports" ? "Laporan Keuangan" : routes.find((x) => x[0] === id)[1]) +
-      '</h1><p class="muted">'+esc(descriptions[id]||"Atur keuanganmu sesuai kebutuhan.")+'</p></div>'+(!["master","accounts","portfolios","settings"].includes(id)?'<button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(monthLabelFor(period))+'</span>'+icon("chevron")+'</button>':"")+'</header>' +
+      '</h1><p class="muted">'+esc(descriptions[id]||"Atur keuanganmu sesuai kebutuhan.")+'</p></div>'+(!["master","accounts","portfolios","settings"].includes(id)?'<div class="period-controls" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">'+(id==="dashboard"?'<select id="dashboard-scope" aria-label="Jenis periode Beranda">'+[["ALL","All"],["YEAR","Tahunan"],["MONTH","Bulanan"]].map(([v,l])=>'<option value="'+v+'" '+(dashboardScope===v?'selected':'')+'>'+l+'</option>').join("")+'</select>':"")+((id==="dashboard"&&dashboardScope==="ALL")?"":'<button type="button" class="standard-icon" id="period-prev" aria-label="Periode sebelumnya" '+(detailBankId?"disabled":"")+'>&lt;</button><button type="button" class="period period-trigger" id="period" aria-label="Pilih periode">'+icon("calendar")+'<span>'+esc(id==="dashboard"&&dashboardScope==="YEAR"||id==="reports"&&reportTab==="YEAR"?period.slice(0,4):monthLabelFor(period))+'</span></button><button type="button" class="standard-icon" id="period-next" aria-label="Periode berikutnya" '+(detailBankId?"disabled":"")+'>&gt;</button>')+'</div>':"")+'</header>' +
       content +
       '</div></main><div class="menu-overlay" id="menu-overlay" hidden></div><div class="menu-sheet" id="menu-sheet" role="dialog" aria-label="Menu utama" hidden><div class="menu-sheet-heading"><strong>Menu utama</strong><button type="button" id="menu-close" aria-label="Tutup menu">'+icon("close")+'</button></div>' + nav + '</div><div class="mobile-nav" aria-label="Navigasi utama">'+bottom+'<button type="button" id="menu-toggle" aria-label="Buka menu lainnya" aria-controls="menu-sheet" aria-expanded="false" '+(!bottomIds.has(activeMenu)?'aria-current="page"':'')+'>'+icon("menuGrid")+'<span>Menu</span></button></div></div>';
 
@@ -326,13 +329,13 @@ async function show() {
       login();
       return;
     }
-    const renderKey=id+"|"+period+"|"+(detailBankId||"");
+    const renderKey=id+"|"+period+"|"+(detailBankId||"")+"|"+(id==="dashboard"?dashboardScope:"");
     beginPending(id,detailBankId,renderKey);
     const settings=await loadSettings(id==="settings");
     if(ticket!==seq)return;
     if(currentSettings?.profile?.id&&currentSettings.profile.id!==settings.profile.id){login();return;}
     currentSettings=settings;
-    const [cats,reportData] = await Promise.all([["dashboard","settings"].includes(id)?Promise.resolve([]):get("categories"),["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
+    const [cats,reportData] = await Promise.all([["dashboard","settings"].includes(id)?Promise.resolve([]):get("categories"),id==="dashboard"&&dashboardScope==="ALL"?cachedRead("report-all:"+settings.profile.id,10000,()=>api("report-data?period="+encodeURIComponent(currentPeriod())+"&scope=all")):id==="dashboard"&&dashboardScope==="YEAR"?api("report-data?period="+period.slice(0,4)+"-12").then(x=>({...x,scope:"YEAR"})):["dashboard","reports"].includes(id)?get("report-data"):Promise.resolve(null)]);
     if (ticket !== seq) return;
     currentSettings=settings;applyTheme(settings.preferences.theme);
     const actions = {};
@@ -376,9 +379,10 @@ async function show() {
     };
     async function integratedDebtPay(o,positions,selected){
       const accounts=(await get("accounts")).filter(a=>a.active&&["BANK","CASH","SAVING","INVESTMENT"].includes(a.kind));
-      const choices=cats.filter(c=>c.active&&c.parent_id&&!cats.some(z=>z.active&&z.parent_id===c.id)&&cats.some(p=>p.id===c.parent_id&&p.active)&&(o.account_id?c.id===o.portfolio_category_id&&["SAVING","INVESTMENT"].includes(c.kind):c.kind==="OBLIGATION"&&paymentCategoryAllowed(c.name,o.kind)));
+      let choices=cats.filter(c=>c.active&&c.parent_id&&!cats.some(z=>z.active&&z.parent_id===c.id)&&cats.some(p=>p.id===c.parent_id&&p.active)&&(o.account_id?c.id===o.portfolio_category_id&&["SAVING","INVESTMENT"].includes(c.kind):c.kind==="OBLIGATION"&&paymentCategoryAllowed(c.name,o.kind)));
+      if(o.kind==="DEBT"&&!o.account_id){const loan=choices.filter(c=>c.name.trim().toLowerCase()==="pinjaman");if(loan.length)choices=loan;}
       if(!choices.length||!accounts.length){const d=dialog("Lengkapi Master Data",'<p>'+(!choices.length?"Tambahkan subkategori kewajiban aktif atau hubungkan portofolio ke subkategori.":"Tambahkan rekening tujuan aktif.")+'</p><p><a href="'+(!choices.length?'#master':'#accounts')+'">Buka Master Data</a></p>',async()=>{});d.querySelector(".actions button:not([type])").remove();d.querySelector("[data-cancel]").textContent="Tutup";d.querySelector("a").onclick=()=>d.close();return d;}
-      const preferred=selected?.category_id||positions.find(x=>x.obligation_id===o.id)?.category_id||o.portfolio_category_id||choices.find(c=>c.name.toLowerCase()===o.name.toLowerCase())?.id||(o.kind==="CREDIT_CARD"?choices.find(c=>dedicatedPaymentCategory(c.name,o.kind))?.id:null);
+      const preferred=choices.length===1?choices[0].id:selected?.category_id||positions.find(x=>x.obligation_id===o.id)?.category_id||o.portfolio_category_id||choices.find(c=>c.name.toLowerCase()===o.name.toLowerCase())?.id||(o.kind==="CREDIT_CARD"?choices.find(c=>dedicatedPaymentCategory(c.name,o.kind))?.id:null);
       const next=debtNextDate(o),[y,m]=period.split("-").map(Number),day=Math.min(Number(next?.slice(8,10)||o.due_date?.slice(8,10)||1),new Date(Date.UTC(y,m,0)).getUTCDate());
       const initialDate=period+"-"+String(day).padStart(2,"0"),left=remainingDebt(o);
       const d=dialog("Bayar · "+o.name,
@@ -787,7 +791,7 @@ async function show() {
           const list=entries.filter(c=>c.active||ds.some(d=>d.category_id===c.id)).map(c=>{
             const existing=ds.filter(d=>d.category_id===c.id);
             const add=()=>planBudgetDialog(c,null);
-            const sourceOnly=c.kind==="OBLIGATION";
+            const sourceOnly=sourceKind(c.kind);
             const controls=x=>!sourceOnly&&p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x))+(p.status==="DRAFT"?action("dd"+x.id,"Hapus",()=>del("plan-details",x)):""):"";
             const realized=x=>sourceOnly?'<small>Realisasi: '+rp(actual(x))+'</small>':"";
             const label=x=>planningObligations.find(o=>o.id===x.obligation_id)?.name||(x.obligation_id?"Kewajiban":"Anggaran umum");
@@ -795,9 +799,9 @@ async function show() {
               const total=existing.reduce((n,x)=>n+x.planned_amount,0);
               return '<details class="plan-subgroup" data-plan-expand="sub-'+esc(c.id)+'"><summary><div><strong>'+esc(c.name)+'</strong><small>'+existing.length+' pos anggaran</small></div><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</summary><div class="plan-subgroup-body">'+existing.map(x=>'<div class="plan-line"><div><strong>'+esc(label(x))+'</strong><small>'+planStatus([x])+'</small>'+portfolioBreakdown(x)+realized(x)+'</div><div class="plan-values"><div><strong>'+amountView(x.planned_amount)+'</strong><div class="plan-actions">'+controls(x)+'</div></div></div></div>').join("")+'</div></details>';
             }
-            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+planStatus(existing)+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+amountView(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+realized(x)+'<div class="plan-actions">'+controls(x)+'</div></div>').join(""):'<strong>'+amountView(0)+'</strong>'+(sourceOnly?'<small>Bayar dari menu terkait</small>':p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
+            return '<div class="plan-line"><div><strong>'+esc(c.name)+'</strong><small>'+(!c.active?'Nonaktif · ':'')+planStatus(existing)+'</small></div><div class="plan-values">'+(existing.length?existing.map(x=>'<div><strong>'+amountView(x.planned_amount)+'</strong>'+portfolioBreakdown(x)+realized(x)+'<div class="plan-actions">'+controls(x)+'</div></div>').join(""):'<strong>'+amountView(0)+'</strong>'+(sourceOnly?'<small>'+(c.kind==="OBLIGATION"?"Bayar dari menu terkait":"Isi dari Tabungan &amp; Investasi")+'</small>':p.status!=="CLOSED"&&c.active?action("add-"+c.id,"+ Isi",add):""))+'</div></div>';
           }).join("");
-          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)<small>'+planStatus([x])+'</small></div><div>'+amountView(x.planned_amount)+(parent.kind!=="OBLIGATION"&&p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
+          const legacy=entries!==children?"":children.length?ds.filter(d=>d.category_id===parent.id).map(x=>'<div class="plan-line"><div>'+esc(parent.name)+' (pos induk)<small>'+planStatus([x])+'</small></div><div>'+amountView(x.planned_amount)+(!sourceKind(parent.kind)&&p.status!=="CLOSED"?action("d"+x.id,"Ubah",()=>detailEdit(x)):"")+'</div></div>').join(""):"";
           return '<details class="category-group plan-group" data-plan-expand="cat-'+esc(parent.id)+'"><summary><div><strong>'+esc(parent.name)+'</strong><small>'+ds.length+' pos anggaran</small>'+distributionWarning(ds)+'</div><div class="plan-group-total"><strong>'+amountView(total)+'</strong>'+icon("chevron")+'</div></summary><div class="category-body">'+list+legacy+'</div></details>';
         });
         content=p?panel("Anggaran per kategori",'<p class="muted">Isi anggaran kategori umum. Kewajiban dan realisasinya otomatis berasal dari menu pembayaran.</p><div class="category-list">'+groups.join("")+'</div>'):panel("Mulai perencanaan",'<p>Buat periode '+esc(monthLabelFor(period))+' untuk mulai mengisi anggaran dari Master Data.</p>'+action("plan","Buat periode",()=>dialog("Buat periode","<p>"+esc(monthLabelFor(period))+"</p>",()=>api("plans","POST",{year:Number(period.slice(0,4)),month:Number(period.slice(5))}))));
@@ -810,7 +814,7 @@ async function show() {
       if (id === "allocation") {
         const moveOptions = details
           .filter(
-            (d) => cats.find((c) => c.id === d.category_id)?.kind !== "INCOME",
+            (d) => cats.find((c) => c.id === d.category_id)?.kind === "EXPENSE",
           )
           .map((d) => ({ id: d.id, name: catName(d.category_id) }));
         content = panel(
@@ -1139,7 +1143,10 @@ async function show() {
       button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();const visible=incomeVisible=!incomeVisible;button.setAttribute("aria-pressed",String(visible));const label=visible?"Sembunyikan nominal pemasukan dan dana tersedia":"Tampilkan nominal pemasukan dan dana tersedia";button.setAttribute("aria-label",label);button.title=label;button.innerHTML=icon(visible?"eye":"eyeOff");button.closest('[data-module="planning"]').querySelectorAll("[data-income-amount]").forEach(el=>{el.textContent=visible?el.dataset.incomeAmount:"Rp ••••••";});});
     });
 
-    const periodButton=root.querySelector("#period");if(periodButton)periodButton.onclick=detailBankId?()=>{location.hash=detailFrom;}:pickPeriod;
+    const yearly=id==="dashboard"&&dashboardScope==="YEAR"||id==="reports"&&reportTab==="YEAR";
+    const periodButton=root.querySelector("#period");if(periodButton)periodButton.onclick=detailBankId?()=>{location.hash=detailFrom;}:()=>pickPeriod(yearly);
+    for(const [key,delta] of [["#period-prev",-1],["#period-next",1]]){const el=root.querySelector(key);if(el&&!detailBankId)el.onclick=()=>{const next=stepPeriod(period,delta,yearly);if(validPeriod(next)){setPeriod(next);show();}};}
+    const scopeControl=root.querySelector("#dashboard-scope");if(scopeControl)scopeControl.onchange=()=>{dashboardScope=scopeControl.value;show();};
     if(detailBankId){root.querySelector("#period").disabled=true;root.querySelector("#period").title="Ubah periode melalui halaman ringkasan";}
     bindMobileMenu();
     root
