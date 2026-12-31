@@ -1158,3 +1158,15 @@ test("simplified card form payload creates full and installment bills without bo
  }
  assert.equal((await call("obligations",{...base,tenor:3,installment_amount:0},cookie)).status,400);
 });
+
+test("card period filter excludes future and previously settled bills, preserves overdue and current payments",()=>{
+ const s=readFileSync("public/assets/js/app.js","utf8");
+ const rule=s.match(/const cardInPeriod=o=>[^\n]+/)[0];
+ const filter=new Function("period","remainingDebt",rule+";return cardInPeriod")("2027-01",o=>Math.max(0,o.principal-o.paid_amount));
+ const bill={principal:1000,paid_amount:0,paid_amount_month:0,due_date:"2027-01-10"};
+ assert.equal(filter(bill),true);
+ assert.equal(filter({...bill,due_date:"2027-02-10"}),false);
+ assert.equal(filter({...bill,due_date:"2026-12-10",paid_amount:1000}),false);
+ assert.equal(filter({...bill,due_date:"2026-12-10",paid_amount:500}),true);
+ assert.equal(filter({...bill,paid_amount:1000,paid_amount_month:1000}),true);
+});
