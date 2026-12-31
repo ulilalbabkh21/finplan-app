@@ -387,6 +387,11 @@ export async function onRequest({request,env,params}){
  }
  await db.batch(writes);
  }
+ else if(method==='PATCH'&&b.kind==='CREDIT_CARD'&&Number.isSafeInteger(b.expected_principal)&&b.expected_principal>0&&b.expected_principal!==b.principal){
+ if(tenor!==null||installment!==null||opening!==0)return json({error:'Nominal tagihan cicilan terkunci.'},409);
+ const r=await db.prepare("UPDATE t_obligation SET principal=?,name=?,due_date=?,notes=COALESCE(?,notes),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind='CREDIT_CARD' AND status='ACTIVE' AND principal=? AND installment_amount IS NULL AND tenor IS NULL AND opening_paid_installments=0 AND start_date IS ? AND NOT EXISTS(SELECT 1 FROM t_transaction t WHERE t.user_id=t_obligation.user_id AND t.obligation_id=t_obligation.id) AND NOT EXISTS(SELECT 1 FROM t_monthly_plan_detail d WHERE d.user_id=t_obligation.user_id AND d.obligation_id=t_obligation.id) AND NOT EXISTS(SELECT 1 FROM t_obligation_split s WHERE s.user_id=t_obligation.user_id AND (s.obligation_id=t_obligation.id OR s.receivable_id=t_obligation.id))").bind(b.principal,b.name.trim(),b.due_date??null,notes,uid,uid,key,b.expected_principal,b.start_date??null).run();
+ if(!r.meta.changes)return json({error:'Nominal tagihan berubah atau telah memiliki riwayat pembayaran, anggaran, atau pembagian. Muat ulang.'},409);
+ }
  else {const r=await db.prepare("UPDATE t_obligation SET name=?,due_date=?,notes=COALESCE(?,notes),changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=? AND kind=? AND principal=? AND installment_amount IS ? AND tenor IS ? AND opening_paid_installments=? AND start_date IS ?").bind(b.name.trim(),b.due_date??null,notes,uid,uid,key,b.kind,b.principal,installment,tenor,opening,b.start_date??null).run();if(!r.meta.changes)return json({error:'Missing or structural change prohibited'},409);}
  return json({id:key},method==='POST'?201:200);
  }
