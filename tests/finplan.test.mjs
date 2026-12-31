@@ -1170,3 +1170,14 @@ test("card period filter excludes future and previously settled bills, preserves
  assert.equal(filter({...bill,due_date:"2026-12-10",paid_amount:500}),true);
  assert.equal(filter({...bill,paid_amount:1000,paid_amount_month:1000}),true);
 });
+
+test("debt period retains settled loans only in payment period and carries open loans",()=>{
+ const s=readFileSync("public/assets/js/app.js","utf8");
+ const rule=s.match(/const debtInPeriod=o=>[^\n]+/)[0];
+ const filter=new Function("remainingDebt",rule+";return debtInPeriod")(o=>Math.max(0,o.principal-o.paid_amount));
+ const loan={principal:1000,paid_amount:500,paid_amount_month:0,asOfActive:true};
+ assert.equal(filter(loan),true);
+ assert.equal(filter({...loan,asOfActive:false}),false);
+ assert.equal(filter({...loan,paid_amount:1000}),false);
+ assert.equal(filter({...loan,paid_amount:1000,paid_amount_month:500}),true);
+});
