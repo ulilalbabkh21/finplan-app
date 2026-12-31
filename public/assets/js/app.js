@@ -171,7 +171,7 @@ const heroCard=(label,value,note,tone)=>'<section class="panel editorial-hero '+
 const opt = (arr) => arr.map((x) => ({ id: x.id, name: x.name }));
 const kinds = (arr) => arr.map((x) => ({ id: x, name: x }));
 // Same available-minus-allocated calculation as the monthly plan; clamp only the calculator input.
-const paymentGeneratedPlan=d=>!!d.obligation_id&&['Histori KPR · realisasi pembayaran tercatat','Cicilan KPR · otomatis dari pembayaran'].includes(d.notes);
+const paymentGeneratedPlan=d=>!!d.obligation_id&&d.notes==='Histori KPR · realisasi pembayaran tercatat';
 function planBudgetOverview(details,categories,plan){
   details=details.filter(d=>!paymentGeneratedPlan(d));
   const incomeIds=new Set(categories.filter(c=>c.kind==="INCOME").map(c=>c.id));
