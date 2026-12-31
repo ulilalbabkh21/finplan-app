@@ -692,7 +692,7 @@ async function show() {
         const autoFull=canSync&&current[0].amount===old;
         const bankSection=c.kind==="INCOME"?"":'<section class="plan-bank-box"><div class="plan-bank-heading"><strong>Distribusi ke rekening</strong><small>Bank, tabungan, atau rekening tujuan lainnya</small></div>'+
           (editExisting?'<p class="muted">Rekening dan nominal yang sudah tersimpan dapat diubah selama belum ditransfer. Transfer yang sudah dikonfirmasi tetap terkunci.</p>':'')+
-          (validAccounts.length||current.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(editExisting?'checked disabled':accountDefault&&!x?'checked':'')+'> '+(editExisting?'Rekening tujuan tersimpan':'Tentukan rekening tujuan sekarang')+'</label><div class="plan-bank-controls" '+(editExisting?'':'hidden')+'><div class="plan-bank-rows"></div>'+(validAccounts.length?'<button type="button" data-add-bank>Pecah ke rekening lain</button>':'')+'<div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Jumlah distribusi tidak boleh melebihi anggaran.</small></div>':
+          (validAccounts.length||current.length?'<label class="plan-bank-enable"><input type="checkbox" name="assign_account" '+(editExisting?'checked disabled':accountDefault&&!x?'checked':'')+'> '+(editExisting?'Rekening tujuan tersimpan':'Tentukan rekening tujuan sekarang')+'</label><div class="plan-bank-controls" '+(editExisting?'':'hidden')+'><div class="plan-bank-rows"></div>'+(validAccounts.length?'<button type="button" data-add-bank>+ Tambah rekening</button>':'')+'<div class="split plan-bank-remainder"><small>Belum didistribusikan</small><strong data-bank-remainder>'+rp(Math.max(0,(Number(initial)||0)-committed))+'</strong></div><small>Jumlah distribusi tidak boleh melebihi anggaran.</small></div>':
           '<p class="muted">Belum ada rekening tujuan aktif. Anggaran tetap dapat disimpan.</p>')+'</section>';
         const d=dialog((x?"Ubah rencana ":"Rencana ")+c.name,
           (x?'<p class="muted">Nominal saat ini: '+rp(old)+'</p>':'')+
@@ -702,14 +702,14 @@ async function show() {
             const newAmount=num(v.planned_amount);
             const selected= d.querySelector('[name="assign_account"]')?.checked;
             let portions=[];
-            if(editExisting){const distribution_rows=[...d.querySelectorAll(".plan-bank-row")].map(row=>({id:row.dataset.distributionId||null,account_id:row.querySelector("select").value,amount:Number(moneyRaw(row.querySelector("input").value))}));if(distribution_rows.some(z=>!z.account_id||!Number.isSafeInteger(z.amount)||z.amount<=0)||distribution_rows.reduce((n,z)=>n+z.amount,0)>newAmount)throw Error("Periksa rekening dan nominal distribusi.");const pending=distribution_rows.filter(z=>!current.some(c=>c.id===z.id&&c.transferred_on));if(new Set(pending.map(z=>z.account_id)).size!==pending.length)throw Error("Satu rekening cukup satu alokasi belum transfer. Gabungkan nominalnya.");await api("plan-details/"+savedDetailId,"PATCH",{planned_amount:newAmount,expected_planned_amount:old,distribution_rows,expected_distributions:current.map(z=>({id:z.id,account_id:z.account_id,amount:z.amount,transferred_on:z.transferred_on||null}))});return;}
+            if(editExisting){let distribution_rows=[...d.querySelectorAll(".plan-bank-row")].map(row=>({id:row.dataset.distributionId||null,account_id:row.querySelector("select").value,amount:Number(moneyRaw(row.querySelector("input").value))}));if(distribution_rows.some(z=>!z.account_id||!Number.isSafeInteger(z.amount)||z.amount<=0)||distribution_rows.reduce((n,z)=>n+z.amount,0)>newAmount)throw Error("Periksa rekening dan nominal distribusi.");const locked=distribution_rows.filter(z=>current.some(c=>c.id===z.id&&c.transferred_on));const grouped=new Map();for(const z of distribution_rows.filter(z=>!locked.includes(z))){const prev=grouped.get(z.account_id);if(prev){prev.amount+=z.amount;if(!prev.id&&z.id)prev.id=z.id;}else grouped.set(z.account_id,{...z});}distribution_rows=[...locked,...grouped.values()];await api("plan-details/"+savedDetailId,"PATCH",{planned_amount:newAmount,expected_planned_amount:old,distribution_rows,expected_distributions:current.map(z=>({id:z.id,account_id:z.account_id,amount:z.amount,transferred_on:z.transferred_on||null}))});return;}
             if(selected){
               portions=[...d.querySelectorAll(".plan-bank-row")].map(row=>({
                 account_id:row.querySelector("select").value,
                 amount:Number(moneyRaw(row.querySelector("input").value))
               }));
               if(!portions.length||portions.some(z=>!z.account_id||!Number.isSafeInteger(z.amount)||z.amount<=0))throw Error("Pilih rekening dan isi nominal distribusi yang valid.");
-              if(new Set(portions.map(z=>z.account_id)).size!==portions.length)throw Error("Satu rekening cukup ditambahkan sekali untuk subkategori ini.");
+              const grouped=new Map();for(const z of portions)grouped.set(z.account_id,(grouped.get(z.account_id)||0)+z.amount);portions=Array.from(grouped,([account_id,amount])=>({account_id,amount}));
               if(portions.reduce((n,z)=>n+z.amount,0)+committed>newAmount)throw Error("Total distribusi tidak boleh melebihi anggaran.");
             }
             const payload={plan_id:p.id,category_id:c.id,obligation_id:x?.obligation_id||null,planned_amount:newAmount,distributions:portions,...(x?{expected_planned_amount:old}:{}),...(!selected&&canSync&&(autoFull||d.querySelector('[name="sync_distribution"]')?.checked)?{sync_distribution:{id:current[0].id,amount:current[0].amount}}:{})};
@@ -736,6 +736,7 @@ async function show() {
             label.classList.toggle("negative",rest<0);
           }
         };
+        const syncBudgetFromBanks=()=>{if(!toggle?.checked)return;const fields=[...bankRows.querySelectorAll(".plan-bank-row input")];fields.forEach(i=>i.dataset.autofill="0");const total=fields.reduce((n,i)=>n+(Number(moneyRaw(i.value))||0),editExisting?0:committed);input.value=String(total);formatMoneyInput(input);refresh();};
         const addBank=(first=false,existing=null)=>{
           if(!bankRows)return;
           const row=document.createElement("div");row.className="plan-bank-row";if(existing)row.dataset.distributionId=existing.id;const options=existing&&!validAccounts.some(a=>a.id===existing.account_id)?[...validAccounts,{id:existing.account_id,name:existing.account_name+" (Nonaktif)"}]:validAccounts;
@@ -745,8 +746,8 @@ async function show() {
           if(existing)row.querySelector("select").value=existing.account_id;else if(first&&accountDefault)row.querySelector("select").value=accountDefault;
           mountMoney(row.querySelector("input"));
           row.querySelector("input").dataset.autofill=(first||existing&&autoFull&&!existing.transferred_on)?"1":"0";
-          row.querySelector("input").addEventListener("input",()=>{row.querySelector("input").dataset.autofill="0";refresh();});
-          if(existing?.transferred_on){row.querySelector("select").disabled=true;row.querySelector("input").readOnly=true;row.querySelector("[data-remove-bank]").remove();const status=document.createElement("small");status.textContent="Sudah transfer · terkunci";row.append(status);}else row.querySelector("[data-remove-bank]").onclick=()=>{row.remove();refresh();};
+          row.querySelector("input").addEventListener("input",()=>{row.querySelector("input").dataset.autofill="0";syncBudgetFromBanks();});
+          if(existing?.transferred_on){row.querySelector("select").disabled=true;row.querySelector("input").readOnly=true;row.querySelector("[data-remove-bank]").remove();const status=document.createElement("small");status.textContent="Sudah transfer · terkunci";row.append(status);}else row.querySelector("[data-remove-bank]").onclick=()=>{row.remove();syncBudgetFromBanks();};
           refresh();
         };
         if(toggle){
