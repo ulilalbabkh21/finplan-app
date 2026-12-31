@@ -1141,3 +1141,19 @@ test("ordinary debt uses configured Pinjaman and All reports include older and f
  const a=await read("report-data?period=2026-12&scope=all");assert.equal(a.scope,"ALL");assert.equal(a.period,"2027-01");assert.equal(a.flows.filter(x=>x.kind==="DEBT_PAYMENT").reduce((n,x)=>n+x.amount,0),2000);
  assert.ok((await read("report-data?period=2026-12")).flows.every(x=>x.period<="2026-12"));
 });
+
+test("simplified card form payload creates full and installment bills without booking payment",async()=>{
+ let db;const call=fixture(x=>{db=x}),u={name:"QA Simple Card",email:"simple-card@example.invalid",password:"finplan-test-pass"};
+ assert.equal((await call("auth/register",u)).status,201);
+ const cookie=(await call("auth/login",u)).headers.get("set-cookie").split(";")[0];
+ const base={kind:"CREDIT_CARD",name:"Januari 2027",principal:1000000,start_date:null,due_date:"2027-01-15",notes:"",opening_paid_installments:0,bill_items:[]};
+ for(const data of [{...base,tenor:null,installment_amount:null},{...base,tenor:3,installment_amount:333333,bill_items:[{name:"A",description:"Belanja",amount:1000000}]}]){
+ const res=await call("obligations",data,cookie);assert.equal(res.status,201,await res.clone().text());const {id}=await res.json();
+ const row=db.prepare("SELECT tenor,installment_amount,principal FROM t_obligation WHERE id=?").get(id);
+ assert.equal(row.tenor,data.tenor);assert.equal(row.installment_amount,data.installment_amount);assert.equal(row.principal,data.principal);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM t_transaction WHERE obligation_id=?").get(id).n,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM t_monthly_plan_detail WHERE obligation_id=?").get(id).n,0);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM t_obligation_split WHERE obligation_id=?").get(id).n,data.bill_items.length);
+ }
+ assert.equal((await call("obligations",{...base,tenor:3,installment_amount:0},cookie)).status,400);
+});
