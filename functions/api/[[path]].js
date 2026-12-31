@@ -1,4 +1,5 @@
 import {paymentCategoryAllowed} from '../../public/assets/js/payment-category.js';
+import {distributionAdjustment} from '../../server/distribution-adjustment.js';
 import {editPlanDistribution} from '../../server/plan-distribution-edit.js';
 import {isCarryProtected,carryProtectedMessage} from '../../server/carry-protection.js';
 import {paymentFingerprint} from '../../server/payment-fingerprint.js';
@@ -199,12 +200,18 @@ export async function onRequest({request,env,params}){
  const x=await db.prepare("INSERT INTO m_distribution_default(user_id,category_id,account_id,created_by,changed_by) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM m_category WHERE user_id=? AND id=? AND active=1 AND kind!='INCOME') AND EXISTS(SELECT 1 FROM m_account WHERE user_id=? AND id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')) ON CONFLICT(user_id,category_id) DO UPDATE SET account_id=excluded.account_id,changed_by=excluded.changed_by,changed_on=CURRENT_TIMESTAMP").bind(uid,b.category_id,b.account_id,uid,uid,uid,b.category_id,uid,b.account_id).run();
  return x.meta.changes?json({ok:true}):json({error:'Kategori atau rekening tidak aktif'},409);
  }
+ if(route==='distribution-adjustments'){
+ const period=url.searchParams.get('period');
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
+ const [year,month]=period.split('-').map(Number);
+ return await distributionAdjustment({db:env.DB,uid,request,year,month,json});
+ }
  if(route==='distribution-audit'){
   if(request.method!=='GET')return json({error:'Metode tidak tersedia'},405);
   const period=url.searchParams.get('period');
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
   const [year,month]=period.split('-').map(Number);
-  const result=await env.DB.prepare("SELECT a.id,a.distribution_id,a.account_id,a.amount,a.event,a.previous_transferred_on,a.transferred_on,a.created_on FROM t_fund_transfer_audit a JOIN t_fund_distribution f ON f.id=a.distribution_id AND f.user_id=a.user_id JOIN t_monthly_plan_detail d ON d.id=f.plan_detail_id AND d.user_id=f.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE a.user_id=? AND p.year=? AND p.month=? ORDER BY a.created_on DESC,a.id DESC LIMIT 100").bind(uid,year,month).all();
+  const result=await env.DB.prepare("SELECT a.id,a.distribution_id,a.account_id,a.amount,a.event,a.previous_transferred_on,a.transferred_on,a.created_on,d.id AS plan_detail_id FROM t_fund_transfer_audit a LEFT JOIN t_fund_distribution f ON f.id=a.distribution_id AND f.user_id=a.user_id JOIN t_monthly_plan_detail d ON d.id=COALESCE(f.plan_detail_id,(SELECT j.plan_detail_id FROM t_distribution_adjustment j WHERE j.user_id=a.user_id AND j.distribution_id=a.distribution_id LIMIT 1)) AND d.user_id=a.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE a.user_id=? AND p.year=? AND p.month=? ORDER BY a.created_on DESC,a.id DESC").bind(uid,year,month).all();
   return json({data:result.results});
  }
  if(route==='distributions'||route.startsWith('distributions/')){
@@ -213,7 +220,7 @@ export async function onRequest({request,env,params}){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||''))return json({error:'Periode tidak valid'},400);
  const [year,month]=period.split('-').map(Number);
  const scope="SELECT d.id,d.planned_amount,c.id AS category_id,c.parent_id FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id JOIN m_category c ON c.id=d.category_id AND c.user_id=d.user_id WHERE d.user_id=? AND p.year=? AND p.month=? AND c.kind!='INCOME'";
- if(request.method==='GET'){const result=await db.prepare("SELECT f.id,f.user_id,f.plan_detail_id,f.account_id,f.amount,f.transferred_on,f.created_on,f.created_by,f.changed_on,f.changed_by,a.name AS account_name,a.account_number FROM t_fund_distribution f JOIN m_account a ON a.id=f.account_id AND a.user_id=f.user_id WHERE f.user_id=? AND f.plan_detail_id IN (SELECT id FROM ("+scope+")) ORDER BY f.created_on,f.id").bind(uid,uid,year,month).all();return json({data:result.results});}
+ if(request.method==='GET'){const result=await db.prepare("SELECT f.id,f.user_id,f.plan_detail_id,f.account_id,f.amount,f.transferred_on,f.created_on,f.created_by,f.changed_on,f.changed_by,a.name AS account_name,a.account_number,EXISTS(SELECT 1 FROM t_distribution_adjustment j WHERE j.user_id=f.user_id AND j.distribution_id=f.id) AS adjusted FROM t_fund_distribution f JOIN m_account a ON a.id=f.account_id AND a.user_id=f.user_id WHERE f.user_id=? AND f.plan_detail_id IN (SELECT id FROM ("+scope+")) ORDER BY f.created_on,f.id").bind(uid,uid,year,month).all();return json({data:result.results});}
  const open=" AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=d.user_id WHERE d.id=t_fund_distribution.plan_detail_id AND d.user_id=t_fund_distribution.user_id AND p.status!='CLOSED')";
  if(request.method==='DELETE'&&id){const x=await db.prepare("DELETE FROM t_fund_distribution WHERE user_id=? AND id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open).bind(uid,id,uid,year,month).run();return x.meta.changes?json({ok:true}):json({error:'Distribusi terkunci'},409);}
  const raw=await request.text();if(raw.length>16000)return json({error:'Payload terlalu besar'},413);let b;try{b=JSON.parse(raw)}catch{return json({error:'JSON tidak valid'},400);}
@@ -229,7 +236,7 @@ export async function onRequest({request,env,params}){
  }
  if(request.method==='PATCH'&&id&&id!=='bank'&&id!=='defaults'&&b?.cancel_transfer===true){
   if(typeof b.expected_transferred_on!=='string'||b.expected_transferred_on.length>40||!b.expected_transferred_on.trim())return json({error:'Tanggal konfirmasi tidak valid'},400);
-  const sql="UPDATE t_fund_distribution SET transferred_on=NULL,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on=? AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open+" AND NOT EXISTS(SELECT 1 FROM t_fund_distribution z WHERE z.user_id=t_fund_distribution.user_id AND z.plan_detail_id=t_fund_distribution.plan_detail_id AND z.account_id=t_fund_distribution.account_id AND z.transferred_on IS NULL AND z.id<>t_fund_distribution.id)";
+  const sql="UPDATE t_fund_distribution SET transferred_on=NULL,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE user_id=? AND id=? AND transferred_on=? AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open+" AND NOT EXISTS(SELECT 1 FROM t_fund_distribution z WHERE z.user_id=t_fund_distribution.user_id AND z.plan_detail_id=t_fund_distribution.plan_detail_id AND z.account_id=t_fund_distribution.account_id AND z.transferred_on IS NULL AND z.id<>t_fund_distribution.id) AND NOT EXISTS(SELECT 1 FROM t_distribution_adjustment j WHERE j.user_id=t_fund_distribution.user_id AND j.distribution_id=t_fund_distribution.id)";
   const x=await db.prepare(sql).bind(uid,uid,id,b.expected_transferred_on,uid,year,month).run();
   return x.meta.changes?json({ok:true}):json({error:'Transfer sudah berubah, ada alokasi belum transfer ke rekening yang sama, atau periode terkunci. Periksa rincian terlebih dahulu.'},409);
  }
@@ -561,3 +568,4 @@ export async function onRequest({request,env,params}){
  const result=await env.DB.prepare(q[0]).bind(...q[1]).all();return json({data:result.results});
  }catch(e){return isCarryProtected(e)?json({error:carryProtectedMessage,code:'CARRY_PROTECTED'},409):json({error:'Request failed'},500)}
 }
+
