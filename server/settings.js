@@ -1,3 +1,4 @@
+import {defaultMasterRoute} from './default-master.js';
 const defaults={theme:'LIGHT',start_day:1,previous_amount:true,carry_suggestion:false,remind_planning:true,remind_mortgage:true,remind_debt:true,remind_card:true,avatar:''};
 const themeValues=['LIGHT','DARK','SYSTEM'];
 const boolKeys=['previous_amount','carry_suggestion','remind_planning','remind_mortgage','remind_debt','remind_card'];
@@ -16,7 +17,7 @@ export async function readSystem(db){
  if(!s)throw Error('System setting missing');return s;
 }
 export const maintenanceResponse=(json,s)=>json({code:'MAINTENANCE',error:s.maintenance_message||'FinPlan sedang berbenah.'},503);
-const exportTables=['m_category','m_account','m_allocation_rule','m_distribution_default','t_monthly_plan','t_monthly_plan_detail','t_plan_allocation','t_obligation','t_obligation_split','t_mortgage_rate','t_transaction','t_budget_reallocation','t_fund_distribution','t_fund_transfer_audit'];
+const exportTables=['m_master_reference','m_category','m_account','m_allocation_rule','m_distribution_default','t_monthly_plan','t_monthly_plan_detail','t_plan_allocation','t_obligation','t_obligation_split','t_mortgage_rate','t_transaction','t_budget_reallocation','t_fund_distribution','t_fund_transfer_audit'];
 const blockSQL="(t.kind NOT IN ('INCOME','EXPENSE') OR t.plan_detail_id IS NOT NULL OR t.obligation_id IS NOT NULL OR t.split_id IS NOT NULL OR t.from_account_id IS NOT NULL OR t.to_account_id IS NOT NULL OR t.related_transaction_id IS NOT NULL OR EXISTS(SELECT 1 FROM t_monthly_plan p WHERE p.user_id=t.user_id AND p.year=CAST(substr(t.transaction_date,1,4) AS INTEGER) AND p.month=CAST(substr(t.transaction_date,6,2) AS INTEGER) AND p.status='CLOSED'))";
 const snapshotSQL="SELECT COALESCE(json_group_array(json(row_value)),'[]') AS snapshot FROM (SELECT json_array(id,transaction_date,kind,amount,category_id,plan_detail_id,obligation_id,split_id,from_account_id,to_account_id,related_transaction_id,installment_no,cost_basis,idempotency_key,notes,created_on,created_by,changed_on,changed_by,request_fingerprint) AS row_value FROM t_transaction WHERE user_id=? ORDER BY id)";
 async function resetSnapshot(db,uid){const r=await db.prepare(snapshotSQL).bind(uid).first();const raw=r.snapshot;if(new TextEncoder().encode(raw).length>80000)return null;return {raw,hash:hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)))};}
@@ -43,6 +44,7 @@ async function readBody(request){
 export async function settingsRoute({request,db,uid,role,hash,route,json,system}){
  const method=request.method,url=new URL(request.url),admin=role==='ADMIN';
  if(route.startsWith('settings/admin/')&&!admin)return json({error:'Akses khusus admin.'},403);
+ if(/^settings\/(?:admin\/default-master|master-reference)(?:\/[^/]+)?$/.test(route))return defaultMasterRoute({request,db,uid,role,route,json});
  if(route==='settings'){
   if(method!=='GET')return json({error:'Metode tidak tersedia'},405);
   const row=await db.prepare("SELECT u.id,u.name,u.email,u.role,u.status,s.timezone,s.currency,s.preferences_json FROM m_user u JOIN m_user_setting s ON s.user_id=u.id WHERE u.id=?").bind(uid).first();
@@ -116,3 +118,4 @@ export async function settingsRoute({request,db,uid,role,hash,route,json,system}
  }
  return json({error:'Pengaturan tidak ditemukan'},404);
 }
+

@@ -5,7 +5,7 @@ import {descriptions,displayDate,displayStamp,uiMessage,dialogAction,allocationC
 import { installNotifications,notify,showFieldError,inlineMessage } from "./notifications.js?v=20261130-ui-v1";
 import {renderDashboard} from "./dashboard-view.js?v=20261231-dashboard-summary-v3";
 let dashboardVisible=true;
-import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20261203-verify-gate";
+import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20270101-master-v1";
 import { mountRecovery } from "./recovery.js?v=20261203-verify-gate";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js?v=20261130-ui-v1";
 import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261231-cancel-v1";
@@ -607,11 +607,11 @@ async function show() {
       };
       content=panel("Master Portofolio",'<p class="muted">Kelola pos tabungan dan investasi. Hubungkan portofolio yang sudah ada dengan subkategori anggaran.</p>'+action("portfolio-add","Tambah portofolio",()=>masterForm())+(assets.length?rows(assets,x=>'<div><strong>'+esc(x.name)+'</strong><small>'+esc(x.portfolio_category_id?catName(cats.find(c=>c.id===x.portfolio_category_id)?.parent_id||x.portfolio_category_id):"Belum dipetakan")+' · '+esc(x.portfolio_category_id?catName(x.portfolio_category_id):"Belum dipetakan")+' · '+(x.active?"Aktif":"Nonaktif")+'</small></div>'+action("portfolio-edit-"+x.id,"Ubah",()=>masterForm(x))+masterDeleteAction("portfolios",x,deletable)):'<p>Belum ada portofolio.</p>'));
     } else if(id==="accounts"){
-      const [accounts,usage]=await Promise.all([get("accounts"),get("master-usage/accounts")]),deletable=new Set(usage.filter(x=>x.can_delete===1).map(x=>x.id));
+      const [accounts,usage,refs]=await Promise.all([get("accounts"),get("master-usage/accounts"),api("settings/master-reference").catch(()=>[])]),deletable=new Set(usage.filter(x=>x.can_delete===1).map(x=>x.id));
       const labels={CASH:"Tunai",BANK:"Bank",SAVING:"Tabungan",INVESTMENT:"Investasi",CREDIT_CARD:"Kartu kredit"};
       const choices=Object.entries(labels).map(([id,name])=>({id,name}));
       const accEdit=x=>dialog(x?"Ubah rekening":"Tambah rekening",
-        field("name","Nama rekening","text",x?.name||"")+'<label>Nomor rekening (opsional)<input name="account_number" inputmode="numeric" maxlength="40" placeholder="Isi nomor rekening jika ada" value="'+esc(x?.account_number||"")+'"></label>'+(x?'<p class="muted">Jenis: '+esc(labels[x.kind])+'</p>':select("kind","Jenis rekening",choices)),
+        field("name","Nama rekening","text",x?.name||"").replace(/<input /,'<input list="fin-bank-ref" ')+'<datalist id="fin-bank-ref">'+refs.filter(r=>r.group_code==="BANK"&&r.active).map(r=>'<option value="'+esc(r.name)+'"></option>').join("")+'</datalist>'+'<label>Nomor rekening (opsional)<input name="account_number" inputmode="numeric" maxlength="40" placeholder="Isi nomor rekening jika ada" value="'+esc(x?.account_number||"")+'"></label>'+(x?'<p class="muted">Jenis: '+esc(labels[x.kind])+'</p>':select("kind","Jenis rekening",choices)),
         v=>api("accounts"+(x?"/"+x.id:""),x?"PATCH":"POST",{name:v.name.trim(),kind:x?.kind||v.kind,account_number:v.account_number.trim(),opening_balance:x?.opening_balance??0,target_amount:x?.target_amount??null}));
       const status=x=>dialog(x.active?"Nonaktifkan rekening":"Aktifkan rekening","<p>"+esc(x.name)+"</p><p>Riwayat tetap tersimpan.</p>",()=>api("accounts/"+x.id,"PATCH",{name:x.name,kind:x.kind,account_number:x.account_number??"",opening_balance:x.opening_balance,target_amount:x.target_amount,active:x.active?0:1}));
       content=panel("Master Rekening",action("acc","Tambah rekening",()=>accEdit())+
