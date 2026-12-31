@@ -224,7 +224,7 @@ export async function onRequest({request,env,params}){
  }
  if(request.method==='PATCH'&&id==='bank'&&typeof b?.account_id==='string'&&Number.isSafeInteger(b.expected_amount)&&b.expected_amount>0){
  const eligible="user_id=? AND account_id=? AND transferred_on IS NULL AND plan_detail_id IN (SELECT id FROM ("+scope+"))"+open;
- const x=await db.prepare("WITH pending AS MATERIALIZED (SELECT id,amount FROM t_fund_distribution WHERE "+eligible+") UPDATE t_fund_distribution SET transferred_on=CURRENT_TIMESTAMP,changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE id IN (SELECT id FROM pending) AND ?=(SELECT COALESCE(SUM(amount),0) FROM pending)").bind(uid,b.account_id,uid,year,month,uid,b.expected_amount).run();
+ const x=await db.prepare("WITH pending AS MATERIALIZED (SELECT id,amount FROM t_fund_distribution WHERE "+eligible+") UPDATE t_fund_distribution SET transferred_on=strftime('%Y-%m-%d %H:%M:%f','now'),changed_on=CURRENT_TIMESTAMP,changed_by=? WHERE id IN (SELECT id FROM pending) AND ?=(SELECT COALESCE(SUM(amount),0) FROM pending)").bind(uid,b.account_id,uid,year,month,uid,b.expected_amount).run();
  return x.meta.changes?json({ok:true}):json({error:'Nominal berubah atau periode terkunci. Refresh dahulu.'},409);
  }
  if(request.method==='PATCH'&&id&&id!=='bank'&&id!=='defaults'&&b?.cancel_transfer===true){
