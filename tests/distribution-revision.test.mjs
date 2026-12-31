@@ -86,3 +86,31 @@ assert.equal((await change('wife',4700000,snap('wife'),4700000)).status,409);
 assert.equal((await reuse('bni','bni',pending2.id,100000,100000,false)).status,409);
 assert.throws(()=>sq.exec("DELETE FROM t_monthly_plan_detail WHERE id='other'"));
 console.log('PASS: reduction, zero, increase, transfer history, cross-account confirmation, same-account reuse, partial, stale, actual and closed guards');
+
+
+// Netting in one bank-to-bank route, local reuse, and explicit stale protection.
+sq.exec("UPDATE t_monthly_plan SET status='DRAFT'");
+sq.exec("INSERT INTO t_monthly_plan_detail VALUES('net1','u','jan','c',NULL,250000,NULL,'u',''),('net2','u','jan','c',NULL,200000,NULL,'u','')");
+sq.exec("INSERT INTO t_fund_distribution VALUES('net-f1','u','net1','bni',250000,NULL,'u','u',''),('net-f2','u','net2','bni',200000,NULL,'u','u','')");
+const netApply=(source,target,amount,expected,key=crypto.randomUUID())=>instruction('APPLY_NET',{source_account_id:source,target_account_id:target,amount,expected_pending:expected,idempotency_key:key,confirmed_move:source!==target});
+assert.equal((await netApply('bca','bni',200000,450001)).status,409);
+const local=balance('bni');assert.equal(local,100000);
+assert.equal((await netApply('bni','bni',100000,450000)).status,200);
+assert.equal(balance('bni'),0);
+const receiptNet=crypto.randomUUID();
+assert.equal((await netApply('bca','bni',300000,350000,receiptNet)).status,200);
+assert.equal((await netApply('bca','bni',300000,350000,receiptNet)).status,200);
+assert.equal(sq.prepare("SELECT SUM(amount) n FROM t_fund_distribution WHERE plan_detail_id IN ('net1','net2') AND transferred_on IS NULL").get().n,50000);
+assert.equal(balance('bca'),700000);
+assert.equal((await netApply('bca','bni',60000,50000)).status,400);
+console.log('PASS: bank-level atomic partial/multi-component confirmation, replay and stale rejection');
+
+sq.exec("ALTER TABLE t_fund_transfer_audit ADD COLUMN previous_transferred_on TEXT; ALTER TABLE t_fund_transfer_audit ADD COLUMN created_on TEXT; ALTER TABLE t_fund_transfer_audit ADD COLUMN transferred_on TEXT");
+sq.exec("INSERT INTO t_monthly_plan_detail VALUES('restore','u','jan','c',NULL,874312,NULL,'u',''); INSERT INTO t_fund_distribution VALUES('restore-f','u','restore','bca',874312,NULL,'u','u',''); INSERT INTO t_fund_transfer_audit(id,user_id,distribution_id,account_id,amount,event,previous_transferred_on,created_on) VALUES('old-cancel','u','restore-f','bca',642497,'CANCELLED','2026-12-31 04:09:28','2026-12-31 04:11:01')");
+const restorePayload={distribution_id:'restore-f',audit_id:'old-cancel',expected_amount:874312,amount:642497,confirmed_still_held:true};
+assert.equal((await instruction('RESTORE_CANCELLED_TRANSFER',{...restorePayload,confirmed_still_held:false})).status,400);
+assert.equal((await instruction('RESTORE_CANCELLED_TRANSFER',restorePayload)).status,200);
+assert.equal((await instruction('RESTORE_CANCELLED_TRANSFER',restorePayload)).status,409);
+assert.equal(snap('restore').find(x=>x.transferred_on).amount,642497);
+assert.equal(snap('restore').find(x=>!x.transferred_on).amount,231815);
+console.log('PASS: restoration of cancelled historical transfer retains only incremental pending amount');

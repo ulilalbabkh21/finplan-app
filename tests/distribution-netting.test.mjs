@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { distributionNetting } from '../public/assets/js/distribution-netting.js';
+const banks=[{id:'bni',pending:1500000,transferred:15638460},{id:'bri',pending:0,transferred:1500000},{id:'mas',pending:0,transferred:1000000},{id:'blu',pending:3735000,transferred:0},{id:'jago',pending:0,transferred:1138932},{id:'jenius',pending:213296,transferred:1500000},{id:'sea',pending:231815,transferred:642497}];
+const pool=new Map([['bni',865000],['mas',1000000]]);
+const r=distributionNetting(banks,pool);
+assert.deepEqual(r.routes,[{source:'mas',target:'jenius',amount:213296},{source:'mas',target:'sea',amount:231815},{source:'mas',target:'bni',amount:554889}]);
+assert.equal(r.regular,3815111);assert.equal(r.local,865000);
+assert.equal(r.rows.find(b=>b.id==='jago').regular,0);
+assert.equal(r.rows.find(b=>b.id==='bni').regular,80111);
+const reserved=distributionNetting(banks,pool,[{account_id:'mas',target_account_id:'sea',amount:231815}]);
+assert.equal(reserved.regular,3815111);
+assert.equal(reserved.routes.some(x=>x.target==='sea'),false);
+const noChanges=distributionNetting(banks.map(b=>({...b,pending:0})),pool);
+assert.equal(noChanges.routes.length,0);assert.equal(noChanges.regular,0);
+console.log('PASS: all-bank netting, local reuse, untouched bank, reserved funds, no pending adjustment');

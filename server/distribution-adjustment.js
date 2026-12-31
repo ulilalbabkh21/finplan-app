@@ -9,6 +9,8 @@ export async function distributionAdjustment({db,uid,request,year,month,json}){
  }
  if(request.method!=='POST')return json({error:'Metode tidak tersedia'},405);
  let b;try{const raw=await request.text();if(raw.length>4000)return json({error:'Payload terlalu besar'},413);b=JSON.parse(raw)}catch{return json({error:'JSON tidak valid'},400)}
+ if(b?.operation==='RESTORE_CANCELLED_TRANSFER')return restoreCancelled({db,uid,year,month,b,json});
+ if(b?.operation==='APPLY_NET')return applyNet({db,uid,year,month,b,json});
  if(b?.operation==='CONFIRM_POOL_GROUP'){
    const ids=b.ids;
    if(b.confirmed_move!==true||!Array.isArray(ids)||!ids.length||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!/^[-a-f0-9]{36}$/i.test(id)))return json({error:'Instruksi tidak valid'},400);
@@ -75,4 +77,55 @@ async function poolInstruction({db,uid,year,month,b,json}){
  if(i.cancelled_on||b.confirmed_move!==true)return fail('Instruksi dibatalkan atau transfer belum dikonfirmasi.');
  const available=await q("SELECT COALESCE(SUM(delta),0) AS n FROM v_distribution_pool_delta WHERE user_id=? AND plan_id=? AND account_id=?",uid,i.plan_id,i.source_account_id).first();
  return await transferPool({db,uid,year,month,json,instruction:true,b:{idempotency_key:id,source_account_id:i.source_account_id,target_account_id:i.target_account_id,amount:i.amount,expected_source_amount:i.transfer_id?i.amount:available.n,notes:i.notes,confirmed_move:true}});
+}
+
+
+// A single confirmed route may fund multiple components. All rows and source
+// availability are checked in the same database transaction before any debit.
+async function applyNet({db,uid,year,month,b,json}){
+ const {source_account_id:source,target_account_id:target,amount,expected_pending:expected,idempotency_key:id}=b;
+ if(typeof source!=='string'||!source||typeof target!=='string'||!target||!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(expected)||expected<amount||typeof id!=='string'||!/^[-a-f0-9]{36}$/i.test(id)||source!==target&&b.confirmed_move!==true)return json({error:'Data penyesuaian tidak valid.'},400);
+ const q=(sql,...args)=>db.prepare(sql).bind(...args);
+ const scope="f.user_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED'";
+ const joined="t_fund_distribution f JOIN t_monthly_plan_detail d ON d.id=f.plan_detail_id AND d.user_id=f.user_id JOIN t_monthly_plan p ON p.id=d.plan_id AND p.user_id=f.user_id";
+ const old=await q("SELECT j.id,j.account_id,j.target_account_id,j.amount FROM t_distribution_adjustment j JOIN t_monthly_plan p ON p.id=j.plan_id AND p.user_id=j.user_id WHERE j.user_id=? AND p.year=? AND p.month=? AND (j.id=? OR substr(j.id,1,37)=?)",uid,year,month,id,id+":").all();
+ if(old.results.length)return old.results.every(r=>r.account_id===source&&r.target_account_id===target)&&old.results.reduce((n,r)=>n+r.amount,0)===amount?json({ok:true}):json({error:'Instruksi sudah digunakan.'},409);
+ const pending=(await q("SELECT f.id,f.amount,f.plan_detail_id,p.id plan_id FROM "+joined+" WHERE "+scope+" AND f.account_id=? AND f.transferred_on IS NULL ORDER BY f.id",uid,year,month,target).all()).results;
+ if(pending.reduce((n,r)=>n+r.amount,0)!==expected||pending.length>100)return json({error:'Kebutuhan rekening berubah. Muat ulang.'},409);
+ let left=amount;const items=[];for(const r of pending){if(!left)break;const use=Math.min(left,r.amount);items.push({...r,use,newId:use===r.amount?r.id:crypto.randomUUID()});left-=use;}
+ if(left||!items.length)return json({error:'Kebutuhan dana berubah.'},409);
+ const plan=items[0].plan_id,time=new Date().toISOString().replace('T',' ').replace('Z',''),kind=source===target?'REUSE':'MOVE';
+ const pool="COALESCE((SELECT SUM(delta) FROM v_distribution_pool_delta WHERE user_id=p.user_id AND plan_id=p.id AND account_id=?),0)-COALESCE((SELECT SUM(amount) FROM v_distribution_pool_reserved WHERE user_id=p.user_id AND plan_id=p.id AND account_id=?),0)";
+ const sumPending="COALESCE((SELECT SUM(g.amount) FROM t_fund_distribution g JOIN t_monthly_plan_detail gd ON gd.id=g.plan_detail_id AND gd.user_id=g.user_id WHERE g.user_id=p.user_id AND gd.plan_id=p.id AND g.account_id=? AND g.transferred_on IS NULL),0)";
+ const incoming="COALESCE((SELECT SUM(i.amount) FROM t_distribution_pool_instruction i JOIN v_distribution_pool_reserved r ON r.id=i.id AND r.user_id=i.user_id WHERE i.user_id=p.user_id AND i.plan_id=p.id AND i.target_account_id=?),0)";
+ const snapshot=JSON.stringify(pending.map(({id,amount})=>({id,amount})));
+ const guard="p.id=? AND p.user_id=? AND p.year=? AND p.month=? AND p.status!='CLOSED' AND EXISTS(SELECT 1 FROM m_account WHERE user_id=p.user_id AND id=? AND active=1 AND kind IN ('BANK','CASH','SAVING','INVESTMENT')) AND "+sumPending+"=? AND NOT EXISTS(SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM t_fund_distribution g WHERE g.user_id=p.user_id AND g.id=json_extract(j.value,'$.id') AND g.account_id=? AND g.amount=json_extract(j.value,'$.amount') AND g.transferred_on IS NULL)) AND ("+pool+")>=?"+(source===target?"":"+"+sumPending+" AND "+sumPending+"-MAX(0,"+pool+")-"+incoming+">=?");
+ const args=[plan,uid,year,month,target,target,expected,snapshot,target,source,source,amount,...(source===target?[]:[source,target,target,target,target,amount])];
+ const stmts=[];
+ for(let i=0;i<items.length;i++){
+  const r=items[i],event=i===0?id:id+":"+i;
+  if(i===0)stmts.push(q("INSERT INTO t_distribution_adjustment(id,user_id,plan_id,plan_detail_id,distribution_id,account_id,target_account_id,amount,kind) VALUES(?,?,(SELECT p.id FROM t_monthly_plan p WHERE "+guard+"),?,?,?,?,?,?)",event,uid,...args,r.plan_detail_id,r.newId,source,target,r.use,kind));
+  else stmts.push(q("INSERT INTO t_distribution_adjustment(id,user_id,plan_id,plan_detail_id,distribution_id,account_id,target_account_id,amount,kind) VALUES(?,?,?,?,?,?,?,?,?)",event,uid,plan,r.plan_detail_id,r.newId,source,target,r.use,kind));
+  if(r.use===r.amount)stmts.push(q("UPDATE t_fund_distribution SET transferred_on=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=?",time,uid,uid,r.id));
+  else{
+   stmts.push(q("INSERT INTO t_fund_distribution(id,user_id,plan_detail_id,account_id,amount,transferred_on,created_by,changed_by) VALUES(?,?,?,?,?,?,?,?)",r.newId,uid,r.plan_detail_id,target,r.use,time,uid,uid));
+   stmts.push(q("UPDATE t_fund_distribution SET amount=amount-?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=?",r.use,uid,uid,r.id));
+  }
+ }
+ try{await db.batch(stmts);return json({ok:true});}catch{return json({error:'Dana atau rencana berubah. Muat ulang sebelum mengonfirmasi.'},409);}
+}
+
+// Undo a bookkeeping cancellation only after the user confirms the original
+// money was never returned. Restore precisely the cancelled nominal, not the
+// current increased allocation. The existing audit trigger records the restore.
+async function restoreCancelled({db,uid,year,month,b,json}){
+ const {distribution_id:id,audit_id:auditId,expected_amount:expected,amount}=b;
+ if(typeof id!=='string'||typeof auditId!=='string'||!Number.isSafeInteger(expected)||!Number.isSafeInteger(amount)||amount<=0||amount>expected||b.confirmed_still_held!==true)return json({error:'Konfirmasi dana awal tidak valid.'},400);
+ const q=(sql,...args)=>db.prepare(sql).bind(...args);
+ const row=await q("SELECT f.account_id,f.plan_detail_id,a.previous_transferred_on FROM t_fund_distribution f JOIN t_monthly_plan_detail d ON d.user_id=f.user_id AND d.id=f.plan_detail_id JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id JOIN t_fund_transfer_audit a ON a.user_id=f.user_id AND a.distribution_id=f.id AND a.account_id=f.account_id WHERE f.user_id=? AND f.id=? AND f.amount=? AND f.transferred_on IS NULL AND p.year=? AND p.month=? AND p.status!='CLOSED' AND a.id=? AND a.event='CANCELLED' AND a.amount=? AND a.previous_transferred_on IS NOT NULL AND NOT EXISTS(SELECT 1 FROM t_fund_transfer_audit n WHERE n.user_id=a.user_id AND n.distribution_id=a.distribution_id AND (n.created_on>a.created_on OR (n.created_on=a.created_on AND n.id>a.id)))",uid,id,expected,year,month,auditId,amount).first();
+ if(!row)return json({error:'Riwayat berubah atau telah dipulihkan.'},409);
+ const check="amount=? AND transferred_on IS NULL AND account_id=? AND EXISTS(SELECT 1 FROM t_monthly_plan_detail d JOIN t_monthly_plan p ON p.user_id=d.user_id AND p.id=d.plan_id WHERE d.id=t_fund_distribution.plan_detail_id AND d.user_id=t_fund_distribution.user_id AND p.year=? AND p.month=? AND p.status!='CLOSED') AND EXISTS(SELECT 1 FROM t_fund_transfer_audit a WHERE a.user_id=t_fund_distribution.user_id AND a.distribution_id=t_fund_distribution.id AND a.id=? AND a.event='CANCELLED' AND NOT EXISTS(SELECT 1 FROM t_fund_transfer_audit n WHERE n.user_id=a.user_id AND n.distribution_id=a.distribution_id AND (n.created_on>a.created_on OR (n.created_on=a.created_on AND n.id>a.id))))";
+ const stmts=[q("UPDATE t_fund_distribution SET amount=CASE WHEN "+check+" THEN ? ELSE NULL END,transferred_on=?,changed_by=?,changed_on=CURRENT_TIMESTAMP WHERE user_id=? AND id=?",expected,row.account_id,year,month,auditId,amount,row.previous_transferred_on,uid,uid,id)];
+ if(expected>amount)stmts.push(q("INSERT INTO t_fund_distribution(id,user_id,plan_detail_id,account_id,amount,created_by,changed_by) SELECT ?,f.user_id,f.plan_detail_id,f.account_id,?,?,? FROM t_fund_distribution f WHERE f.user_id=? AND f.id=? AND f.transferred_on=? AND f.amount=?",crypto.randomUUID(),expected-amount,uid,uid,uid,id,row.previous_transferred_on,amount));
+ try{const r=await db.batch(stmts);return r[0].meta.changes===1?json({ok:true}):json({error:'Data berubah.'},409);}catch{return json({error:'Konfirmasi awal tidak dapat dipulihkan. Muat ulang.'},409);}
 }
