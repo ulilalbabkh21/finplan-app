@@ -912,7 +912,7 @@ async function show() {
             (isCard?'<details><summary>Keterangan (opsional)</summary><label>Keterangan<textarea name="notes" maxlength="1000">'+esc(x?.notes||"")+'</textarea></label></details>':'<label>Keterangan<textarea name="notes" maxlength="1000">'+esc(x?.notes||"")+'</textarea></label>')+
             (!x&&isCard?'<details><summary>Bagi tagihan (opsional)</summary><fieldset data-bill><div class="bill-toolbar"><small>Rincian belanja per orang</small><button type="button" class="debt-icon" data-bill-add aria-label="Tambah rincian" title="Tambah rincian">'+icon("plus")+'</button></div><div data-bill-rows></div><div class="bill-total"><p data-bill-total></p><button type="button" class="debt-icon" data-use-total aria-label="Gunakan total rincian" title="Gunakan total rincian">'+icon("check")+'</button></div></fieldset></details>':x?splitSummary(existing,x.principal):""),
             v=>{
-              const k=x?.kind||(isCard?"CREDIT_CARD":preset||v.kind||kind),tenor=num(v.tenor),total=num(v.principal),monthly=tenor?num(v.installment_amount):null,opening=tenor?num(v.opening_paid_installments):0;
+              const k=x?.kind||(isCard?"CREDIT_CARD":preset||v.kind||kind),tenor=num(v.tenor??0),total=num(v.principal),monthly=tenor?num(v.installment_amount):null,opening=tenor?num(v.opening_paid_installments):0;
               if(total<=0||tenor>600||tenor&&(!monthly||monthly*(tenor-1)>=total||!v.due_date||opening>tenor))throw Error("Periksa total, tenor, cicilan, dan jatuh tempo.");
               const items=!x&&k==="CREDIT_CARD"?Array.from(el.querySelectorAll("[data-bill-row]"),r=>({description:r.querySelector("[data-desc]").value.trim(),name:r.querySelector("[data-person]").value.trim(),amount:num(moneyRaw(r.querySelector("[data-amount]").value))})):[];
               if(items.length&&items.reduce((n,r)=>n+r.amount,0)!==total)throw Error("Total rincian harus sama dengan total tagihan.");
@@ -921,7 +921,7 @@ async function show() {
           el.classList.add("debt-form");
           const principal=el.querySelector("[name=principal]"),tenor=el.querySelector("[name=tenor]"),monthly=el.querySelector("[name=installment_amount]"),opening=el.querySelector("[name=opening_paid_installments]"),bill=el.querySelector("[data-bill]"),kindField=el.querySelector("[name=kind]");
           let manual=!!x;const value=i=>Number(moneyRaw(i.value))||0;
-          const sync=()=>{const t=Number(tenor.value)||0,total=value(principal);const active=t>0;el.querySelector("[data-monthly]").hidden=!active;monthly.disabled=!active;monthly.required=active;opening.disabled=!active;opening.required=active;
+          const sync=()=>{const t=Number(tenor.value)||0,total=value(principal);const active=t>0;el.querySelector("[data-monthly]").hidden=!active;const extra=opening.closest('details');if(isCard&&!x&&extra)extra.hidden=!active;monthly.disabled=!active;monthly.required=active;opening.disabled=!active;opening.required=active;
             if(active&&!manual){monthly.value=String(Math.floor(total/t));formatMoneyInput(monthly);}
             const last=total-(t-1)*value(monthly);el.querySelector("[data-last]").textContent=active&&total>0?"Cicilan terakhir: "+rp(last)+" · nominal bulanan dapat diubah.":"";
             const current=kindField?.value||kind;const link=el.querySelector("[data-investment-link]");if(link){link.hidden=current!=="DEBT";link.querySelector("select").disabled=link.hidden;}if(bill){bill.hidden=bill.disabled=current!=="CREDIT_CARD";const sum=[...bill.querySelectorAll("[data-amount]")].reduce((n,i)=>n+value(i),0);bill.querySelector("[data-bill-total]").textContent="Total rincian "+rp(sum)+" · Selisih "+rp(total-sum);}
@@ -934,7 +934,7 @@ async function show() {
             bill.querySelector("[data-use-total]").onclick=()=>{principal.value=String([...bill.querySelectorAll("[data-amount]")].reduce((n,i)=>n+value(i),0));formatMoneyInput(principal);manual=false;sync();};
           }
           const cardMode=el.querySelector("[data-card-mode]");
-          if(cardMode){const wrap=el.querySelector("[data-card-tenor]");const modeSync=()=>{const installment=cardMode.value==="installment";wrap.hidden=!installment;tenor.min=installment?"2":"0";tenor.max="600";tenor.value=installment?String(Math.max(2,Number(tenor.value)||3)):"0";manual=false;sync();};cardMode.addEventListener("change",modeSync);modeSync();}
+          if(cardMode){const wrap=el.querySelector("[data-card-tenor]");const modeSync=()=>{const installment=cardMode.value==="installment";wrap.hidden=!installment;tenor.disabled=!installment;tenor.min=installment?"2":"0";tenor.max="600";tenor.value=installment?String(Math.max(2,Number(tenor.value)||3)):"0";manual=false;sync();};cardMode.addEventListener("change",modeSync);modeSync();}
           sync();return el;
         }
       };
