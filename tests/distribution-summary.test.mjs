@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { distributionNetting, distributionSummary } from '../public/assets/js/distribution-netting.js';
+const state=(allocated,sent,banks,pool,instructions=[])=>distributionSummary(allocated,sent,distributionNetting(banks,new Map(pool),instructions));
+const current=state(27100000,25644529,[{id:'bni',pending:1455471,transferred:15482989},{id:'other',pending:0,transferred:10161540}],[['bni',1455471]]);
+assert.deepEqual([current.confirmed,current.local,current.cross,current.regular,current.difference],[25644529,1455471,0,0,0]);
+assert.equal(current.confirmedPct.toFixed(1),'94.6');
+assert.equal(current.adjustmentPct.toFixed(1),'5.4');
+const mixed=state(1000,400,[{id:'a',pending:100,transferred:200},{id:'b',pending:500,transferred:200},{id:'c',pending:0,transferred:0}],[['a',100],['c',200]],[{account_id:'c',target_account_id:'b',amount:50}]);
+assert.deepEqual([mixed.confirmed,mixed.local,mixed.cross,mixed.regular,mixed.difference],[400,100,200,300,0]);
+assert.equal(mixed.segments.reduce((n,s)=>n+s.percent,0),100);
+const done=state(27100000,27100000,[{id:'bni',pending:0,transferred:27100000}],[]);
+assert.equal(done.confirmedPct,100);
+assert.equal(done.adjustmentPct,0);
+assert.equal(state(0,0,[],[]).confirmedPct,0);
+assert.equal(distributionSummary(100,10,{rows:[],regular:0}).difference,90);
+console.log('PASS: summary stages, current case, mixed transfer, complete, empty, mismatch');

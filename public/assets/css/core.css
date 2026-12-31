@@ -837,3 +837,25 @@ html[data-fin-theme="dark"] .home-v2 .home-panel,html[data-fin-theme="dark"] .ho
 
 /* Missing destination account indicator in monthly planning */
 .plan-group .plan-distribution-warning{display:block;color:#b45309;font-size:.75rem;font-weight:600;line-height:1.4;margin-top:3px;white-space:normal;overflow-wrap:anywhere}
+
+/* Distribution hero: compact summary with visible independent stage segments. */
+[data-module="distribution"] .dist-hero{gap:8px;padding:16px}
+.dist-hero>.dist-hero-head{display:flex;align-items:center;justify-content:space-between;border:0;padding:0;gap:8px;min-width:0}
+.dist-hero>.dist-hero-head [data-dist-eye]{flex:0 0 auto;width:40px;height:40px;min-height:40px;padding:8px}
+.dist-hero>strong.dist-hero-total{margin:0 0 4px;font-size:clamp(25px,6.5vw,34px);letter-spacing:-.02em}
+.dist-hero>.dist-hero-grid{border-top:1px solid #ffffff30;padding:10px 0 0;gap:9px 12px}
+.dist-hero .dist-hero-metric{min-width:0;align-content:start;gap:3px}
+.dist-hero .dist-hero-metric small{font-size:12px;line-height:1.3}
+.dist-hero .dist-hero-metric b{font-size:clamp(14px,3.8vw,17px);margin:0;line-height:1.35}
+.dist-hero .dist-metric-adjust b{color:#ffde98}
+.dist-hero .dist-metric-zero b{color:#b5ead4}
+.dist-hero>.dist-hero-progress{display:flex;align-items:stretch;gap:0;height:9px;min-height:9px;padding:0;margin:3px 0 0;border:0;border-radius:999px;background:#ffffff35;overflow:hidden}
+.dist-hero>.dist-hero-progress i{display:block;flex:0 0 auto;height:100%;margin:0;padding:0;border-radius:0;min-width:0}
+.dist-hero .dist-progress-confirmed{background:#8cceb1}
+.dist-hero .dist-progress-local{background:#ffcf78}
+.dist-hero .dist-progress-cross{background:#f09a57}
+.dist-hero .dist-progress-regular{background:#ffffff26}
+.dist-hero>.dist-hero-progress-label{font-size:12px;line-height:1.3;margin:0 0 2px}
+.dist-hero>.dist-hero-status{display:flex;align-items:flex-start;gap:7px;margin:2px 0 0;padding:8px 0 0;border-top:1px solid #ffffff30;font-size:12px;line-height:1.4;color:#e3edfc}
+.dist-hero>.dist-hero-status.done{color:#b5ead4}
+.dist-hero>.dist-hero-status svg{width:17px;height:17px;flex:0 0 17px}

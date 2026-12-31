@@ -18,3 +18,14 @@ export function distributionNetting(banks, pool, instructions=[]){
  }
  return {rows,routes,regular:rows.reduce((n,b)=>n+b.regular,0),local:rows.reduce((n,b)=>n+b.local,0)};
 }
+
+// Presentation only: split the allocated amount into mutually exclusive stages.
+export function distributionSummary(allocated,sent,net){
+ const confirmed=Number(sent),total=Number(allocated);
+ const local=net.rows.reduce((sum,b)=>sum+b.local,0);
+ const cross=net.rows.reduce((sum,b)=>sum+b.arriving+b.suggested,0);
+ const regular=Number(net.regular);
+ const difference=total-confirmed-local-cross-regular;
+ const pct=value=>total>0?Math.max(0,Math.min(100,value/total*100)):0;
+ return {confirmed,local,cross,regular,difference,confirmedPct:pct(confirmed),adjustmentPct:pct(local+cross),segments:[{key:"confirmed",amount:confirmed},{key:"local",amount:local},{key:"cross",amount:cross},{key:"regular",amount:regular}].map(s=>({...s,percent:pct(s.amount)}))};
+}
