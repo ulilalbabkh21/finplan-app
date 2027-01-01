@@ -1,4 +1,4 @@
-import {openMortgageSetup} from './mortgage-setup-view.js?v=20270101-kpr-setup-v1';
+import {openMortgageSetup} from './mortgage-setup-view.js?v=20270101-kpr-ui-v2';
 import {paymentCategoryAllowed,dedicatedPaymentCategory} from './payment-category.js?v=20261231-payment-source';
 import {displayDate} from "./ui-standard.js?v=20261130-ui-v1";
 // Shared KPR schedule. Regular payments use mortgage-pay to link monthly planning and distribution.

@@ -1,0 +1,48 @@
+/* KPR setup only: compact, staged, scrollable form with standard FinPlan actions. */
+.fin-dialog.kpr-setup-dialog{--kpr-bg:var(--ui-surface,#fff);--kpr-soft:#f1f5fa;--kpr-line:var(--ui-line,#d8e3f1);--kpr-navy:var(--ui-navy,#173b70);--kpr-muted:var(--muted,#526176);width:min(540px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:hidden;padding:16px}
+.fin-dialog.kpr-setup-dialog form{display:flex;flex-direction:column;gap:12px;min-height:0;max-height:calc(100dvh - 60px);overflow:hidden}
+.kpr-setup-dialog [hidden]{display:none!important}
+.kpr-setup-dialog .kpr-setup-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.kpr-setup-dialog .kpr-setup-close{border:1px solid var(--kpr-line);background:transparent;color:var(--kpr-navy);width:38px;min-height:38px;padding:0;font-size:22px;border-radius:10px}
+.kpr-setup-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:none}
+.kpr-setup-steps span{font-size:11px;font-weight:600;line-height:1.4;text-align:center;padding:8px 3px;border-radius:8px;background:var(--kpr-soft);color:var(--kpr-muted);border:1px solid transparent}
+.kpr-setup-steps span.active{background:var(--kpr-navy);color:white}
+.kpr-setup-steps span.done{border-color:var(--kpr-line);color:var(--kpr-navy)}
+.kpr-setup-dialog .kpr-setup-body{min-height:0;overflow:auto;overscroll-behavior:contain;flex:1 1 auto;padding:2px 2px 6px;scrollbar-width:thin}
+.kpr-setup-dialog [data-page],.kpr-setup-dialog [data-step],.kpr-setup-dialog [data-hist],.kpr-setup-dialog [data-ranges],.kpr-setup-dialog [data-history]{display:grid;gap:10px;min-width:0}
+.kpr-setup-dialog h3{font-size:15px;line-height:1.35;margin:0}
+.kpr-setup-dialog small,.kpr-setup-dialog .muted{color:var(--kpr-muted);font-size:12px;line-height:1.45;display:block;margin:0}
+.kpr-setup-dialog .kpr-setup-body label{display:grid;gap:5px;background:transparent;padding:0;border-radius:0;min-width:0;max-width:100%;font-size:13px;line-height:1.4}
+.kpr-setup-dialog .kpr-setup-body input:not([type=checkbox]),.kpr-setup-dialog .kpr-setup-body select{width:100%;min-width:0;max-width:100%;min-height:44px;margin:0;padding:9px 10px;font-size:14px}
+.kpr-setup-dialog .kpr-setup-body input[type=checkbox]{appearance:auto!important;display:inline-block!important;flex:0 0 19px;width:19px!important;height:19px!important;min-width:19px!important;min-height:19px!important;max-width:19px!important;max-height:19px!important;padding:0!important;margin:0!important;accent-color:#173b70;border-radius:3px}
+.kpr-setup-dialog .kpr-setup-pair{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px}
+.fin-dialog.kpr-setup-dialog .kpr-year-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border:1px solid var(--kpr-line);background:var(--kpr-soft);border-radius:12px;align-items:start}
+.fin-dialog.kpr-setup-dialog .kpr-range-head{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.fin-dialog.kpr-setup-dialog .kpr-range-amount{grid-column:1/-1}
+.fin-dialog.kpr-setup-dialog .kpr-remove-range{grid-column:auto;grid-row:auto;min-height:32px!important;width:32px!important;padding:0!important;font-size:19px!important;border:1px solid #e9c6c6!important}
+.fin-dialog.kpr-setup-dialog .kpr-add-range{display:block;width:100%;margin:0;min-height:40px;padding:8px 10px;border:1px dashed #9fb6d5;border-radius:10px;background:var(--kpr-soft)!important;color:var(--kpr-navy)!important;font-size:13px}
+.kpr-setup-dialog .kpr-mini-summary,.kpr-setup-dialog .kpr-setup-summary{padding:12px;background:var(--kpr-soft);border:1px solid var(--kpr-line);border-radius:12px;display:grid;gap:7px;color:var(--kpr-navy)}
+.kpr-setup-dialog .kpr-mini-summary strong,.kpr-setup-dialog .kpr-total strong{display:block;font-size:22px;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpr-setup-dialog .kpr-total{display:grid;gap:3px;padding:4px 0 10px}
+.kpr-setup-dialog .kpr-summary-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--kpr-line);font-size:12px}
+.kpr-setup-dialog .kpr-summary-line b{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpr-setup-dialog .kpr-balance{font-size:14px}
+.fin-dialog.kpr-setup-dialog .kpr-import-line{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:10px;background:var(--kpr-soft);border:1px solid var(--kpr-line);border-radius:10px;opacity:1}
+.kpr-setup-dialog .kpr-history-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fin-dialog.kpr-setup-dialog .kpr-import-title,.fin-dialog.kpr-setup-dialog .kpr-import-verify{display:flex;flex-direction:row;align-items:center;gap:9px}
+.kpr-setup-dialog .kpr-import-title span{display:grid;gap:2px}
+.kpr-setup-dialog .kpr-history-head button{background:transparent;color:var(--kpr-navy);border:1px solid var(--kpr-line);font-size:12px;min-height:34px;padding:5px 10px;border-radius:8px}
+.kpr-setup-dialog .kpr-history-meta{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding-left:28px;color:var(--kpr-muted)}
+.kpr-setup-dialog .kpr-history-meta b{color:var(--kpr-navy);text-align:right;font-variant-numeric:tabular-nums}
+.kpr-setup-dialog .kpr-import-line:has([data-checked]:not(:checked)) .kpr-history-meta{opacity:.6}
+.kpr-setup-dialog .kpr-history-fields{display:grid;gap:8px;padding-top:8px;border-top:1px solid var(--kpr-line)}
+.fin-dialog.kpr-setup-dialog .kpr-import-verify{align-items:flex-start;background:var(--kpr-soft);padding:10px;border-radius:10px;font-size:12px;line-height:1.45}
+.kpr-setup-dialog .kpr-setup-error,.kpr-setup-dialog [data-dialog-error]{font-size:12px;color:#a51d1d;line-height:1.4;flex:none}
+.kpr-setup-dialog :is([data-dialog-error],[data-range-error],[data-hist-msg]):empty{display:none}
+.fin-dialog.kpr-setup-dialog .actions{position:static!important;bottom:auto;z-index:auto;flex:none;display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;margin:0;padding:10px 0 0;background:transparent;border-top:1px solid var(--kpr-line)}
+.fin-dialog.kpr-setup-dialog .actions button{flex:1 1 0;min-width:0;min-height:44px;padding:8px 10px;font-size:14px}
+.fin-dialog.kpr-setup-dialog .actions :is(.kpr-back,[data-cancel]){background:transparent;color:var(--kpr-navy);border:1px solid var(--kpr-line)}
+html[data-fin-theme=dark] .fin-dialog.kpr-setup-dialog{--kpr-bg:#192a40;--kpr-soft:#24374e;--kpr-line:#364962;--kpr-navy:#c4ddff;--kpr-muted:#b5c6dc}
+html[data-fin-theme=dark] .kpr-setup-steps span.active{background:#3267a8;color:#fff}
+html[data-fin-theme=dark] .kpr-setup-dialog .kpr-setup-error,html[data-fin-theme=dark] .kpr-setup-dialog [data-dialog-error]{color:#ffb9b9}
+@media(max-width:370px){.fin-dialog.kpr-setup-dialog{padding:12px}.kpr-setup-dialog .kpr-setup-pair{grid-template-columns:minmax(0,1fr)}}
