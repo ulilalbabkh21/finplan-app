@@ -1,3 +1,4 @@
+import {openMortgageSetup} from './mortgage-setup-view.js?v=20270101-kpr-setup-v1';
 import {paymentCategoryAllowed,dedicatedPaymentCategory} from './payment-category.js?v=20261231-payment-source';
 import {displayDate} from "./ui-standard.js?v=20261130-ui-v1";
 // Shared KPR schedule. Regular payments use mortgage-pay to link monthly planning and distribution.
@@ -154,14 +155,9 @@ const defaultDate=p=>p+"-01";
 const monthLabel=p=>p?new Intl.DateTimeFormat("id-ID",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(p+"-01T00:00:00Z")):"—";
 const dateLabel=d=>displayDate(d);
 function dueDateFor(p,start){const [y,m]=p.split("-").map(Number);const last=new Date(Date.UTC(y,m,0)).getUTCDate();return p+"-"+pad(Math.min(last,Math.max(1,Number(start?.slice(8,10))||10)));}
-export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories=[],accounts=[],icon=()=>"",moneyView=rp,eye=()=>""}){
+export function renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,categories=[],accounts=[],icon=()=>"",moneyView=rp,eye=()=>"",calculator=()=>{}}){
  const mortgages=schedule.mortgages||[];
- const create=action("kpr-create","Tambah KPR",()=>dialog("Tambah jadwal KPR",
-   '<label>Nama KPR<input name="name" required maxlength="120" placeholder="Contoh: Rumah utama"></label>'+
-   '<label>Mulai cicilan<input name="start_date" type="date" required value="'+defaultDate(period)+'"></label>'+
-   '<label>Tenor (bulan)<input name="tenor" type="number" min="1" max="600" required value="120"></label>'+
-   '<label>Cicilan bulanan awal (Rp)<input name="monthly_amount" type="text" data-amount required inputmode="numeric" placeholder="6.069.884"></label>',
-   v=>api("mortgage-schedule","POST",{name:v.name,start_date:v.start_date,tenor:Number(v.tenor),monthly_amount:money(v.monthly_amount)})));
+ const create=action("kpr-create","Tambah KPR",()=>openMortgageSetup({dialog,api,period,categories:categories.filter(c=>c.active&&c.kind==="OBLIGATION"&&c.parent_id&&paymentCategoryAllowed(c.name,"KPR")),rp,esc,calculator}));
  if(!mortgages.length)return panel("Mulai KPR",'<div class="kpr-empty"><p>Masukkan tanggal mulai, tenor, dan cicilan awal. Jadwal otomatis terbentuk.</p>'+create+'</div>');
  const cards=mortgages.map(m=>{
   const model=mortgageModel(schedule,m,period),asOf=mortgageModel({...schedule,payments:schedule.periodPayments??schedule.payments},m,period),current=asOf.current;

@@ -8,7 +8,7 @@ let dashboardVisible=true;
 import { renderSettings,applyTheme,maintenancePage } from "./settings-view.js?v=20270101-master-v2";
 import { mountRecovery } from "./recovery.js?v=20261203-verify-gate";
 import { bankAllocationBreakdown, bankDonutSegments } from "./distribution-view.js?v=20261130-ui-v1";
-import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20261231-cancel-v1";
+import { renderMortgagePage, mortgageModel } from "./mortgage-view.js?v=20270101-kpr-setup-v1";
 import { allocationPanel } from "./planning-tools.js?v=20261231-source-filter-v2";
 import { reportModel, makeWorkbook, months } from "./report-view.js?v=20261231-source-filter-v2";
 import { default as auth, mount as authMount } from "/modules/auth/index.js?v=20261203-verify-gate";
@@ -939,7 +939,7 @@ async function show() {
       }
     } else if(id==="mortgage"){
       const [schedule,mortgageAccounts]=await Promise.all([get("mortgage-schedule"),get("accounts")]);
-      content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,icon,moneyView:n=>maskedMoney(n,kprVisible,"kpr"),eye:()=>moneyEye("kpr",kprVisible),categories:cats,accounts:mortgageAccounts});
+      content=renderMortgagePage({schedule,period,action,dialog,api,rp,esc,panel,icon,moneyView:n=>maskedMoney(n,kprVisible,"kpr"),eye:()=>moneyEye("kpr",kprVisible),categories:cats,accounts:mortgageAccounts,calculator:debtCalculator});
 
     } else if(id==="debts"||id==="credit-cards") {
       const isCard=id==="credit-cards",tab=isCard?cardTab:debtTab;
